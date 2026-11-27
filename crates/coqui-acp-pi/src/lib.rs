@@ -10,6 +10,7 @@ pub mod account_usage;
 pub mod accounts;
 mod agent;
 pub mod cli;
+pub mod environment;
 mod gate;
 #[cfg(feature = "history")]
 #[cfg_attr(docsrs, doc(cfg(feature = "history")))]
@@ -35,6 +36,7 @@ use std::io;
 pub use account_provider::{AccountSettings, PiAccounts};
 pub use agent::{DEFAULT, PiAgent};
 pub use coqui_acp_harness::{self as harness, Launch, PlainSpawn, Spawn, Spawned};
+pub use environment::{ENVIRONMENT_SOURCE, ENVIRONMENT_WAYS, NativeTools};
 pub use gate::{GATE_SOURCE, GUARD_SOURCE, Gate};
 pub use launch::{PiLaunch, SessionStart, valid_session_id};
 pub use mode::Scope;

@@ -26,6 +26,8 @@ history = ["dep:coqui-acp-history"]
 [dependencies]
 clap.workspace = true
 coqui-acp-api = { path = "../coqui-acp-api" }
+coqui-acp-env = { path = "../coqui-acp-env" }
+data-encoding.workspace = true
 coqui-acp-harness = { path = "../coqui-acp-harness", features = ["kind"] }
 coqui-acp-history = { path = "../coqui-acp-history", optional = true }
 serde_json.workspace = true
@@ -33,6 +35,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 coqui-acp = { path = "../coqui-acp" }
+coqui-acp-env = { path = "../coqui-acp-env", features = ["testing"] }
 # A history that came from another harness, to move a session between them.
 coqui-acp-claude = { path = "../coqui-acp-claude", features = ["history"] }
 coqui-acp-history = { path = "../coqui-acp-history" }
