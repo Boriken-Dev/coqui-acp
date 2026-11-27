@@ -22,3 +22,4 @@ nav:
   - Session history format: session-history.md
   - Secret prompts: secrets.md
   - Agent pools: pools.md
+  - Environments: environments.md
