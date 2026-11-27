@@ -537,11 +537,18 @@ impl CodexSession {
             "initialize",
             json!({"clientInfo": {"name": launch.client_info.name, "title": launch.client_info.title,
                                   "version": launch.client_info.version},
-                   "capabilities": {}}),
+                   "capabilities": if launch.environment.is_some() { json!({"experimentalApi": true}) } else { json!({}) }}),
             self.settings.initialize_timeout,
         )?;
         self.version = version_of(&initialized);
         self.notify("initialized", json!({}))?;
+        if let Some(environment) = &launch.environment {
+            self.request(
+                "environment/add",
+                environment.add_params(),
+                self.settings.request_timeout,
+            )?;
+        }
         let found = self.version.clone().unwrap_or_default();
         if let Some(warning) = version::untested("Codex", &found, TESTED_VERSIONS) {
             (self.sink)(Event::Notice {

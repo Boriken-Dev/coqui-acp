@@ -12,6 +12,7 @@ mod agent;
 mod callback;
 mod children;
 pub mod cli;
+pub mod environment;
 #[cfg(feature = "history")]
 #[cfg_attr(docsrs, doc(cfg(feature = "history")))]
 pub mod history;
@@ -37,6 +38,7 @@ use std::io;
 pub use account_provider::{AccountSettings, CodexAccounts};
 pub use agent::{CodexAgent, DEFAULT, Seeds};
 pub use coqui_acp_harness::{self as harness, Launch, PlainSpawn, Spawn, Spawned};
+pub use environment::{CodexEnvironment, ENVIRONMENT_WAYS, ExecServer};
 pub use launch::{
     ClientInfo, CodexLaunch, ThreadStart, toml_value, valid_config_key, valid_thread_id,
 };

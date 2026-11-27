@@ -105,6 +105,11 @@ pub struct CodexLaunch {
     pub remove_env: Vec<OsString>,
     /// Start Codex from an empty environment and `env` alone.
     pub clear_env: bool,
+    /// The environment the thread's work acts in, through the exec-server it names ([`crate::ExecServer`]): the app server is told
+    /// it speaks the experimental API (`initialize`), is given the environment (`environment/add`), and a new thread starts in it
+    /// (`thread/start.environments`). Codex 0.166.0 or later; an earlier one refuses it. A thread opened again keeps the environments
+    /// it was made with.
+    pub environment: Option<crate::CodexEnvironment>,
 }
 
 impl core::fmt::Debug for CodexLaunch {
@@ -123,6 +128,7 @@ impl core::fmt::Debug for CodexLaunch {
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("remove_env", &self.remove_env)
             .field("clear_env", &self.clear_env)
+            .field("environment", &self.environment)
             .finish_non_exhaustive()
     }
 }
@@ -153,6 +159,7 @@ impl CodexLaunch {
             env: BTreeMap::new(),
             remove_env: Vec::new(),
             clear_env: false,
+            environment: None,
         }
     }
 
@@ -277,6 +284,9 @@ impl CodexLaunch {
             if let Some(value) = value {
                 params.insert(key.into(), json!(value));
             }
+        }
+        if let (Some(environment), ThreadStart::New) = (&self.environment, &self.thread) {
+            params.insert("environments".into(), environment.thread_environments());
         }
         let config = self.config();
         if !config.is_empty() {
