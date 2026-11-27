@@ -26,6 +26,7 @@ history = ["dep:coqui-acp-history"]
 [dependencies]
 clap.workspace = true
 coqui-acp-api = { path = "../coqui-acp-api", features = ["reader"] }
+coqui-acp-env = { path = "../coqui-acp-env" }
 coqui-acp-harness = { path = "../coqui-acp-harness", features = ["kind", "keyring"] }
 serde_json.workspace = true
 coqui-acp-history = { path = "../coqui-acp-history", optional = true }
@@ -33,6 +34,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 coqui-acp = { path = "../coqui-acp" }
+coqui-acp-env = { path = "../coqui-acp-env", features = ["testing"] }
 # The contract suite, which holds the provider to the kind.
 coqui-acp-api = { path = "../coqui-acp-api", features = ["contract"] }
 guatiao = { workspace = true, features = ["provider", "load"] }
