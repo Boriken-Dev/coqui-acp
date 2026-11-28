@@ -79,10 +79,9 @@ class SpawnedProcess(KindProtocol, Protocol, kind="spawned_process", floor_hash=
 
 class ProcessSpawner(KindProtocol, Protocol, kind="process_spawner", floor_hash=4038904472, is_object=True):
     """Starts programs where the host chooses: on this machine, on another over SSH, in a container or
-    a virtual machine. The host implements it and hands one to every
-    [`AcpHarness::start`](crate::AcpHarness::start); the provider owns it from then on, starts its
-    programs through it, or never calls it, and destroys it by the time it calls the sink's
-    `closed`.
+    a virtual machine. The host implements it and hands one to whatever starts programs for it (a
+    harness provider's `start`, an environment's caller); that one owns it from then on, starts its
+    programs through it, or never calls it, and destroys it when it is done.
 
     Every slot takes `&self`, so a provider may call it from several threads at once.
     """
