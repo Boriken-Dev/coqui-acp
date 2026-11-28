@@ -148,6 +148,13 @@ pub struct ToolHook {
     pub rewrite: String,
     /// Where the new input goes in [`Self::rewrite`].
     pub rewrite_input_at: String,
+    /// The answer that makes the agent ask the person about the call whatever its mode and rules say, as JSON text; none when the
+    /// agent has no such answer, and the host then refuses where its policy would have asked ([`Decision::Ask`](crate::policy::Decision)).
+    /// When the call is a command the hook rewrites, the rewritten input goes into this answer too, at
+    /// [`Self::rewrite_input_at`], so the command the person approves is the one that runs in the environment.
+    pub ask: Option<String>,
+    /// Where the reason goes in [`Self::ask`].
+    pub ask_reason_at: Option<String>,
 }
 
 impl ToolHook {
@@ -171,6 +178,8 @@ impl ToolHook {
             deny_reason_at: deny.1.to_owned(),
             rewrite: rewrite.0,
             rewrite_input_at: rewrite.1.to_owned(),
+            ask: None,
+            ask_reason_at: None,
         }
     }
 }

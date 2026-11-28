@@ -38,7 +38,7 @@ use crate::hook::{
 };
 use crate::lock;
 use crate::mcp::server_name;
-use crate::policy::{Action, Call, CallPolicy};
+use crate::policy::{Action, Call, CallPolicy, Decision};
 use crate::private::{Private, Written, random_hex};
 use crate::remote::{Remote, code_of};
 
@@ -166,6 +166,14 @@ pub enum Verdict {
     Deny(String),
     /// The call goes on with this input, for the agent's own rules and mode to judge.
     Rewrite(Map<String, Value>),
+    /// The person is asked about the call, whatever the agent's mode and rules say, for this reason; the call goes on with `input`
+    /// when there is one (a command rewritten to run in the environment) and as it is when there is none.
+    Ask {
+        /// What the person is told.
+        reason: String,
+        /// The input the call goes on with once the person allows it.
+        input: Option<Map<String, Value>>,
+    },
     /// The tool acts on nothing of this computer's: it goes on as it is.
     Pass,
 }
@@ -324,14 +332,22 @@ pub fn evaluate(
             let call = Call::new(env, info, Action::Shell { command })
                 .session(session)
                 .agent_mode(reported);
-            if let Err(why) = policy.judge(&call) {
-                return Verdict::Deny(why);
-            }
+            let asked = match policy.decide(&call) {
+                Decision::Allow => None,
+                Decision::Ask(why) => Some(why),
+                Decision::Deny(why) => return Verdict::Deny(why),
+            };
             match prepare(shell, command) {
                 Ok(run) => {
                     let mut changed = input.clone();
                     changed.insert(key.to_owned(), Value::String(run));
-                    Verdict::Rewrite(changed)
+                    match asked {
+                        None => Verdict::Rewrite(changed),
+                        Some(reason) => Verdict::Ask {
+                            reason,
+                            input: Some(changed),
+                        },
+                    }
                 }
                 Err(why) => Verdict::Deny(why),
             }
@@ -350,10 +366,39 @@ pub fn answer(hook: &ToolHook, verdict: Verdict) -> Option<String> {
         Verdict::Pass => return Some(String::new()),
         Verdict::Deny(why) => (&hook.deny, &hook.deny_reason_at, Value::String(why)),
         Verdict::Rewrite(input) => (&hook.rewrite, &hook.rewrite_input_at, Value::Object(input)),
+        Verdict::Ask { reason, input } => match (&hook.ask, &hook.ask_reason_at) {
+            (Some(form), Some(at)) => {
+                let mut document: Value = serde_json::from_str(form).ok()?;
+                put(&mut document, at, Value::String(reason))?;
+                if let Some(input) = input {
+                    put(&mut document, &hook.rewrite_input_at, Value::Object(input))?;
+                }
+                return Some(document.to_string());
+            }
+            _ => (
+                &hook.deny,
+                &hook.deny_reason_at,
+                Value::String(format!(
+                    "{reason} The agent has no way to ask the person about a call here, so it is refused."
+                )),
+            ),
+        },
     };
     let mut document: Value = serde_json::from_str(form).ok()?;
-    *document.pointer_mut(at)? = value;
+    put(&mut document, at, value)?;
     Some(document.to_string())
+}
+
+/// Sets what `pointer` names in `document` to `value`, making the last key of an object that has not got it; `None` when the
+/// place is not in an object.
+fn put(document: &mut Value, pointer: &str, value: Value) -> Option<()> {
+    let (parent, key) = pointer.rsplit_once('/')?;
+    let key = key.replace("~1", "/").replace("~0", "~");
+    document
+        .pointer_mut(parent)?
+        .as_object_mut()?
+        .insert(key, value);
+    Some(())
 }
 
 /// A command a session's hook prepared, waiting for its `env-exec`.

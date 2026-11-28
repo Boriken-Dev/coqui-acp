@@ -36,6 +36,19 @@ pub enum Action<'a> {
     Capability(&'a str),
 }
 
+/// What a policy says of a call the agent's hook asks about, before the agent's own rules and mode decide it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Decision {
+    /// The call may go on.
+    Allow,
+    /// The person is to be asked about the call, whatever the agent's mode and rules say, for this reason. An agent whose hook has
+    /// no way to ask ([`ToolHook::ask`](crate::hook::ToolHook::ask)) has the call refused with the reason instead.
+    Ask(String),
+    /// The call is refused, for this reason.
+    Deny(String),
+}
+
 /// One call to judge: what is asked, where, and for which session.
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
@@ -86,12 +99,26 @@ impl<'a> Call<'a> {
 /// Every method takes `&self` and may be called from several threads. The defaulted ones do nothing, so a policy that judges alone
 /// need not follow sessions.
 pub trait CallPolicy: Send + Sync {
-    /// Whether `call` may go ahead.
+    /// Whether `call` may go ahead, asked as the call is about to run: by a tool, by a served `fs/*` or `terminal/*` call, and by
+    /// the forwarder's `env-exec` for a command the hook rewrote. Nobody can be asked here: a call that needs the person's
+    /// answer is refused, or allowed when the person has already given it.
     ///
     /// # Errors
     ///
     /// The reason it may not, in words for the agent, which reads it as the tool's refusal.
     fn judge(&self, call: &Call<'_>) -> Result<(), String>;
+
+    /// What the policy makes of `call` when the agent's hook asks about it, before the agent's own rules and mode decide it (in
+    /// every mode, bypass included): the calls of the environment's MCP tools and the commands of the agent's shell tool. The
+    /// answer [`Decision::Ask`] has the agent ask the person, and the call then comes to [`Self::judge`] as it runs.
+    ///
+    /// The default is [`Self::judge`]: allowed, or refused with its reason.
+    fn decide(&self, call: &Call<'_>) -> Decision {
+        match self.judge(call) {
+            Ok(()) => Decision::Allow,
+            Err(why) => Decision::Deny(why),
+        }
+    }
 
     /// The agent opened (or loaded) `session`.
     fn session_opened(&self, session: &str) {

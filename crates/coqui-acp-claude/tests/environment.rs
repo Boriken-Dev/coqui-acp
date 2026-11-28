@@ -88,6 +88,27 @@ fn every_tool_claude_code_has_is_run_in_the_environment_refused_with_the_way_or_
 }
 
 #[test]
+fn claude_codes_hook_has_an_ask_answer_that_makes_it_ask_the_person_in_every_mode() {
+    let hook = ClaudeHooks::hook();
+    let ask = hook.ask.as_deref().expect("an ask answer");
+    let answered: Value = serde_json::from_str(ask).expect("JSON");
+    assert_eq!(answered["hookSpecificOutput"]["permissionDecision"], "ask");
+    let text = coqui_acp_env::intercept::answer(
+        &hook,
+        Verdict::Ask {
+            reason: "push to main".to_owned(),
+            input: None,
+        },
+    )
+    .expect("an answer");
+    let answered: Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(
+        answered["hookSpecificOutput"]["permissionDecisionReason"],
+        "push to main"
+    );
+}
+
+#[test]
 fn the_pre_tool_hook_blocks_on_any_failure_and_the_start_hook_only_reports() {
     let request = HooksRequest::new(
         vec![

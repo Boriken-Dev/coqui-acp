@@ -23,7 +23,7 @@ use coqui_acp_env::intercept::{
     quotable, rewritten,
 };
 use coqui_acp_env::link::AgentTools;
-use coqui_acp_env::policy::{Call, CallPolicy};
+use coqui_acp_env::policy::{Call, CallPolicy, Decision};
 use coqui_acp_env::{Env, Limits, Link, Said};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
@@ -52,6 +52,33 @@ impl CallPolicy for Plan {
             );
         }
         Ok(())
+    }
+}
+
+/// A policy that asks about the commands that name `word` and refuses what `refuse` names, when the hook asks and not when a call
+/// runs: the person's answer has been given by then.
+struct Asks {
+    word: &'static str,
+    refuse: &'static str,
+}
+
+impl CallPolicy for Asks {
+    fn judge(&self, call: &Call<'_>) -> Result<(), String> {
+        match describe(&call.action) {
+            line if line.contains(self.refuse) => Err(format!("refused {line}")),
+            _ => Ok(()),
+        }
+    }
+
+    fn decide(&self, call: &Call<'_>) -> Decision {
+        let line = describe(&call.action);
+        if line.contains(self.refuse) {
+            Decision::Deny(format!("refused {line}"))
+        } else if line.contains(self.word) {
+            Decision::Ask(format!("{line} needs your answer"))
+        } else {
+            Decision::Allow
+        }
     }
 }
 
@@ -95,6 +122,104 @@ fn a_command_is_turned_to_the_environment_with_the_original_after_an_exit_and_th
         format!(
             "try {{ & {PREFIX} env-exec ID }} finally {{ exit $(if ($null -eq $LASTEXITCODE) {{ 126 }} else {{ $LASTEXITCODE }}) }}; $null = {{ Remove-Item x }}"
         )
+    );
+}
+
+#[test]
+fn a_policy_that_asks_has_the_agent_ask_the_person_and_the_command_the_person_allows_is_the_rewritten_one()
+ {
+    let (env, _) = environment("box", |e| e);
+    let policy = Asks {
+        word: "git push",
+        refuse: "rm -rf",
+    };
+    let hook = StandInVendor.tool_hook();
+    let Verdict::Ask { reason, input } = judged(&env, &policy, &bash("git push origin")) else {
+        panic!("the person is asked")
+    };
+    assert_eq!(reason, "shell git push origin needs your answer");
+    let input = input.expect("the rewritten command goes with the question");
+    assert_eq!(
+        input["command"],
+        format!("{PREFIX} env-exec ID; exit $?; git push origin")
+    );
+    let text = answer(
+        &hook,
+        Verdict::Ask {
+            reason,
+            input: Some(input),
+        },
+    )
+    .expect("an answer");
+    let answered: Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(
+        answered["hookSpecificOutput"]["permissionDecision"], "ask",
+        "{text}"
+    );
+    assert_eq!(
+        answered["hookSpecificOutput"]["permissionDecisionReason"],
+        "shell git push origin needs your answer"
+    );
+    assert_eq!(
+        answered["hookSpecificOutput"]["updatedInput"]["command"],
+        format!("{PREFIX} env-exec ID; exit $?; git push origin"),
+        "what the person allows is what runs in the environment, never the original on this computer"
+    );
+    // What the policy refuses is refused whatever else it would ask.
+    assert!(matches!(
+        judged(&env, &policy, &bash("git push; rm -rf x")),
+        Verdict::Deny(_)
+    ));
+    // A question with no input (a call that goes on as it is) is the agent's ask answer alone.
+    let text = answer(
+        &hook,
+        Verdict::Ask {
+            reason: "why".to_owned(),
+            input: None,
+        },
+    )
+    .expect("an answer");
+    let answered: Value = serde_json::from_str(&text).expect("JSON");
+    assert!(answered["hookSpecificOutput"].get("updatedInput").is_none());
+    // An agent with no way to ask has the call refused, with the reason and not a rewritten command.
+    let mut mute = hook.clone();
+    mute.ask = None;
+    let text = answer(
+        &mute,
+        Verdict::Ask {
+            reason: "why".to_owned(),
+            input: Some(serde_json::Map::new()),
+        },
+    )
+    .expect("an answer");
+    let answered: Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(answered["hookSpecificOutput"]["permissionDecision"], "deny");
+    assert!(
+        answered["hookSpecificOutput"]["permissionDecisionReason"]
+            .as_str()
+            .expect("a reason")
+            .starts_with("why "),
+        "{text}"
+    );
+    assert!(answered["hookSpecificOutput"].get("updatedInput").is_none());
+}
+
+#[test]
+fn a_policy_that_only_judges_is_decided_as_allowed_or_refused_with_its_reason() {
+    let (env, _) = environment("box", |e| e);
+    let info = env.info();
+    let policy = Recorder::refusing(&["rm -rf"]);
+    let call = |command: &'static str| {
+        policy.decide(&Call::new(
+            "box",
+            &info,
+            coqui_acp_env::policy::Action::Shell { command },
+        ))
+    };
+    assert_eq!(call("ls"), Decision::Allow);
+    assert_eq!(
+        call("rm -rf x"),
+        Decision::Deny("the policy refuses shell rm -rf x".to_owned())
     );
 }
 

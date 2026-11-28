@@ -97,6 +97,13 @@ impl ClaudeHooks {
             ),
             (rewrite.to_string(), "/hookSpecificOutput/updatedInput"),
         );
+        let ask = json!({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": "",
+        }});
+        hook.ask = Some(ask.to_string());
+        hook.ask_reason_at = Some("/hookSpecificOutput/permissionDecisionReason".to_owned());
         hook.pass_prefixes = vec![MCP_PREFIX.to_owned()];
         hook.mode_at = Some("/permission_mode".to_owned());
         hook.modes = [
