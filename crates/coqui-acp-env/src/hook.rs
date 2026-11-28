@@ -44,6 +44,10 @@ impl ShellFamily {
 pub enum ToolRole {
     /// Runs a shell command, which [`HookTool::command`] names in its input.
     Shell,
+    /// Starts a shell command that goes on after the call and reports what it prints (a watcher), which [`HookTool::command`]
+    /// names in its input: taken over as a shell is, but not named to the agent as the way to run a command it waits for
+    /// (only the [`Self::Shell`] tools are).
+    Background,
     /// Reads, writes, edits, searches or lists files.
     Files,
     /// Acts on nothing of the computer it runs on (a list of tasks, a question to the person, a search of the web): it runs as it
@@ -72,6 +76,21 @@ impl HookTool {
         Self {
             name: name.into(),
             role: ToolRole::Shell,
+            command: Some(command.into()),
+            shell: Some(shell),
+        }
+    }
+
+    /// A tool that starts a command that goes on after the call, written for `shell`, held at `command` in its input.
+    #[must_use]
+    pub fn background(
+        name: impl Into<String>,
+        command: impl Into<String>,
+        shell: ShellFamily,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            role: ToolRole::Background,
             command: Some(command.into()),
             shell: Some(shell),
         }

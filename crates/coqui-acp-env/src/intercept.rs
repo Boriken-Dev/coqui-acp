@@ -395,7 +395,7 @@ pub fn evaluate(
     };
     match tool.role {
         ToolRole::Files => Verdict::Deny(files_refused(hook, (env, info), name)),
-        ToolRole::Shell => {
+        ToolRole::Shell | ToolRole::Background => {
             if let Err(why) = offered(env, info.clone(), Part::Exec.word(), |info| {
                 Part::Exec.declared(info)
             }) {

@@ -28,6 +28,9 @@ const SHELL_TOOLS: [(&str, ShellFamily); 2] = [
     ("PowerShell", ShellFamily::Powershell),
 ];
 
+/// Its tool that starts a command to watch: it runs the command under Bash and takes the same rewritten input.
+const WATCH_TOOL: &str = "Monitor";
+
 /// Claude Code's tools that act on nothing of the computer it runs on: tasks and subagents (whose own tools pass through the same
 /// hook), questions to the person, plan mode, the web, a background command's output (which the forwarder prints), and the resources
 /// of the session's MCP servers. Every tool named neither here nor below is refused.
@@ -90,6 +93,11 @@ impl ClaudeHooks {
             SHELL_TOOLS
                 .iter()
                 .map(|(name, shell)| HookTool::shell(*name, "command", *shell))
+                .chain([HookTool::background(
+                    WATCH_TOOL,
+                    "command",
+                    ShellFamily::Bash,
+                )])
                 .chain(FILE_TOOLS.iter().map(|name| HookTool::files(*name)))
                 .chain(PASS_TOOLS.iter().map(|name| HookTool::passes(*name)))
                 .collect(),

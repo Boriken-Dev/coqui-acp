@@ -421,6 +421,43 @@ fn a_call_to_an_environments_tools_is_answered_in_the_agents_form_through_the_ch
 }
 
 #[test]
+fn a_watcher_is_turned_to_the_environment_like_a_shell_but_is_not_the_way_offered_to_run_a_command()
+{
+    let (env, _) = environment("box", |e| e);
+    let payload = json!({"session_id": "s", "cwd": "/w", "permission_mode": "default", "hook_event_name": "PreToolUse",
+        "tool_name": "Monitor", "tool_input": {"command": "tail -f log", "description": "d", "timeout_ms": 5000}});
+    let policy = Recorder::refusing(&["never-matches"]);
+    let Verdict::Rewrite(input) = judged(&env, &*policy, &payload) else {
+        panic!("rewritten")
+    };
+    assert_eq!(
+        input["command"],
+        format!("{PREFIX} env-exec ID; exit $?; tail -f log")
+    );
+    assert_eq!(input["timeout_ms"], 5000, "its other settings stay");
+    assert_eq!(policy.seen(), ["shell tail -f log [s manual]"]);
+    // The policy refuses it as it would a shell's command.
+    let planning = Plan::default();
+    planning.chosen.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        judged(&env, &planning, &payload),
+        Verdict::Deny(_)
+    ));
+    // A file tool is told to use the shell tools, never the watcher.
+    let refused = json!({"tool_name": "Read", "tool_input": {"file_path": "/w/a"}});
+    let Verdict::Deny(why) = judged(&env, &*policy, &refused) else {
+        panic!("refused")
+    };
+    assert!(
+        why.contains("Bash or PowerShell") && !why.contains("Monitor"),
+        "{why}"
+    );
+    // Without a command it is refused as a shell is.
+    let bare = json!({"tool_name": "Monitor", "tool_input": {}});
+    assert!(matches!(judged(&env, &*policy, &bare), Verdict::Deny(_)));
+}
+
+#[test]
 fn a_powershell_command_that_powershell_acts_on_before_its_first_statement_is_not_rewritten() {
     for refused in [
         "trap { continue }; Get-Item x",

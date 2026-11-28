@@ -50,7 +50,7 @@ fn claude_code_takes_over_and_offers_tools_and_nothing_else() {
 
 #[test]
 fn every_tool_claude_code_has_is_run_in_the_environment_refused_with_the_way_or_let_through() {
-    for shell in ["Bash", "PowerShell"] {
+    for shell in ["Bash", "PowerShell", "Monitor"] {
         assert!(
             matches!(verdict(&tool(shell)), Verdict::Rewrite(_)),
             "{shell}"

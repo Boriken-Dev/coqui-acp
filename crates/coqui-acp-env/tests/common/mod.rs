@@ -45,6 +45,7 @@ impl HookVendor for StandInVendor {
             vec![
                 HookTool::shell("Bash", "command", ShellFamily::Bash),
                 HookTool::shell("PowerShell", "command", ShellFamily::Powershell),
+                HookTool::background("Monitor", "command", ShellFamily::Bash),
                 HookTool::files("Read"),
                 HookTool::files("Write"),
                 HookTool::files("Edit"),
