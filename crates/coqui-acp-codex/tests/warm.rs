@@ -14,7 +14,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use coqui_acp_codex::harness::{Exit, Process, Settings, WarmPolicy};
-use coqui_acp_codex::{CodexAgent, CodexLaunch, CodexSettings, Launch, PlainSpawn, Spawn, Spawned};
+use coqui_acp_codex::{
+    CodexAgent, CodexEnvironment, CodexLaunch, CodexSettings, Launch, PlainSpawn, Spawn, Spawned,
+};
 use serde_json::{Value, json};
 use support::{Peer, Scratch, replay_program};
 
@@ -218,6 +220,47 @@ fn another_environment_starts_its_own_app_server() {
         1,
         "the warm one waits for its own key"
     );
+}
+
+/// An app server started without an environment has not been told of one, so a session that has one starts its own, and the
+/// other way round.
+#[test]
+fn a_session_with_an_environment_does_not_take_a_server_started_without_one() {
+    let home = Scratch::new("env-miss");
+    let spawn = Arc::new(Recording::default());
+    let policy = WarmPolicy::new(1, Duration::from_secs(60));
+    let plain = agent(&spawn, &replay_program(), &home.0, policy.clone());
+    plain.prewarm();
+    until("an app server is warm", || plain.warm_ready() == 1);
+    let mut defaults = CodexLaunch::new(&home.0);
+    defaults.executable = OsString::from(replay_program());
+    defaults
+        .env
+        .insert("CODEX_HOME".into(), home.0.clone().into());
+    defaults
+        .env
+        .insert("COQUI_ACP_CODEX_THREAD".into(), "thread-1".into());
+    defaults.environment = Some(CodexEnvironment::new(
+        "lab",
+        "ws://127.0.0.1:9",
+        "bearer-text",
+        "/work",
+    ));
+    let mut settings = CodexSettings::new();
+    settings.warm = policy;
+    let spawn_dyn: Arc<dyn Spawn> = Arc::clone(&spawn) as Arc<dyn Spawn>;
+    let with = CodexAgent::new()
+        .defaults(defaults)
+        .spawn(spawn_dyn)
+        .settings(settings);
+    let mut peer = start(with);
+    new_session(&mut peer, &home.0);
+    assert_eq!(
+        spawn.server(0).requests("thread/start").len(),
+        0,
+        "the plain one was not taken"
+    );
+    assert_eq!(plain.warm_ready(), 1, "it waits for its own key");
 }
 
 /// With the default policy nothing is started ahead.

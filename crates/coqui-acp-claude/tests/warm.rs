@@ -175,6 +175,33 @@ fn a_key_that_does_not_match_starts_its_own_process() {
     assert_eq!(plain, warmed);
 }
 
+/// A session given an environment (the take-over's plugin, loaded with `--plugin-dir`) does not take a process started without it.
+#[test]
+fn a_session_with_an_environment_does_not_take_a_process_started_without_one() {
+    let scratch = Scratch::new("env-miss");
+    let plugin = Scratch::new("env-plugin");
+    let spawn = Arc::new(Counting::default());
+    let policy = warm(1, Duration::from_secs(60));
+    let preparing = agent(&spawn, &replay_program(), &scratch.0, policy.clone());
+    preparing.prewarm(&scratch.0);
+    until("a process is warm", || {
+        preparing.warm_ready(&scratch.0) == 1
+    });
+    let warmed = spawn.sessions()[0].clone();
+    let mut peer = start(agent(&spawn, &replay_program(), &scratch.0, policy).client_plugins(true));
+    let answer = peer.request(
+        "session/new",
+        json!({"cwd": scratch.0.to_string_lossy(), "mcpServers": [],
+               "_meta": {"claudeCode": {"options": {"plugins": [
+                   {"type": "local", "path": plugin.0.to_string_lossy()}]}}}}),
+    );
+    let session = answer["result"]["sessionId"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no session: {answer}"));
+    assert_ne!(session, warmed, "the plain process was not taken");
+    assert_eq!(preparing.warm_ready(&scratch.0), 1, "it waits for its key");
+}
+
 /// With the default policy nothing is started ahead and a session starts its own, as before.
 #[test]
 fn with_warming_off_nothing_is_started_ahead() {
