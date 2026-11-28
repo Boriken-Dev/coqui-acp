@@ -61,6 +61,9 @@ const MCP_PREFIX: &str = "mcp__";
 /// The oldest Claude Code in which a hook with `"onFailure": "block"` refuses a call whose hook fails or times out.
 const ON_FAILURE_FROM: &str = "2.1.295";
 
+/// The variable that names the folder Claude Code keeps its settings in, which a person may point elsewhere.
+const HOME_VARIABLE: &str = "CLAUDE_CONFIG_DIR";
+
 /// What stands between an MCP server's name and its tool's in Claude Code's name for the tool.
 const MCP_SEPARATOR: &str = "__";
 
@@ -120,6 +123,7 @@ impl ClaudeHooks {
         hook.ask_reason_at = Some("/hookSpecificOutput/permissionDecisionReason".to_owned());
         hook.mcp_prefix = Some(MCP_PREFIX.to_owned());
         hook.mcp_separator = Some(MCP_SEPARATOR.to_owned());
+        hook.home_variable = Some(HOME_VARIABLE.to_owned());
         hook.call_name_at = Some("/claudeCode/toolName".to_owned());
         hook.min_version = Some(ON_FAILURE_FROM.to_owned());
         hook.pass_prefixes = vec![MCP_PREFIX.to_owned()];

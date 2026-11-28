@@ -134,6 +134,14 @@ pub struct Call<'a> {
     /// The permission mode the agent says the session is in, as its hook reports it (a harness-neutral id such as `plan`,
     /// `accept_edits` or `bypass`), when it says. It can only make a policy stricter: a policy that does not read it is not wrong.
     pub agent_mode: Option<&'a str>,
+    /// The folder the agent keeps its own settings in (its config home), as the agent's process names it for its hook, when the
+    /// adapter says which variable does ([`ToolHook::home_variable`](crate::hook::ToolHook::home_variable)) and the process has
+    /// it set. A policy that applies the person's own rules for the agent reads them from here, and from the project's folder
+    /// ([`Self::project`]).
+    pub agent_home: Option<&'a str>,
+    /// The folder the session works in on the computer the agent runs on, where the agent reads a project's own settings, when the
+    /// session request named one.
+    pub project: Option<&'a str>,
     /// What is asked.
     pub action: Action<'a>,
 }
@@ -147,6 +155,8 @@ impl<'a> Call<'a> {
             environment,
             info,
             agent_mode: None,
+            agent_home: None,
+            project: None,
             action,
         }
     }
@@ -155,6 +165,14 @@ impl<'a> Call<'a> {
     #[must_use]
     pub const fn session(mut self, session: Option<&'a str>) -> Self {
         self.session = session;
+        self
+    }
+
+    /// The same call with the agent's own folder and the session's project folder.
+    #[must_use]
+    pub const fn folders(mut self, agent_home: Option<&'a str>, project: Option<&'a str>) -> Self {
+        self.agent_home = agent_home;
+        self.project = project;
         self
     }
 

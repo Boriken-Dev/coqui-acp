@@ -847,7 +847,12 @@ impl Link {
                 on()
             ));
         }
-        let gained = interception.plugin_for(id)?;
+        let cwd = value
+            .pointer("/params/cwd")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let gained = interception.plugin_for(id, &cwd)?;
         let Some(params) = value.get_mut("params").and_then(Value::as_object_mut) else {
             interception.answered(id, None);
             return Err("a session request with no parameters".to_owned());

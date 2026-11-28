@@ -420,6 +420,119 @@ fn a_call_to_an_environments_tools_is_answered_in_the_agents_form_through_the_ch
     }
 }
 
+/// A policy that keeps the folders each call was judged with.
+#[derive(Default)]
+struct Folders(std::sync::Mutex<Vec<Judged>>);
+
+/// An action as `describe` words it, with the agent's folder and the project's it was judged with.
+type Judged = (String, Option<String>, Option<String>);
+
+impl CallPolicy for Folders {
+    fn judge(&self, call: &Call<'_>) -> Result<(), String> {
+        self.0.lock().expect("lock").push((
+            describe(&call.action),
+            call.agent_home.map(str::to_owned),
+            call.project.map(str::to_owned),
+        ));
+        Ok(())
+    }
+}
+
+#[test]
+fn the_forwarder_gives_the_hosts_policy_the_agents_own_folder_and_the_sessions_project() {
+    let (env, _) = environment("box", |e| e);
+    let policy = Arc::new(Folders::default());
+    let (_interception, channel) = opened(env, Arc::clone(&policy) as Arc<_>);
+    let home = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets it");
+    // A command: the folders reach the policy when the hook is asked and again when the command runs.
+    let (status, out, err) = forwarded(
+        KIND_TOOL,
+        &channel,
+        None,
+        bash("echo ok").to_string().as_bytes(),
+    );
+    assert_eq!(status, 0, "{err}");
+    let id = prepared(&out);
+    let (status, _, err) = forwarded(KIND_EXEC, &channel, Some(&id), b"");
+    assert_eq!(status, 0, "{err}");
+    // A call to the environment's tools.
+    let (status, _, err) = forwarded(
+        KIND_TOOL,
+        &channel,
+        None,
+        env_call("fs_read", "default", &json!({"path": "/work/a"}))
+            .to_string()
+            .as_bytes(),
+    );
+    assert_eq!(status, 0, "{err}");
+    // What the agent's own payload claims of the folder is never believed: the forwarder takes it out and says what its process has.
+    let mut claimed = env_call("fs_read", "default", &json!({"path": "/work/b"}));
+    claimed["coqui_acp_env_home"] = json!("/elsewhere");
+    let (status, _, err) = forwarded(KIND_TOOL, &channel, None, claimed.to_string().as_bytes());
+    assert_eq!(status, 0, "{err}");
+    let seen = policy.0.lock().expect("lock").clone();
+    let folders = (Some(home), Some("/w".to_owned()));
+    assert_eq!(
+        seen,
+        [
+            (
+                "shell echo ok".to_owned(),
+                folders.0.clone(),
+                folders.1.clone()
+            ),
+            (
+                "shell echo ok".to_owned(),
+                folders.0.clone(),
+                folders.1.clone()
+            ),
+            (
+                "read /work/a".to_owned(),
+                folders.0.clone(),
+                folders.1.clone()
+            ),
+            ("read /work/b".to_owned(), folders.0, folders.1),
+        ]
+    );
+}
+
+#[test]
+fn a_hook_that_names_no_folder_variable_gives_the_policy_none_whatever_the_payload_claims() {
+    struct NoHome;
+    impl HookVendor for NoHome {
+        fn tool_hook(&self) -> coqui_acp_env::hook::ToolHook {
+            let mut hook = StandInVendor.tool_hook();
+            hook.home_variable = None;
+            hook
+        }
+        fn hooks_delivery(
+            &self,
+            request: &coqui_acp_env::hook::HooksRequest,
+        ) -> Option<coqui_acp_env::hook::HooksDelivery> {
+            StandInVendor.hooks_delivery(request)
+        }
+    }
+    let (env, _) = environment("box", |e| e);
+    let policy = Arc::new(Folders::default());
+    let interception = Interception::open(
+        env,
+        Arc::new(NoHome),
+        Forwarder::new("host"),
+        Arc::clone(&policy) as Arc<_>,
+        &[],
+    )
+    .expect("opens");
+    interception.plugin_for("1", "/w").expect("a plugin");
+    let channel = interception.channel_of("1").expect("a channel");
+    let mut claimed = env_call("fs_read", "default", &json!({"path": "/work/b"}));
+    claimed["coqui_acp_env_home"] = json!("/elsewhere");
+    let (status, _, err) = forwarded(KIND_TOOL, &channel, None, claimed.to_string().as_bytes());
+    assert_eq!(status, 0, "{err}");
+    assert_eq!(
+        policy.0.lock().expect("lock").clone(),
+        [("read /work/b".to_owned(), None, Some("/w".to_owned()))]
+    );
+}
+
 #[test]
 fn a_watcher_is_turned_to_the_environment_like_a_shell_but_is_not_the_way_offered_to_run_a_command()
 {
@@ -622,7 +735,9 @@ fn opened(env: Arc<Env>, policy: Arc<dyn CallPolicy>) -> (Interception, PathBuf)
         &[],
     )
     .expect("the channel opens");
-    interception.plugin_for("1").expect("the plugin is written");
+    interception
+        .plugin_for("1", "/w")
+        .expect("the plugin is written");
     let channel = interception.channel_of("1").expect("a channel");
     (interception, channel)
 }

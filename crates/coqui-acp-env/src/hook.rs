@@ -180,6 +180,10 @@ pub struct ToolHook {
     pub mcp_prefix: Option<String>,
     /// What stands between an MCP server's name and its tool's in the agent's name for the tool.
     pub mcp_separator: Option<String>,
+    /// The variable that names the folder the agent keeps its own files and settings in (`CLAUDE_CONFIG_DIR`), which a person may
+    /// point elsewhere. The forwarder reads it where the agent runs the hook and gives the host its value, which reaches the
+    /// policy as [`Call::agent_home`](crate::policy::Call::agent_home).
+    pub home_variable: Option<String>,
     /// Where the agent puts a tool's own name in the `_meta` of the `tool_call` update it announces the call with, as a JSON pointer
     /// below `_meta` (`/claudeCode/toolName`); none for an agent that does not, whose calls the completion watch cannot tell
     /// ([`Interception::saw`](crate::intercept::Interception::saw)).
@@ -216,6 +220,7 @@ impl ToolHook {
             ask_reason_at: None,
             mcp_prefix: None,
             mcp_separator: None,
+            home_variable: None,
             call_name_at: None,
             min_version: None,
         }

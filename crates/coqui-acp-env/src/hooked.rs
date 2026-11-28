@@ -9,7 +9,7 @@
 use agentic_host::EnvironmentInfo;
 use serde_json::{Map, Value};
 
-use crate::intercept::Verdict;
+use crate::intercept::{Scope, Verdict};
 use crate::patch;
 use crate::policy::{Action, Call, CallPolicy, Decision, text_list};
 
@@ -95,13 +95,14 @@ fn targets(tool: &str, input: &Map<String, Value>, info: &EnvironmentInfo) -> Ve
 pub(crate) fn judge(
     policy: &dyn CallPolicy,
     (env, info): (&str, &EnvironmentInfo),
-    (session, mode): (Option<&str>, Option<&str>),
+    (scope, mode): (&Scope<'_>, Option<&str>),
     (tool, input): (&str, &Map<String, Value>),
 ) -> Option<Verdict> {
     let mut asked = None;
     for target in targets(tool, input, info) {
         let call = Call::new(env, info, target.action())
-            .session(session)
+            .session(scope.session)
+            .folders(scope.agent_home, scope.project)
             .agent_mode(mode);
         match policy.decide(&call) {
             Decision::Allow => {}

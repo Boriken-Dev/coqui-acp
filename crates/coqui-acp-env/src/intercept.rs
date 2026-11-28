@@ -50,6 +50,9 @@ pub const KIND_EXEC: &str = "env-exec";
 pub const KIND_START: &str = "env-start";
 /// The file in a session request's directory that holds the channel.
 const CHANNEL_FILE: &str = "channel.json";
+/// The key under which a forwarder gives the host the value of the variable the agent's folder is named by, in the payload it sends
+/// (the agent's own payload never holds it: the forwarder takes it out first).
+const HOME_KEY: &str = "coqui_acp_env_home";
 /// The longest channel file the forwarder reads: the host writes an address, a secret and two numbers.
 const MAX_CHANNEL_FILE: u64 = 4096;
 /// What a request adds to the payload it carries, and the most an answer's header may hold.
@@ -292,6 +295,10 @@ pub struct Scope<'a> {
     /// The other environments the session was given as tools (`env_NAME` servers), by name and as each described itself; the
     /// environment above is one whether or not it is listed.
     pub servers: &'a [(&'a str, &'a EnvironmentInfo)],
+    /// The agent's own folder as its process names it for the hook ([`ToolHook::home_variable`]).
+    pub agent_home: Option<&'a str>,
+    /// The folder the session works in on the computer the agent runs on.
+    pub project: Option<&'a str>,
 }
 
 impl<'a> Scope<'a> {
@@ -303,6 +310,8 @@ impl<'a> Scope<'a> {
             info,
             session: None,
             servers: &[],
+            agent_home: None,
+            project: None,
         }
     }
 
@@ -317,6 +326,14 @@ impl<'a> Scope<'a> {
     #[must_use]
     pub const fn servers(mut self, servers: &'a [(&'a str, &'a EnvironmentInfo)]) -> Self {
         self.servers = servers;
+        self
+    }
+
+    /// The same scope with the agent's own folder and the session's project folder.
+    #[must_use]
+    pub const fn folders(mut self, agent_home: Option<&'a str>, project: Option<&'a str>) -> Self {
+        self.agent_home = agent_home;
+        self.project = project;
         self
     }
 
@@ -375,7 +392,7 @@ pub fn evaluate(
         if let Some(verdict) = crate::hooked::judge(
             policy,
             (server, server_info),
-            (session, reported),
+            (scope, reported),
             (tool, input),
         ) {
             return verdict;
@@ -415,6 +432,7 @@ pub fn evaluate(
             };
             let call = Call::new(env, info, Action::Shell { command })
                 .session(session)
+                .folders(scope.agent_home, scope.project)
                 .agent_mode(reported);
             let asked = match policy.decide(&call) {
                 Decision::Allow => None,
@@ -490,6 +508,8 @@ struct Op {
     secret: String,
     shell: ShellFamily,
     command: String,
+    /// The agent's own folder the hook that prepared it was given.
+    home: Option<String>,
     /// When the hook prepared it.
     at: Instant,
 }
@@ -499,6 +519,8 @@ struct Op {
 struct Holder {
     /// The ACP session, once the agent has answered.
     session: Option<String>,
+    /// The folder the session works in on this computer, where the agent reads the project's own settings.
+    cwd: String,
     channel: PathBuf,
     /// The agent's session started with the hook in force: the plugin's start hook reported.
     started: bool,
@@ -624,13 +646,13 @@ impl Interception {
         })
     }
 
-    /// The `_meta` a session request (its JSON-RPC id `request`) gains to load the plugin of the agent's hook, written for it with
-    /// a secret of its own.
+    /// The `_meta` a session request (its JSON-RPC id `request`, for a session that works in `cwd` on this computer) gains to load the
+    /// plugin of the agent's hook, written for it with a secret of its own.
     ///
     /// # Errors
     ///
     /// Why it cannot be given, for the client: the session would run the agent's tools on this computer, so it is refused.
-    pub fn plugin_for(&self, request: &str) -> Result<Value, String> {
+    pub fn plugin_for(&self, request: &str, cwd: &str) -> Result<Value, String> {
         let refused = |why: String| {
             format!(
                 "this session's tools are served from environment {}, and the hook that runs them there could not be given ({why})",
@@ -643,6 +665,7 @@ impl Interception {
             "secret": &secret,
             "max_bytes": self.shared.max_bytes,
             "seconds": self.shared.seconds,
+            "home_variable": self.shared.hook.home_variable,
         })
         .to_string()
         .into_bytes();
@@ -683,6 +706,7 @@ impl Interception {
             secret.clone(),
             Holder {
                 session: None,
+                cwd: cwd.to_owned(),
                 channel: at,
                 started: false,
             },
@@ -1053,12 +1077,19 @@ fn handle(stream: &TcpStream, shared: &Shared) {
     let _ = stream.set_write_timeout(Some(Duration::from_secs(shared.seconds)));
     match kind {
         KIND_TOOL => {
-            let payload = payload.and_then(|text| serde_json::from_str::<Value>(text).ok());
+            let mut payload = payload.and_then(|text| serde_json::from_str::<Value>(text).ok());
+            // The forwarder gives the agent's own folder beside the agent's payload, which never holds it.
+            let home = payload
+                .as_mut()
+                .and_then(Value::as_object_mut)
+                .and_then(|payload| payload.remove(HOME_KEY))
+                .and_then(|home| home.as_str().map(str::to_owned));
             let verdict = match &payload {
                 Some(payload) => evaluate(
                     &shared.hook,
                     &Scope::new(shared.env.name(), &shared.info)
                         .session(holder.session.as_deref())
+                        .folders(home.as_deref(), Some(&holder.cwd))
                         .servers(
                             &shared
                                 .servers
@@ -1068,7 +1099,9 @@ fn handle(stream: &TcpStream, shared: &Shared) {
                         ),
                     &*shared.policy,
                     payload,
-                    &mut |shell, command| shared.prepare(secret, &holder.channel, shell, command),
+                    &mut |shell, command| {
+                        shared.prepare((secret, &holder.channel), shell, command, home.as_deref())
+                    },
                 ),
                 None => Verdict::Deny("the forwarder sent no payload".to_owned()),
             };
@@ -1097,10 +1130,10 @@ impl Shared {
     /// Keeps `command` for an `env-exec` of the session holding `secret`, and gives the command that runs it.
     fn prepare(
         &self,
-        secret: &str,
-        channel: &Path,
+        (secret, channel): (&str, &Path),
         shell: ShellFamily,
         command: &str,
+        home: Option<&str>,
     ) -> Result<String, String> {
         let prefix = self
             .forwarder
@@ -1128,6 +1161,7 @@ impl Shared {
                 secret: secret.to_owned(),
                 shell,
                 command: command.to_owned(),
+                home: home.map(str::to_owned),
                 at: Instant::now(),
             },
         );
@@ -1183,7 +1217,8 @@ impl Shared {
                     command: &op.command,
                 },
             )
-            .session(holder.session.as_deref()),
+            .session(holder.session.as_deref())
+            .folders(op.home.as_deref(), Some(&holder.cwd)),
         );
         if let Err(why) = judged {
             return refuse(&why);
@@ -1320,6 +1355,8 @@ struct Channel {
     secret: String,
     max_bytes: usize,
     seconds: u64,
+    /// The variable whose value (the agent's own folder, in the agent's process) the forwarder gives the host.
+    home_variable: Option<String>,
 }
 
 fn read_channel(path: &Path) -> Result<Channel, String> {
@@ -1351,11 +1388,16 @@ fn read_channel(path: &Path) -> Result<Channel, String> {
         .and_then(Value::as_u64)
         .filter(|seconds| *seconds > 0)
         .ok_or("the channel names no time")?;
+    let home_variable = read
+        .get("home_variable")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     Ok(Channel {
         addr,
         secret,
         max_bytes,
         seconds,
+        home_variable,
     })
 }
 
@@ -1526,10 +1568,19 @@ fn tool(channel: &Path, stdin: impl Read) -> Result<String, String> {
             channel.max_bytes
         ));
     }
-    let payload: Value =
+    let mut payload: Value =
         serde_json::from_slice(&bytes).map_err(|_| "the call is not a JSON document".to_owned())?;
-    if !payload.is_object() {
+    let Some(object) = payload.as_object_mut() else {
         return Err("the call is not a JSON object".to_owned());
+    };
+    // The host reads the agent's own settings from the folder this process's environment names, which the agent set for its hook.
+    object.remove(HOME_KEY);
+    if let Some(home) = channel
+        .home_variable
+        .as_deref()
+        .and_then(|variable| std::env::var(variable).ok())
+    {
+        object.insert(HOME_KEY.to_owned(), Value::String(home));
     }
     let payload = payload.to_string();
     let nonce = random_hex().map_err(|error| error.to_string())?;

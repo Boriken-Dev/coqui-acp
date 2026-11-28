@@ -61,6 +61,8 @@ impl HookVendor for StandInVendor {
         let ask = json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": ""}});
         hook.ask = Some(ask.to_string());
         hook.ask_reason_at = Some("/hookSpecificOutput/permissionDecisionReason".to_owned());
+        // A variable every test process has: the forwarder runs in this process, whose environment is the "agent's".
+        hook.home_variable = Some("CARGO_MANIFEST_DIR".to_owned());
         hook.call_name_at = Some("/standIn/toolName".to_owned());
         hook.min_version = Some("2.1.295".to_owned());
         hook.mcp_prefix = Some("mcp__".to_owned());

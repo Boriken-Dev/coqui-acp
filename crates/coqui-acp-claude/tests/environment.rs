@@ -166,6 +166,10 @@ fn a_claude_code_older_than_the_hooks_failure_handling_is_refused_and_a_current_
 {
     assert_eq!(ClaudeHooks::hook().min_version.as_deref(), Some("2.1.295"));
     assert_eq!(
+        ClaudeHooks::hook().home_variable.as_deref(),
+        Some("CLAUDE_CONFIG_DIR")
+    );
+    assert_eq!(
         ClaudeHooks::hook().call_name_at.as_deref(),
         Some("/claudeCode/toolName"),
         "where the adapter puts a call's tool name"
