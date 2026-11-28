@@ -55,6 +55,9 @@ const PASS_TOOLS: [&str; 18] = [
 /// The beginning of the name of every tool of an MCP server the session was given.
 const MCP_PREFIX: &str = "mcp__";
 
+/// What stands between an MCP server's name and its tool's in Claude Code's name for the tool.
+const MCP_SEPARATOR: &str = "__";
+
 /// Claude Code's tools that read, write, edit, search or list files where it runs.
 const FILE_TOOLS: [&str; 8] = [
     "Read",
@@ -104,6 +107,8 @@ impl ClaudeHooks {
         }});
         hook.ask = Some(ask.to_string());
         hook.ask_reason_at = Some("/hookSpecificOutput/permissionDecisionReason".to_owned());
+        hook.mcp_prefix = Some(MCP_PREFIX.to_owned());
+        hook.mcp_separator = Some(MCP_SEPARATOR.to_owned());
         hook.pass_prefixes = vec![MCP_PREFIX.to_owned()];
         hook.mode_at = Some("/permission_mode".to_owned());
         hook.modes = [

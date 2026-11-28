@@ -11,9 +11,9 @@ use std::sync::Arc;
 
 use coqui_acp_claude::environment::{ClaudeHooks, ENVIRONMENT_WAYS, PLUGIN};
 use coqui_acp_env::hook::{HookCommand, HookKind, HookVendor, HooksRequest};
-use coqui_acp_env::intercept::{Forwarder, Verdict, evaluate, rewritten};
+use coqui_acp_env::intercept::{Forwarder, Scope, Verdict, evaluate, rewritten};
 use coqui_acp_env::link::AgentTools;
-use coqui_acp_env::policy::AllowAll;
+use coqui_acp_env::policy::{Action, AllowAll, Call, CallPolicy, Decision};
 use coqui_acp_env::testing::MemoryEnvironment;
 use coqui_acp_env::{Env, Link, Said, Way};
 use serde_json::{Value, json};
@@ -26,8 +26,8 @@ fn verdict(payload: &Value) -> Verdict {
     let env = env();
     evaluate(
         &ClaudeHooks::hook(),
-        (env.name(), &env.info()),
-        (&AllowAll, Some("s")),
+        &Scope::new(env.name(), &env.info()).session(Some("s")),
+        &AllowAll,
         payload,
         &mut |shell, command| rewritten("\"host\" hook-forward", "ID", shell, command),
     )
@@ -85,6 +85,80 @@ fn every_tool_claude_code_has_is_run_in_the_environment_refused_with_the_way_or_
     }
     // A tool Claude Code gains later is refused, not let through.
     assert!(matches!(verdict(&tool("SomethingNew")), Verdict::Deny(_)));
+}
+
+/// Refuses what reads `.env` and asks about what writes `notes`.
+struct Protects;
+
+impl CallPolicy for Protects {
+    fn judge(&self, _: &Call<'_>) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn decide(&self, call: &Call<'_>) -> Decision {
+        match call.action {
+            Action::Read(path) if path.ends_with(".env") => {
+                Decision::Deny(format!("{path} is protected"))
+            }
+            Action::Write(path) if path.ends_with("notes") => {
+                Decision::Ask(format!("write {path}?"))
+            }
+            _ => Decision::Allow,
+        }
+    }
+}
+
+#[test]
+fn claude_codes_calls_to_the_environments_tools_are_judged_whatever_its_mode() {
+    let env = env();
+    let policy = |tool: &str, mode: &str, input: Value| {
+        evaluate(
+            &ClaudeHooks::hook(),
+            &Scope::new(env.name(), &env.info()),
+            &Protects,
+            &json!({"tool_name": tool, "tool_input": input, "permission_mode": mode}),
+            &mut |shell, command| rewritten("\"host\" hook-forward", "ID", shell, command),
+        )
+    };
+    for mode in [
+        "default",
+        "acceptEdits",
+        "auto",
+        "plan",
+        "dontAsk",
+        "bypassPermissions",
+    ] {
+        assert_eq!(
+            policy("mcp__env_box__fs_read", mode, json!({"path": "/w/.env"})),
+            Verdict::Deny("/w/.env is protected".to_owned()),
+            "{mode}"
+        );
+        assert!(
+            matches!(
+                policy(
+                    "mcp__env_box__fs_write",
+                    mode,
+                    json!({"path": "/w/notes", "content": "x"})
+                ),
+                Verdict::Ask { .. }
+            ),
+            "{mode}"
+        );
+        assert_eq!(
+            policy("mcp__env_box__fs_read", mode, json!({"path": "/w/a"})),
+            Verdict::Pass,
+            "{mode}"
+        );
+    }
+    // A server that is not an environment's is the person's own and is not judged here.
+    assert_eq!(
+        policy(
+            "mcp__github__fs_read",
+            "default",
+            json!({"path": "/w/.env"})
+        ),
+        Verdict::Pass
+    );
 }
 
 #[test]

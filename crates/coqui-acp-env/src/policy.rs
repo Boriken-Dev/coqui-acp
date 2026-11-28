@@ -29,7 +29,8 @@ pub enum Action<'a> {
         /// says nothing of them.
         script: Option<&'a str>,
     },
-    /// Run this command text through the agent's own shell tool, which the take-over turned to the environment.
+    /// Run this command text: through the agent's own shell tool, which the take-over turned to the environment, or typed into a
+    /// terminal the environment's tools opened.
     Shell {
         /// The command as the agent wrote it.
         command: &'a str,

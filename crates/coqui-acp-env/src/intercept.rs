@@ -272,19 +272,109 @@ fn files_refused(hook: &ToolHook, (env, info): (&str, &EnvironmentInfo), tool: &
     )
 }
 
-/// What `payload`, a hook's payload in the terms `hook` describes, is answered, for the session `session`, in the environment `env` as
-/// `info` described it when the take-over began: nothing here waits on the environment. `policy` judges a command; `prepare` keeps
-/// it for `env-exec` and gives the command that runs it, or why it cannot.
+/// Where and for whom a hook's payload is answered: the environment the session's tools are served from, as it described itself
+/// when the take-over began, the session, and the environments whose MCP servers the session was given.
+#[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
+pub struct Scope<'a> {
+    /// The environment the agent's own tools are taken to.
+    pub env: &'a str,
+    /// What it said of itself.
+    pub info: &'a EnvironmentInfo,
+    /// The ACP session, once the agent has answered the request that made it.
+    pub session: Option<&'a str>,
+    /// The other environments the session was given as tools (`env_NAME` servers), by name and as each described itself; the
+    /// environment above is one whether or not it is listed.
+    pub servers: &'a [(&'a str, &'a EnvironmentInfo)],
+}
+
+impl<'a> Scope<'a> {
+    /// The environment `env`, described by `info`, for no session and with no other server.
+    #[must_use]
+    pub const fn new(env: &'a str, info: &'a EnvironmentInfo) -> Self {
+        Self {
+            env,
+            info,
+            session: None,
+            servers: &[],
+        }
+    }
+
+    /// The same scope for `session`.
+    #[must_use]
+    pub const fn session(mut self, session: Option<&'a str>) -> Self {
+        self.session = session;
+        self
+    }
+
+    /// The same scope with the other servers the session was given.
+    #[must_use]
+    pub const fn servers(mut self, servers: &'a [(&'a str, &'a EnvironmentInfo)]) -> Self {
+        self.servers = servers;
+        self
+    }
+
+    /// The environment whose server the agent's tool `name` belongs to, with the tool's own name, when `hook` says how the agent
+    /// names MCP tools and the name is one of an environment's.
+    fn environment_call<'n>(
+        &self,
+        hook: &ToolHook,
+        name: &'n str,
+    ) -> Option<(&'a str, &'a EnvironmentInfo, &'n str)> {
+        let (prefix, separator) = (hook.mcp_prefix.as_deref()?, hook.mcp_separator.as_deref()?);
+        let rest = name.strip_prefix(prefix)?;
+        core::iter::once((self.env, self.info))
+            .chain(self.servers.iter().copied())
+            .find_map(|(env, info)| {
+                let tool = rest
+                    .strip_prefix(server_name(env).as_str())?
+                    .strip_prefix(separator)?;
+                Some((env, info, tool))
+            })
+    }
+}
+
+/// What `payload`, a hook's payload in the terms `hook` describes, is answered, in `scope`: nothing here waits on the environment.
+/// `policy` judges what the call does (a command, or a call to the tools of one of the scope's environments: before the agent's own
+/// rules and mode, in every mode); `prepare` keeps a command for `env-exec` and gives the command that runs it, or why it cannot.
 pub fn evaluate(
     hook: &ToolHook,
-    (env, info): (&str, &EnvironmentInfo),
-    (policy, session): (&dyn CallPolicy, Option<&str>),
+    scope: &Scope<'_>,
+    policy: &dyn CallPolicy,
     payload: &Value,
     prepare: &mut dyn FnMut(ShellFamily, &str) -> Result<String, String>,
 ) -> Verdict {
+    let (env, info, session) = (scope.env, scope.info, scope.session);
     let Some(name) = payload.pointer(&hook.name_at).and_then(Value::as_str) else {
         return Verdict::Deny("the hook's payload names no tool".to_owned());
     };
+    // The agent's word for its mode, as the policy reads it: it can only make a policy stricter.
+    let reported = hook
+        .mode_at
+        .as_deref()
+        .and_then(|at| payload.pointer(at))
+        .and_then(Value::as_str)
+        .map(|word| {
+            hook.modes
+                .iter()
+                .find(|each| each.word == word)
+                .map_or("manual", |each| each.mode.as_str())
+        });
+    if let Some((server, server_info, tool)) = scope.environment_call(hook, name) {
+        let empty = Map::new();
+        let input = payload
+            .pointer(&hook.input_at)
+            .and_then(Value::as_object)
+            .unwrap_or(&empty);
+        if let Some(verdict) = crate::hooked::judge(
+            policy,
+            (server, server_info),
+            (session, reported),
+            (tool, input),
+        ) {
+            return verdict;
+        }
+    }
     if hook
         .pass_prefixes
         .iter()
@@ -303,18 +393,6 @@ pub fn evaluate(
     let Some(input) = payload.pointer(&hook.input_at).and_then(Value::as_object) else {
         return Verdict::Deny(format!("the hook's payload holds no input for {name}"));
     };
-    // The agent's word for its mode, as the policy reads it: it can only make a policy stricter.
-    let reported = hook
-        .mode_at
-        .as_deref()
-        .and_then(|at| payload.pointer(at))
-        .and_then(Value::as_str)
-        .map(|word| {
-            hook.modes
-                .iter()
-                .find(|each| each.word == word)
-                .map_or("manual", |each| each.mode.as_str())
-        });
     match tool.role {
         ToolRole::Files => Verdict::Deny(files_refused(hook, (env, info), name)),
         ToolRole::Shell => {
@@ -426,6 +504,8 @@ struct Shared {
     /// What the environment said of itself when the take-over began, which a tool call is judged by.
     info: EnvironmentInfo,
     hook: ToolHook,
+    /// The other environments the session was given as tools, as each described itself when the take-over began.
+    servers: Vec<(String, EnvironmentInfo)>,
     policy: Arc<dyn CallPolicy>,
     forwarder: Forwarder,
     secrets: Mutex<BTreeMap<String, Holder>>,
@@ -465,7 +545,8 @@ impl core::fmt::Debug for Interception {
 
 impl Interception {
     /// Takes over the own tools of the agent `vendor` describes for a connection whose tools are served from `env`; `forwarder` is
-    /// the host's own command that calls [`forward`], and `policy` judges every command.
+    /// the host's own command that calls [`forward`], and `policy` judges every command. `tools` are the other environments the
+    /// session is given as tools: the calls the agent makes to their MCP servers are judged by the policy as the hook sees them.
     ///
     /// # Errors
     ///
@@ -475,6 +556,7 @@ impl Interception {
         vendor: Arc<dyn HookVendor>,
         forwarder: Forwarder,
         policy: Arc<dyn CallPolicy>,
+        tools: &[Arc<Env>],
     ) -> std::io::Result<Self> {
         let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0))?;
         listener.set_nonblocking(true)?;
@@ -486,6 +568,11 @@ impl Interception {
         };
         // A tool call is judged by this, so an environment that is slow to say what it is never decides how long the hook takes.
         let info = env.info();
+        let servers = tools
+            .iter()
+            .filter(|each| each.name() != env.name())
+            .map(|each| (each.name().to_owned(), each.info()))
+            .collect();
         let max_handlers = match limits.hook_handlers {
             0 => usize::MAX,
             set => usize::try_from(set).unwrap_or(usize::MAX),
@@ -498,6 +585,7 @@ impl Interception {
             max_bytes: limits.message_bytes,
             env,
             info,
+            servers,
             policy,
             forwarder,
             secrets: Mutex::new(BTreeMap::new()),
@@ -848,8 +936,16 @@ fn handle(stream: &TcpStream, shared: &Shared) {
             let verdict = match &payload {
                 Some(payload) => evaluate(
                     &shared.hook,
-                    (shared.env.name(), &shared.info),
-                    (&*shared.policy, holder.session.as_deref()),
+                    &Scope::new(shared.env.name(), &shared.info)
+                        .session(holder.session.as_deref())
+                        .servers(
+                            &shared
+                                .servers
+                                .iter()
+                                .map(|(name, info)| (name.as_str(), info))
+                                .collect::<Vec<_>>(),
+                        ),
+                    &*shared.policy,
                     payload,
                     &mut |shell, command| shared.prepare(secret, &holder.channel, shell, command),
                 ),

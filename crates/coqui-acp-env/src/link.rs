@@ -305,6 +305,7 @@ impl LinkBuilder {
                     Arc::clone(vendor),
                     forwarder.clone(),
                     Arc::clone(&policy),
+                    &tools,
                 )
                 .map_err(|error| {
                     format!(

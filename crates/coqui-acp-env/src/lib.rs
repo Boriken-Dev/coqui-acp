@@ -17,6 +17,7 @@
 
 pub mod env;
 pub mod hook;
+mod hooked;
 pub mod intercept;
 pub mod layer;
 pub mod link;

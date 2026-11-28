@@ -155,6 +155,12 @@ pub struct ToolHook {
     pub ask: Option<String>,
     /// Where the reason goes in [`Self::ask`].
     pub ask_reason_at: Option<String>,
+    /// How the agent names a tool of an MCP server it is given: the name starts with this, then the server's name, then
+    /// [`Self::mcp_separator`], then the tool's. The calls of the environments' own servers (`env_NAME`) are put to the policy
+    /// as they are made, before the agent's own rules and mode decide them, in every mode.
+    pub mcp_prefix: Option<String>,
+    /// What stands between an MCP server's name and its tool's in the agent's name for the tool.
+    pub mcp_separator: Option<String>,
 }
 
 impl ToolHook {
@@ -180,6 +186,8 @@ impl ToolHook {
             rewrite_input_at: rewrite.1.to_owned(),
             ask: None,
             ask_reason_at: None,
+            mcp_prefix: None,
+            mcp_separator: None,
         }
     }
 }

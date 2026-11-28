@@ -522,6 +522,7 @@ impl Access {
             .get("text")
             .and_then(Value::as_str)
             .ok_or("text is text")?;
+        self.allowed(Action::Shell { command: text })?;
         process
             .write(text.as_bytes())
             .map_err(|error| error.to_string())?;

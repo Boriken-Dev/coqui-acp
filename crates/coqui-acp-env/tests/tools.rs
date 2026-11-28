@@ -192,6 +192,14 @@ fn a_program_is_judged_with_its_arguments_and_the_script_a_shell_was_given() {
     );
     let (error, _) = text(&access.call("exec", &json!({"program": "echo", "args": ["fine"]})));
     assert!(!error);
+    // What is typed into a terminal is a command too.
+    let (_, id) = text(&access.call("terminal_open", &json!({})));
+    let (error, why) = text(&access.call(
+        "terminal_send",
+        &json!({"id": id, "text": "rm -rf x
+"}),
+    ));
+    assert!(error && why.contains("refuses shell rm -rf x"), "{why}");
     let (error, why) = text(&access.call("exec", &json!({"program": "echo", "args": [1]})));
     assert!(error && why.contains("args are text"), "{why}");
     assert_eq!(

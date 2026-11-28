@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 use common::{Recorder, StandInVendor, describe, environment};
 use coqui_acp_env::hook::{HookVendor, ShellFamily};
 use coqui_acp_env::intercept::{
-    Forwarder, Interception, KIND_EXEC, KIND_START, KIND_TOOL, Verdict, answer, evaluate, forward,
-    quotable, rewritten,
+    Forwarder, Interception, KIND_EXEC, KIND_START, KIND_TOOL, Scope, Verdict, answer, evaluate,
+    forward, quotable, rewritten,
 };
 use coqui_acp_env::link::AgentTools;
 use coqui_acp_env::policy::{Call, CallPolicy, Decision};
@@ -85,8 +85,8 @@ impl CallPolicy for Asks {
 fn judged(env: &Env, policy: &dyn CallPolicy, payload: &Value) -> Verdict {
     evaluate(
         &StandInVendor.tool_hook(),
-        (env.name(), &env.info()),
-        (policy, Some("s")),
+        &Scope::new(env.name(), &env.info()).session(Some("s")),
+        policy,
         payload,
         &mut |shell, command| rewritten(PREFIX, "ID", shell, command),
     )
@@ -223,6 +223,203 @@ fn a_policy_that_only_judges_is_decided_as_allowed_or_refused_with_its_reason() 
     );
 }
 
+fn env_call(tool: &str, mode: &str, input: &Value) -> Value {
+    json!({"session_id": "s", "cwd": "/w", "permission_mode": mode, "hook_event_name": "PreToolUse",
+        "tool_name": format!("mcp__env_box__{tool}"), "tool_input": input})
+}
+
+/// A policy that refuses what names `.env` or `rm`, and asks about what names `notes` or `git push`, by the words of
+/// `describe`, in the ways the hook asks.
+struct Rules;
+
+impl CallPolicy for Rules {
+    fn judge(&self, _: &Call<'_>) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn decide(&self, call: &Call<'_>) -> Decision {
+        let line = describe(&call.action);
+        if line.contains(".env") || line.contains("rm -rf") {
+            Decision::Deny(format!("refused {line}"))
+        } else if line.contains("notes") || line.contains("git push") {
+            Decision::Ask(format!("asked {line}"))
+        } else {
+            Decision::Allow
+        }
+    }
+}
+
+#[test]
+fn the_calls_to_an_environments_tools_are_judged_by_the_policy_in_every_mode_before_the_agents_own_rules()
+ {
+    let (env, _) = environment("box", |e| e);
+    for mode in ["default", "plan", "bypassPermissions"] {
+        let Verdict::Deny(why) = judged(
+            &env,
+            &Rules,
+            &env_call("fs_read", mode, &json!({"path": "/work/app/.env"})),
+        ) else {
+            panic!("{mode}: refused")
+        };
+        assert_eq!(why, "refused read /work/app/.env", "{mode}");
+        for (tool, input) in [
+            ("fs_list", json!({"path": "/work/.env"})),
+            ("fs_write", json!({"path": "/work/.env", "content": "x"})),
+            (
+                "edit",
+                json!({"path": "/work/.env", "old_string": "a", "new_string": "b"}),
+            ),
+            (
+                "exec",
+                json!({"program": "bash", "args": ["-c", "ls && rm -rf build"]}),
+            ),
+            ("exec", json!({"program": "rm", "args": ["-rf", "build"]})),
+        ] {
+            let verdict = judged(&env, &Rules, &env_call(tool, mode, &input));
+            assert!(
+                matches!(verdict, Verdict::Deny(_)),
+                "{mode} {tool}: {verdict:?}"
+            );
+        }
+        assert_eq!(
+            judged(
+                &env,
+                &Rules,
+                &env_call("fs_read", mode, &json!({"path": "/work/main.rs"}))
+            ),
+            Verdict::Pass,
+            "what no rule names goes on as it did ({mode})"
+        );
+        let Verdict::Ask { reason, input } = judged(
+            &env,
+            &Rules,
+            &env_call(
+                "exec",
+                mode,
+                &json!({"program": "git", "args": ["push", "origin"]}),
+            ),
+        ) else {
+            panic!("{mode}: asked")
+        };
+        assert_eq!(reason, "asked run git push origin in -");
+        assert_eq!(input, None, "the call goes on as it is");
+    }
+    // A patch is judged for each file it writes, a typed line as a command, a terminal by where it starts.
+    let patch = "*** Begin Patch\n*** Add File: /work/ok.txt\n+a\n*** Add File: /work/.env\n+b\n*** End Patch";
+    assert!(matches!(
+        judged(
+            &env,
+            &Rules,
+            &env_call("apply_patch", "default", &json!({"patch": patch}))
+        ),
+        Verdict::Deny(_)
+    ));
+    let Verdict::Ask { reason, .. } = judged(
+        &env,
+        &Rules,
+        &env_call(
+            "terminal_send",
+            "bypassPermissions",
+            &json!({"id": "shell-1", "text": "git push\n"}),
+        ),
+    ) else {
+        panic!("asked")
+    };
+    assert_eq!(reason, "asked shell git push\n");
+    assert_eq!(
+        judged(
+            &env,
+            &Rules,
+            &env_call("terminal_open", "default", &json!({"cwd": "/work"}))
+        ),
+        Verdict::Pass
+    );
+    // A refusal wins over a question that came first.
+    let patch = "*** Begin Patch\n*** Add File: /work/notes\n+a\n*** Add File: /work/.env\n+b\n*** End Patch";
+    assert!(matches!(
+        judged(
+            &env,
+            &Rules,
+            &env_call("apply_patch", "default", &json!({"patch": patch}))
+        ),
+        Verdict::Deny(_)
+    ));
+}
+
+#[test]
+fn the_servers_of_other_environments_are_judged_in_their_own_name_and_other_servers_pass_unjudged()
+{
+    let (env, _) = environment("box", |e| e);
+    let (other, _) = environment("lab", |e| e);
+    let (info, other_info) = (env.info(), other.info());
+    let policy = Recorder::refusing(&["never-matches"]);
+    let servers = [("lab", &other_info)];
+    let verdict = |tool: &str| {
+        evaluate(
+            &StandInVendor.tool_hook(),
+            &Scope::new("box", &info).servers(&servers),
+            &*policy,
+            &json!({"tool_name": tool, "tool_input": {"path": "/work/a"}}),
+            &mut |_, _| panic!("nothing is prepared"),
+        )
+    };
+    assert_eq!(verdict("mcp__env_lab__fs_read"), Verdict::Pass);
+    assert_eq!(verdict("mcp__env_box__fs_read"), Verdict::Pass);
+    // A server the host did not make, and a tool of it, are not an environment's: they are not judged.
+    assert_eq!(verdict("mcp__env_nowhere__fs_read"), Verdict::Pass);
+    assert_eq!(verdict("mcp__github__fs_read"), Verdict::Pass);
+    assert_eq!(policy.seen(), ["read /work/a [-]", "read /work/a [-]"]);
+    // A hook that does not say how its agent names MCP tools has them pass as they did.
+    let mut plain = StandInVendor.tool_hook();
+    plain.mcp_prefix = None;
+    let judged = evaluate(
+        &plain,
+        &Scope::new("box", &info),
+        &Rules,
+        &env_call("fs_read", "default", &json!({"path": "/work/.env"})),
+        &mut |_, _| panic!("nothing is prepared"),
+    );
+    assert_eq!(judged, Verdict::Pass);
+}
+
+#[test]
+fn a_call_to_an_environments_tools_is_answered_in_the_agents_form_through_the_channel_in_every_mode()
+ {
+    let (env, _) = environment("box", |e| e);
+    let (_interception, channel) = opened(env, Arc::new(Rules));
+    let answered = |mode: &str, tool: &str, input: &Value| {
+        let (status, out, err) = forwarded(
+            KIND_TOOL,
+            &channel,
+            None,
+            env_call(tool, mode, input).to_string().as_bytes(),
+        );
+        assert_eq!(status, 0, "{err}");
+        (!out.is_empty()).then(|| serde_json::from_slice::<Value>(&out).expect("JSON"))
+    };
+    let decision = |answer: &Option<Value>| {
+        answer
+            .as_ref()
+            .and_then(|answer| answer["hookSpecificOutput"]["permissionDecision"].as_str())
+            .map(str::to_owned)
+    };
+    for mode in ["default", "plan", "bypassPermissions"] {
+        let read = answered(mode, "fs_read", &json!({"path": "/work/.env"}));
+        assert_eq!(decision(&read).as_deref(), Some("deny"), "{mode}");
+        assert_eq!(
+            read.expect("an answer")["hookSpecificOutput"]["permissionDecisionReason"],
+            "refused read /work/.env"
+        );
+        let push = answered(mode, "exec", &json!({"program": "git", "args": ["push"]}));
+        assert_eq!(decision(&push).as_deref(), Some("ask"), "{mode}");
+        assert_eq!(
+            answered(mode, "fs_read", &json!({"path": "/work/a"})),
+            None,
+            "{mode}"
+        );
+    }
+}
+
 #[test]
 fn a_powershell_command_that_powershell_acts_on_before_its_first_statement_is_not_rewritten() {
     for refused in [
@@ -316,8 +513,8 @@ fn the_policy_a_missing_capability_and_a_tool_not_described_refuse_before_anythi
     let hook = StandInVendor.tool_hook();
     let mut refused = |env: &Env, policy: &dyn CallPolicy, payload: &Value| match evaluate(
         &hook,
-        (env.name(), &env.info()),
-        (policy, Some("s")),
+        &Scope::new(env.name(), &env.info()).session(Some("s")),
+        policy,
         payload,
         never,
     ) {
@@ -380,9 +577,14 @@ fn a_path_the_forwarder_cannot_be_quoted_for_is_not_made_into_a_hook() {
 // The channel
 
 fn opened(env: Arc<Env>, policy: Arc<dyn CallPolicy>) -> (Interception, PathBuf) {
-    let interception =
-        Interception::open(env, Arc::new(StandInVendor), Forwarder::new("host"), policy)
-            .expect("the channel opens");
+    let interception = Interception::open(
+        env,
+        Arc::new(StandInVendor),
+        Forwarder::new("host"),
+        policy,
+        &[],
+    )
+    .expect("the channel opens");
     interception.plugin_for("1").expect("the plugin is written");
     let channel = interception.channel_of("1").expect("a channel");
     (interception, channel)

@@ -60,6 +60,8 @@ impl HookVendor for StandInVendor {
         let ask = json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": ""}});
         hook.ask = Some(ask.to_string());
         hook.ask_reason_at = Some("/hookSpecificOutput/permissionDecisionReason".to_owned());
+        hook.mcp_prefix = Some("mcp__".to_owned());
+        hook.mcp_separator = Some("__".to_owned());
         hook.pass_prefixes = vec!["mcp__".to_owned()];
         hook.mode_at = Some("/permission_mode".to_owned());
         hook.modes = [
