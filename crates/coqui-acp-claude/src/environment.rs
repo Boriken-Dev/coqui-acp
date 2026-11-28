@@ -58,6 +58,9 @@ const PASS_TOOLS: [&str; 18] = [
 /// The beginning of the name of every tool of an MCP server the session was given.
 const MCP_PREFIX: &str = "mcp__";
 
+/// The oldest Claude Code in which a hook with `"onFailure": "block"` refuses a call whose hook fails or times out.
+const ON_FAILURE_FROM: &str = "2.1.295";
+
 /// What stands between an MCP server's name and its tool's in Claude Code's name for the tool.
 const MCP_SEPARATOR: &str = "__";
 
@@ -117,6 +120,7 @@ impl ClaudeHooks {
         hook.ask_reason_at = Some("/hookSpecificOutput/permissionDecisionReason".to_owned());
         hook.mcp_prefix = Some(MCP_PREFIX.to_owned());
         hook.mcp_separator = Some(MCP_SEPARATOR.to_owned());
+        hook.min_version = Some(ON_FAILURE_FROM.to_owned());
         hook.pass_prefixes = vec![MCP_PREFIX.to_owned()];
         hook.mode_at = Some("/permission_mode".to_owned());
         hook.modes = [

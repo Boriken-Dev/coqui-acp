@@ -727,6 +727,12 @@ impl Interception {
             .is_some_and(|holder| holder.started)
     }
 
+    /// The oldest version of the agent the hook is honoured in, as its vendor says.
+    #[must_use]
+    pub fn min_version(&self) -> Option<&str> {
+        self.shared.hook.min_version.as_deref()
+    }
+
     /// How long a prompt waits for the start report: `hook_seconds`.
     #[must_use]
     pub fn seconds(&self) -> u64 {

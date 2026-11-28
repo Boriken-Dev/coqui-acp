@@ -1112,6 +1112,108 @@ fn an_agent_that_cannot_be_taken_over_is_refused_and_one_that_acts_where_the_too
     assert!(!link.gives_plugins());
 }
 
+/// What the agent answers `initialize` with, for a link the client asked `initialize` of.
+fn initialized(link: &Arc<Link>, info: &Value) {
+    let _ = said(
+        link,
+        &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1}}),
+    );
+    link.agent_said(
+        json!({"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "agentInfo": info}})
+            .to_string()
+            .as_bytes(),
+    );
+}
+
+fn session_request() -> Value {
+    json!({"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "/w", "mcpServers": []}})
+}
+
+#[test]
+fn an_agent_older_than_the_hooks_failure_handling_is_not_started_and_one_that_says_nothing_is() {
+    for (title, refused) in [
+        (Some("Stand 2.1.200"), true),
+        (Some("Stand 2.1.294"), true),
+        (Some("Stand 2.1.295"), false),
+        (Some("Stand v2.1.326"), false),
+        (Some("Stand 3.0.0"), false),
+        (Some("Stand 2.1"), true),
+        (Some("Stand"), false),
+        (None, false),
+    ] {
+        let (env, _) = environment("box", |e| e);
+        let link = own_tools_link(env, None, None)
+            .expect("built")
+            .expect("a link");
+        let info = title.map_or(
+            json!({"name": "stand-in"}),
+            |title| json!({"name": "stand-in", "title": title}),
+        );
+        initialized(&link, &info);
+        match (said(&link, &session_request()), refused) {
+            (Said::Answered(answer), true) => {
+                let answer: Value = serde_json::from_slice(&answer).expect("JSON");
+                let why = answer["error"]["message"].as_str().expect("why");
+                assert!(
+                    why.contains("2.1.295") && why.contains("environment box"),
+                    "{title:?}: {why}"
+                );
+            }
+            (Said::On(_), false) => {}
+            (other, _) => panic!("{title:?}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn an_agent_that_does_its_own_work_and_was_started_as_a_program_is_refused_where_it_cannot_be_turned()
+ {
+    for (name, refused) in [("stand-in", true), ("an-agent-that-only-talks", false)] {
+        // No agent is named: the connection runs a program, so the host cannot say which it is until it answers.
+        let (env, _) = environment("box", |e| e);
+        let link = Link::builder()
+            .serve(env)
+            .own_work(|name| (name == "stand-in").then(|| "Stand-in".to_owned()))
+            .build()
+            .expect("built")
+            .expect("a link");
+        assert!(!link.gives_plugins());
+        initialized(&link, &json!({"name": name}));
+        match (said(&link, &session_request()), refused) {
+            (Said::Answered(answer), true) => {
+                let answer: Value = serde_json::from_slice(&answer).expect("JSON");
+                let why = answer["error"]["message"].as_str().expect("why");
+                assert!(
+                    why.contains("Stand-in") && why.contains("environment box"),
+                    "{why}"
+                );
+            }
+            (Said::On(_), false) => {}
+            (other, _) => panic!("{name}: {other:?}"),
+        }
+    }
+    // Where the tools are served from this computer or the agent runs in their environment, nothing needs turning.
+    let (here, _) = environment("here", |e| e.local());
+    let link = Link::builder()
+        .serve(here)
+        .own_work(|_| Some("Stand-in".to_owned()))
+        .build()
+        .expect("built")
+        .expect("a link");
+    initialized(&link, &json!({"name": "stand-in"}));
+    assert!(matches!(said(&link, &session_request()), Said::On(_)));
+    let (env, _) = environment("box", |e| e);
+    let link = Link::builder()
+        .serve(Arc::clone(&env))
+        .run(env)
+        .own_work(|_| Some("Stand-in".to_owned()))
+        .build()
+        .expect("built")
+        .expect("a link");
+    initialized(&link, &json!({"name": "stand-in"}));
+    assert!(matches!(said(&link, &session_request()), Said::On(_)));
+}
+
 #[test]
 fn a_prompt_waits_for_the_hook_to_report_it_is_in_force_and_is_refused_when_it_does_not() {
     let open = |id: u64| {

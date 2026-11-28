@@ -162,6 +162,43 @@ fn claude_codes_calls_to_the_environments_tools_are_judged_whatever_its_mode() {
 }
 
 #[test]
+fn a_claude_code_older_than_the_hooks_failure_handling_is_refused_and_a_current_one_is_taken_over()
+{
+    assert_eq!(ClaudeHooks::hook().min_version.as_deref(), Some("2.1.295"));
+    for (title, refused) in [
+        ("Claude Code 2.1.294", true),
+        ("Claude Code 2.1.295", false),
+    ] {
+        let link = Link::builder()
+            .serve(env())
+            .agent(AgentTools::Own {
+                harness: "claude".to_owned(),
+                vendor: Some(Arc::new(ClaudeHooks)),
+                forwarder: Some(Forwarder::new("host")),
+            })
+            .build()
+            .expect("built")
+            .expect("a link");
+        let _ = link.client_said(
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1}})
+                .to_string()
+                .into_bytes(),
+        );
+        link.agent_said(
+            json!({"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "agentInfo": {"name": "claude-agent-acp", "title": title}}})
+                .to_string()
+                .as_bytes(),
+        );
+        let said = link.client_said(
+            json!({"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "/w", "mcpServers": []}})
+                .to_string()
+                .into_bytes(),
+        );
+        assert_eq!(matches!(said, Said::Answered(_)), refused, "{title}");
+    }
+}
+
+#[test]
 fn claude_codes_hook_has_an_ask_answer_that_makes_it_ask_the_person_in_every_mode() {
     let hook = ClaudeHooks::hook();
     let ask = hook.ask.as_deref().expect("an ask answer");

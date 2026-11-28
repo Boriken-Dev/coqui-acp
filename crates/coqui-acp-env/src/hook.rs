@@ -180,6 +180,11 @@ pub struct ToolHook {
     pub mcp_prefix: Option<String>,
     /// What stands between an MCP server's name and its tool's in the agent's name for the tool.
     pub mcp_separator: Option<String>,
+    /// The oldest version of the agent in which the hook's answers are honoured as described (a hook that fails or times out
+    /// refuses the call), as a dotted number; an older agent is not taken over, and its session request is refused. The version is
+    /// read from the agent's `initialize` answer: the first word of `agentInfo.title` that is a dotted number; an agent that
+    /// states none is taken over.
+    pub min_version: Option<String>,
 }
 
 impl ToolHook {
@@ -207,6 +212,7 @@ impl ToolHook {
             ask_reason_at: None,
             mcp_prefix: None,
             mcp_separator: None,
+            min_version: None,
         }
     }
 }

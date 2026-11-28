@@ -25,6 +25,37 @@ use crate::served::{INVALID_PARAMS, Served, serves};
 /// Requests of the client the host remembers an answer for.
 const MAX_PENDING: usize = 64;
 
+/// Whether a program of this `agentInfo.name` does its own file and shell work, and its name for people when it does.
+type OwnWork = dyn Fn(&str) -> Option<String> + Send + Sync;
+
+/// The dotted number of a version in `text` (`Claude Code 2.1.326`): its first word that is numbers and dots, a leading `v` allowed.
+fn version_in(text: &str) -> Option<String> {
+    text.split_whitespace()
+        .map(|word| word.trim_start_matches('v'))
+        .find(|word| {
+            word.contains('.')
+                && word
+                    .split('.')
+                    .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+        })
+        .map(str::to_owned)
+}
+
+/// Whether the dotted version `found` is older than `need`.
+fn older(found: &str, need: &str) -> bool {
+    let numbers = |text: &str| -> Vec<u64> {
+        text.split('.')
+            .map(|part| part.parse().unwrap_or(0))
+            .collect()
+    };
+    let (found, need) = (numbers(found), numbers(need));
+    let at = |all: &[u64], index: usize| all.get(index).copied().unwrap_or(0);
+    (0..found.len().max(need.len()))
+        .map(|index| at(&found, index).cmp(&at(&need, index)))
+        .find(|order| order.is_ne())
+        .is_some_and(core::cmp::Ordering::is_lt)
+}
+
 /// How the connection's sessions use environments: what a client asks for in `initialize`'s `_meta`,
 /// `{"run": NAME, "serve": NAME, "tools": [NAME, ...]}`, each part optional.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -188,6 +219,7 @@ pub struct LinkBuilder {
     policy: Arc<dyn CallPolicy>,
     tool_host: Option<Arc<dyn ToolHost>>,
     agent: AgentTools,
+    own_work: Option<Arc<OwnWork>>,
 }
 
 impl core::fmt::Debug for LinkBuilder {
@@ -241,6 +273,20 @@ impl LinkBuilder {
         self
     }
 
+    /// How to tell, from the name an agent gives itself in `initialize` (`agentInfo.name`), that it does its own file and shell work,
+    /// for a connection whose [`AgentTools`] do not say (a program the host started without knowing which agent it is): `known`
+    /// answers the agent's name for people when it does. A session request of such an agent is refused when its tools are served
+    /// from an environment that is not the computer it runs on and no take-over was made for it, since its commands would run on
+    /// this computer.
+    #[must_use]
+    pub fn own_work(
+        mut self,
+        known: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        self.own_work = Some(Arc::new(known));
+        self
+    }
+
     /// The link, or `None` when the connection uses nothing but where it runs and says nothing of it.
     ///
     /// An agent that does its own file and shell work has its tools taken over when they are served from an environment that is not
@@ -259,6 +305,7 @@ impl LinkBuilder {
             policy,
             tool_host,
             agent,
+            own_work,
         } = self;
         if run.is_none() && serve.is_none() && tools.is_empty() {
             return Ok(None);
@@ -276,6 +323,7 @@ impl LinkBuilder {
                     .is_some_and(|run| run.name() == served.env().name())
         };
         let own_tools = matches!(agent, AgentTools::Own { .. });
+        let takeover_needed = served.as_ref().is_some_and(|served| !runs_there(served));
         let interception = match (&served, &agent) {
             (
                 Some(served),
@@ -328,6 +376,8 @@ impl LinkBuilder {
             tool_host,
             own_tools,
             interception,
+            own_work,
+            takeover_needed,
             policy,
             plugins_are_hosts: AtomicBool::new(false),
             state: Mutex::new(LinkState::default()),
@@ -363,6 +413,10 @@ struct LinkState {
     offers: HashMap<String, Vec<Box<dyn Send + Sync>>>,
     /// How many session requests of this connection were given the tool servers.
     opened: usize,
+    /// The version the agent says it is in `initialize`'s `agentInfo.title`.
+    agent_version: Option<String>,
+    /// The name for people of an agent that does its own work and was started as a program no take-over was made for.
+    unhooked: Option<String>,
     /// The sessions the agent has been told about its environments.
     briefed: BTreeSet<String>,
 }
@@ -377,6 +431,10 @@ pub struct Link {
     own_tools: bool,
     /// The take-over of that work, when its tools are served from an environment.
     interception: Option<Interception>,
+    /// How an agent that did not say what it is is found to do its own work.
+    own_work: Option<Arc<OwnWork>>,
+    /// The tools are served from an environment that is not where the agent runs.
+    takeover_needed: bool,
     policy: Arc<dyn CallPolicy>,
     /// The connection has no profile, so every plugin a session request carries is the host's: one the client put there is taken
     /// out, since a plugin's hooks run without asking.
@@ -511,6 +569,7 @@ impl Link {
             policy: Arc::new(AllowAll),
             tool_host: None,
             agent: AgentTools::Standard,
+            own_work: None,
         }
     }
 
@@ -725,11 +784,31 @@ impl Link {
     ///
     /// Why the plugin cannot be given: the session would run the agent's tools on this computer, so the request is refused.
     fn take_over(&self, value: &mut Value, id: &str) -> Result<bool, String> {
+        let on = || {
+            self.served
+                .as_ref()
+                .map_or(String::new(), |served| served.env().name().to_owned())
+        };
+        if let Some(title) = lock(&self.state).unhooked.clone() {
+            return Err(format!(
+                "{title} does its own file and shell work, and this connection started it as a program whose tools the host cannot turn to environment {}, so its commands would run on this computer: start it as the agent itself, or run it in the environment",
+                on()
+            ));
+        }
         let Some(interception) = &self.interception else {
             return Ok(false);
         };
         if self.is_closed() {
             return Err("the connection is closing".to_owned());
+        }
+        let found = lock(&self.state).agent_version.clone();
+        if let (Some(found), Some(need)) = (found, interception.min_version())
+            && older(&found, need)
+        {
+            return Err(format!(
+                "the agent says it is version {found}, and the hook that runs this session's tools in environment {} is honoured from version {need} on: an older one lets a call whose hook fails or times out run on this computer, so the session is not started. Update the agent's program",
+                on()
+            ));
         }
         let gained = interception.plugin_for(id)?;
         let Some(params) = value.get_mut("params").and_then(Value::as_object_mut) else {
@@ -952,6 +1031,18 @@ impl Link {
                     .and_then(Value::as_u64)
                     .unwrap_or(1);
                 let mut state = lock(&self.state);
+                let info = result.get("agentInfo");
+                state.agent_version = info
+                    .and_then(|info| info.get("title"))
+                    .and_then(Value::as_str)
+                    .and_then(version_in);
+                // An agent that does its own work, started as a program the host did not know to take over.
+                state.unhooked = (self.takeover_needed && self.interception.is_none())
+                    .then(|| {
+                        let known = self.own_work.as_ref()?;
+                        known(info?.get("name")?.as_str()?)
+                    })
+                    .flatten();
                 state.http = takes(
                     result
                         .pointer("/agentCapabilities/mcpCapabilities/http")
