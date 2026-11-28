@@ -165,6 +165,11 @@ fn claude_codes_calls_to_the_environments_tools_are_judged_whatever_its_mode() {
 fn a_claude_code_older_than_the_hooks_failure_handling_is_refused_and_a_current_one_is_taken_over()
 {
     assert_eq!(ClaudeHooks::hook().min_version.as_deref(), Some("2.1.295"));
+    assert_eq!(
+        ClaudeHooks::hook().call_name_at.as_deref(),
+        Some("/claudeCode/toolName"),
+        "where the adapter puts a call's tool name"
+    );
     for (title, refused) in [
         ("Claude Code 2.1.294", true),
         ("Claude Code 2.1.295", false),

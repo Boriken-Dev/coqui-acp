@@ -1129,6 +1129,145 @@ fn session_request() -> Value {
     json!({"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "/w", "mcpServers": []}})
 }
 
+fn call_update(
+    kind: &str,
+    id: &str,
+    tool: Option<&str>,
+    command: Option<&str>,
+    status: &str,
+) -> Value {
+    let mut update = json!({"sessionUpdate": kind, "toolCallId": id, "status": status});
+    if let Some(tool) = tool {
+        update["_meta"] = json!({"standIn": {"toolName": tool}});
+    }
+    if let Some(command) = command {
+        update["rawInput"] = json!({"command": command});
+    }
+    json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s9", "update": update}})
+}
+
+/// A link on the stand-in agent's tools whose session `s9` is open, and the channel of its plugin.
+fn open_link() -> (Arc<Link>, PathBuf) {
+    let (env, _) = environment("box", |e| e);
+    let link = own_tools_link(env, None, None)
+        .expect("built")
+        .expect("a link");
+    let _ = said(&link, &session_request());
+    link.agent_said(
+        json!({"jsonrpc": "2.0", "id": 2, "result": {"sessionId": "s9"}})
+            .to_string()
+            .as_bytes(),
+    );
+    let channel = link
+        .interception()
+        .and_then(|interception| interception.channel_of("session:s9:2"))
+        .expect("a channel");
+    (link, channel)
+}
+
+#[test]
+fn a_call_the_agent_finished_that_the_hook_did_not_prepare_cancels_the_turn() {
+    let (link, channel) = open_link();
+    let agent = |message: Value| {
+        assert!(
+            !link.agent_said(message.to_string().as_bytes()),
+            "an update goes on to the client"
+        );
+    };
+    let cancelled = || {
+        link.next_answer()
+            .map(|bytes| serde_json::from_slice::<Value>(&bytes).expect("JSON"))
+    };
+    // A command the hook prepared goes through, announced first with the agent's own text and done after.
+    let (status, _, err) = forwarded(
+        KIND_TOOL,
+        &channel,
+        None,
+        bash("ls /work").to_string().as_bytes(),
+    );
+    assert_eq!(status, 0, "{err}");
+    agent(call_update(
+        "tool_call",
+        "c1",
+        Some("Bash"),
+        Some("ls /work"),
+        "pending",
+    ));
+    agent(call_update(
+        "tool_call_update",
+        "c1",
+        None,
+        None,
+        "completed",
+    ));
+    assert_eq!(cancelled(), None, "prepared by the hook");
+    // A call whose hook refused it ends failed, and a tool that acts on nothing here, or the host's own, ends as it should.
+    agent(call_update(
+        "tool_call",
+        "c2",
+        Some("Read"),
+        None,
+        "pending",
+    ));
+    agent(call_update("tool_call_update", "c2", None, None, "failed"));
+    for (id, tool) in [("c3", "TodoWrite"), ("c4", "mcp__env_box__fs_read")] {
+        agent(call_update("tool_call", id, Some(tool), None, "pending"));
+        agent(call_update("tool_call_update", id, None, None, "completed"));
+    }
+    // A call that names no tool cannot be told, and one that was never announced is not this one's.
+    agent(call_update("tool_call", "c8", None, None, "pending"));
+    agent(call_update(
+        "tool_call_update",
+        "c8",
+        None,
+        None,
+        "completed",
+    ));
+    agent(call_update(
+        "tool_call_update",
+        "c9",
+        None,
+        None,
+        "completed",
+    ));
+    assert_eq!(cancelled(), None);
+    // A command no hook prepared that ran, a file tool that ran, and a tool nobody described that ran.
+    for (id, tool, command) in [
+        ("c5", "Bash", Some("rm -rf /work")),
+        ("c6", "Read", None),
+        ("c7", "SomeToolOfTomorrow", None),
+        ("c10", "Monitor", Some("tail -f /var/log/x")),
+    ] {
+        agent(call_update("tool_call", id, Some(tool), command, "pending"));
+        agent(call_update("tool_call_update", id, None, None, "completed"));
+        let cancel = cancelled().unwrap_or_else(|| panic!("{tool} cancels the turn"));
+        assert_eq!(cancel["method"], "session/cancel", "{tool}");
+        assert_eq!(cancel["params"]["sessionId"], "s9");
+    }
+    assert_eq!(cancelled(), None);
+    // A session that ended keeps nothing: what its hook prepared is not what a later call is judged by.
+    link.client_said(
+        json!({"jsonrpc": "2.0", "method": "session/close", "params": {"sessionId": "s9"}})
+            .to_string()
+            .into_bytes(),
+    );
+    agent(call_update(
+        "tool_call",
+        "c11",
+        Some("Bash"),
+        Some("ls /work"),
+        "pending",
+    ));
+    agent(call_update(
+        "tool_call_update",
+        "c11",
+        None,
+        None,
+        "completed",
+    ));
+    assert!(cancelled().is_some(), "its prepared commands ended with it");
+}
+
 #[test]
 fn an_agent_older_than_the_hooks_failure_handling_is_not_started_and_one_that_says_nothing_is() {
     for (title, refused) in [

@@ -18,7 +18,7 @@
 //! key and signs itself with it, and the host signs its answers, so the secret never crosses the channel and nothing that only took
 //! the port can answer.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -157,6 +157,12 @@ pub fn quotable(text: &str) -> bool {
             || ('\u{2018}'..='\u{201e}').contains(&c)
     })
 }
+
+/// The most commands of one session whose originals are kept to tell the calls the hook saw, and the most calls kept until they end.
+const MAX_SEEN: usize = 512;
+
+/// A session and the id of one of its tool calls.
+type CallKey = (String, String);
 
 /// What the host answers a tool call.
 #[derive(Clone, Debug, PartialEq)]
@@ -513,6 +519,11 @@ struct Shared {
     latest: Mutex<BTreeMap<String, String>>,
     ops: Mutex<BTreeMap<String, Op>>,
     max_bytes: usize,
+    /// The commands of each secret's session as the agent wrote them, which its hook prepared: a call the agent reports done must
+    /// be one of these.
+    originals: Mutex<BTreeMap<String, VecDeque<String>>>,
+    /// The calls the agent announced that are not done, by session and call id: the tool and its command.
+    calls: Mutex<BTreeMap<CallKey, (String, Option<String>)>>,
     /// How long a forwarder may take for its answer, in all: `hook_seconds`.
     seconds: u64,
     /// Requests handled now, and how many may be (`hook_handlers`, 0 for any number).
@@ -583,6 +594,8 @@ impl Interception {
             read_ms: limits.hook_read_ms,
             hook: vendor.tool_hook(),
             max_bytes: limits.message_bytes,
+            originals: Mutex::new(BTreeMap::new()),
+            calls: Mutex::new(BTreeMap::new()),
             env,
             info,
             servers,
@@ -749,8 +762,108 @@ impl Interception {
             .map(|holder| holder.channel.clone())
     }
 
+    /// What the agent announced of a tool call in `update` (the `update` of a `session/update` of `session`): a call is remembered
+    /// with its tool and command, and when it is done it must be one the hook went through.
+    ///
+    /// # Errors
+    ///
+    /// Why a call that is done did not go through the hook: it is a tool the take-over does not allow that ran, or a command the
+    /// hook did not prepare, so it ran on this computer.
+    pub fn saw(&self, session: &str, update: &Value) -> Result<(), String> {
+        let Some(id) = update.get("toolCallId").and_then(Value::as_str) else {
+            return Ok(());
+        };
+        let key = (session.to_owned(), id.to_owned());
+        match update.get("sessionUpdate").and_then(Value::as_str) {
+            Some("tool_call") => {
+                let name = self
+                    .shared
+                    .hook
+                    .call_name_at
+                    .as_deref()
+                    .and_then(|pointer| update.get("_meta")?.pointer(pointer))
+                    .and_then(Value::as_str);
+                let Some(name) = name else {
+                    return Ok(());
+                };
+                let command = self
+                    .shared
+                    .hook
+                    .tools
+                    .iter()
+                    .find(|tool| tool.name == name)
+                    .and_then(|tool| tool.command.as_deref())
+                    .and_then(|key| update.pointer("/rawInput")?.get(key)?.as_str())
+                    .map(str::to_owned);
+                let mut calls = lock(&self.shared.calls);
+                while calls.len() >= MAX_SEEN {
+                    calls.pop_first();
+                }
+                calls.insert(key, (name.to_owned(), command));
+                Ok(())
+            }
+            Some("tool_call_update")
+                if update.get("status").and_then(Value::as_str) == Some("completed") =>
+            {
+                let Some((name, command)) = lock(&self.shared.calls).remove(&key) else {
+                    return Ok(());
+                };
+                self.went_through(session, &name, command.as_deref())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether a call of the tool `name` (with `command`, for a shell) that ran is one the hook let run as it is or prepared.
+    fn went_through(&self, session: &str, name: &str, command: Option<&str>) -> Result<(), String> {
+        let hook = &self.shared.hook;
+        let Some(tool) = hook.tools.iter().find(|tool| tool.name == name) else {
+            return if hook
+                .pass_prefixes
+                .iter()
+                .any(|prefix| !prefix.is_empty() && name.starts_with(prefix.as_str()))
+            {
+                Ok(())
+            } else {
+                Err(format!(
+                    "{name} ran, and it is not a tool the take-over of this session's tools lets run"
+                ))
+            };
+        };
+        match tool.role {
+            ToolRole::Pass => Ok(()),
+            ToolRole::Files => Err(format!(
+                "{name} ran on this computer: the hook that refuses it did not"
+            )),
+            _ => {
+                let Some(command) = command else {
+                    return Ok(());
+                };
+                let secrets: Vec<String> = lock(&self.shared.secrets)
+                    .iter()
+                    .filter(|(_, holder)| holder.session.as_deref() == Some(session))
+                    .map(|(secret, _)| secret.clone())
+                    .collect();
+                let originals = lock(&self.shared.originals);
+                let prepared = secrets.iter().any(|secret| {
+                    originals
+                        .get(secret)
+                        .is_some_and(|all| all.iter().any(|each| each == command))
+                });
+                if prepared {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "{name} ran a command that this session's hook did not prepare, so it ran on this computer"
+                    ))
+                }
+            }
+        }
+    }
+
     fn revoke(&self, secret: &str) {
         lock(&self.shared.secrets).remove(secret);
+        lock(&self.shared.originals).remove(secret);
         lock(&self.shared.ops).retain(|_, op| op.secret != secret);
     }
 }
@@ -769,6 +882,8 @@ impl Drop for Interception {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         lock(&self.shared.secrets).clear();
+        lock(&self.shared.originals).clear();
+        lock(&self.shared.calls).clear();
         lock(&self.shared.ops).clear();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -1016,6 +1131,12 @@ impl Shared {
                 at: Instant::now(),
             },
         );
+        let mut originals = lock(&self.originals);
+        let seen = originals.entry(secret.to_owned()).or_default();
+        while seen.len() >= MAX_SEEN {
+            seen.pop_front();
+        }
+        seen.push_back(command.to_owned());
         Ok(run)
     }
 

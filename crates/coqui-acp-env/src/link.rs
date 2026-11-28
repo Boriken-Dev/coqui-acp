@@ -962,13 +962,17 @@ impl Link {
     pub fn agent_said(self: &Arc<Self>, message: &[u8]) -> bool {
         let marked =
             contains(message, b"current_mode_update") || contains(message, b"config_option_update");
-        if !contains(message, b"id") && !marked {
+        let calls = self.interception.is_some() && contains(message, b"tool_call");
+        if !contains(message, b"id") && !marked && !calls {
             return false;
         }
         let Ok(value) = serde_json::from_slice::<Value>(message) else {
             return false;
         };
         self.policy.agent_said(&value);
+        if calls && value.get("method").and_then(Value::as_str) == Some("session/update") {
+            self.watch(&value);
+        }
         let Some(id) = value.get("id").cloned() else {
             return false;
         };
@@ -996,6 +1000,27 @@ impl Link {
         }
         self.answered(&id.to_string(), &value);
         false
+    }
+
+    /// What the agent says of its tool calls: one that is done must be one the hook went through, and when it is not the turn is
+    /// cancelled, so that nothing more runs on this computer in it. The `session/cancel` reaches the agent through
+    /// [`Self::next_answer`].
+    fn watch(&self, value: &Value) {
+        let (Some(interception), Some(session)) = (
+            &self.interception,
+            value.pointer("/params/sessionId").and_then(Value::as_str),
+        ) else {
+            return;
+        };
+        let Err(why) = interception.saw(session, &value["params"]["update"]) else {
+            return;
+        };
+        tracing::warn!("the turn of session {session} is cancelled: {why}");
+        let cancel =
+            json!({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": session}});
+        if let Ok(bytes) = serde_json::to_vec(&cancel) {
+            lock(&self.queue).push_back(bytes);
+        }
     }
 
     /// The agent's answer to a request of the client's the host remembered.

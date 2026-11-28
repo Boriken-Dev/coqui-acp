@@ -180,6 +180,10 @@ pub struct ToolHook {
     pub mcp_prefix: Option<String>,
     /// What stands between an MCP server's name and its tool's in the agent's name for the tool.
     pub mcp_separator: Option<String>,
+    /// Where the agent puts a tool's own name in the `_meta` of the `tool_call` update it announces the call with, as a JSON pointer
+    /// below `_meta` (`/claudeCode/toolName`); none for an agent that does not, whose calls the completion watch cannot tell
+    /// ([`Interception::saw`](crate::intercept::Interception::saw)).
+    pub call_name_at: Option<String>,
     /// The oldest version of the agent in which the hook's answers are honoured as described (a hook that fails or times out
     /// refuses the call), as a dotted number; an older agent is not taken over, and its session request is refused. The version is
     /// read from the agent's `initialize` answer: the first word of `agentInfo.title` that is a dotted number; an agent that
@@ -212,6 +216,7 @@ impl ToolHook {
             ask_reason_at: None,
             mcp_prefix: None,
             mcp_separator: None,
+            call_name_at: None,
             min_version: None,
         }
     }

@@ -120,6 +120,7 @@ impl ClaudeHooks {
         hook.ask_reason_at = Some("/hookSpecificOutput/permissionDecisionReason".to_owned());
         hook.mcp_prefix = Some(MCP_PREFIX.to_owned());
         hook.mcp_separator = Some(MCP_SEPARATOR.to_owned());
+        hook.call_name_at = Some("/claudeCode/toolName".to_owned());
         hook.min_version = Some(ON_FAILURE_FROM.to_owned());
         hook.pass_prefixes = vec![MCP_PREFIX.to_owned()];
         hook.mode_at = Some("/permission_mode".to_owned());
