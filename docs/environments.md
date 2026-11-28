@@ -45,7 +45,7 @@ stdio shim.
 The take-over's rules: it changes where a command runs, never whether it may; a command is rewritten and answered with no decision, so the
 agent's own mode and the person's rules still judge it; every failure refuses the call (a forwarder that cannot reach the host, an answer
 not signed for the request, a command nobody prepared, a prompt whose hook never reported it was in force); and the channel's secret never
-crosses it.
+crosses it. A policy may answer `Ask`, which has the agent ask the person whatever its mode and rules say; the calls to an environment's own MCP tools are put to the policy at the hook in every mode, so a refusal or a question reaches the person where the agent's own rules would let them run unasked; a call the agent reports done that its hook did not prepare cancels the turn; an agent older than the hook's `min_version`, or found to do its own work with no take-over made for it, is refused; and the host's notes end the briefing.
 
 ## What is not here
 
