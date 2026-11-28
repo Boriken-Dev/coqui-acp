@@ -1269,6 +1269,69 @@ fn a_call_the_agent_finished_that_the_hook_did_not_prepare_cancels_the_turn() {
 }
 
 #[test]
+fn the_hosts_notes_end_the_briefing_the_first_prompt_of_a_session_gets() {
+    let (env, _) = environment("box", |e| e);
+    let link = Link::builder()
+        .serve(env)
+        .agent(AgentTools::Own {
+            harness: "stand-in".to_owned(),
+            vendor: Some(Arc::new(StandInVendor)),
+            forwarder: Some(Forwarder::new("host")),
+        })
+        .note("MCP servers that start by a command (git) start on this computer and act here.")
+        .build()
+        .expect("built")
+        .expect("a link");
+    let shared = link.briefing();
+    assert!(
+        shared.starts_with("Environments available in this session:\n")
+            && shared.contains("the agent's own tools are turned here"),
+        "the briefing keeps the shared words: {shared}"
+    );
+    assert!(
+        shared.ends_with("act here.\n"),
+        "the note ends it, a line of its own: {shared}"
+    );
+    link.note("A second line.\n");
+    link.note("A second line.\n");
+    link.note("MCP servers that start by a command (git) start on this computer and act here.");
+    let text = link.briefing();
+    assert_eq!(text.matches("A second line.").count(), 1, "{text}");
+    assert_eq!(
+        text.matches("(git)").count(),
+        1,
+        "a line is not added twice: {text}"
+    );
+    // The first prompt of a session carries it, once.
+    let _ = said(&link, &session_request());
+    link.agent_said(
+        json!({"jsonrpc": "2.0", "id": 2, "result": {"sessionId": "s9"}})
+            .to_string()
+            .as_bytes(),
+    );
+    let prompt = json!({"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "s9", "prompt": [{"type": "text", "text": "hi"}]}});
+    assert_eq!(said(&link, &prompt), Said::Held);
+    let channel = link
+        .interception()
+        .and_then(|interception| interception.channel_of("session:s9:2"))
+        .expect("a channel");
+    let (status, _, err) = forwarded(KIND_START, &channel, None, b"{}");
+    assert_eq!(status, 0, "{err}");
+    let Some(Said::On(sent)) = link.release() else {
+        panic!("it goes on")
+    };
+    let sent: Value = serde_json::from_slice(&sent).expect("JSON");
+    let first = sent["params"]["prompt"][0]["text"]
+        .as_str()
+        .expect("a brief");
+    assert!(
+        first.contains("A second line.") && first.contains("(git)"),
+        "{first}"
+    );
+    assert_eq!(sent["params"]["prompt"][1]["text"], "hi");
+}
+
+#[test]
 fn an_agent_older_than_the_hooks_failure_handling_is_not_started_and_one_that_says_nothing_is() {
     for (title, refused) in [
         (Some("Stand 2.1.200"), true),

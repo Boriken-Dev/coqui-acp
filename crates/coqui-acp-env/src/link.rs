@@ -25,6 +25,9 @@ use crate::served::{INVALID_PARAMS, Served, serves};
 /// Requests of the client the host remembers an answer for.
 const MAX_PENDING: usize = 64;
 
+/// The most notes a link keeps for its briefing.
+const MAX_NOTES: usize = 64;
+
 /// Whether a program of this `agentInfo.name` does its own file and shell work, and its name for people when it does.
 type OwnWork = dyn Fn(&str) -> Option<String> + Send + Sync;
 
@@ -220,6 +223,7 @@ pub struct LinkBuilder {
     tool_host: Option<Arc<dyn ToolHost>>,
     agent: AgentTools,
     own_work: Option<Arc<OwnWork>>,
+    notes: Vec<String>,
 }
 
 impl core::fmt::Debug for LinkBuilder {
@@ -273,6 +277,17 @@ impl LinkBuilder {
         self
     }
 
+    /// A line the briefing ends with, beside the words it has of its own: what the host knows of the session's surroundings that
+    /// the environments do not say ([`Link::note`]).
+    #[must_use]
+    pub fn note(mut self, note: impl Into<String>) -> Self {
+        let note = note.into();
+        if !self.notes.contains(&note) && self.notes.len() < MAX_NOTES {
+            self.notes.push(note);
+        }
+        self
+    }
+
     /// How to tell, from the name an agent gives itself in `initialize` (`agentInfo.name`), that it does its own file and shell work,
     /// for a connection whose [`AgentTools`] do not say (a program the host started without knowing which agent it is): `known`
     /// answers the agent's name for people when it does. A session request of such an agent is refused when its tools are served
@@ -306,6 +321,7 @@ impl LinkBuilder {
             tool_host,
             agent,
             own_work,
+            notes,
         } = self;
         if run.is_none() && serve.is_none() && tools.is_empty() {
             return Ok(None);
@@ -378,6 +394,7 @@ impl LinkBuilder {
             interception,
             own_work,
             takeover_needed,
+            notes: Mutex::new(notes),
             policy,
             plugins_are_hosts: AtomicBool::new(false),
             state: Mutex::new(LinkState::default()),
@@ -435,6 +452,8 @@ pub struct Link {
     own_work: Option<Arc<OwnWork>>,
     /// The tools are served from an environment that is not where the agent runs.
     takeover_needed: bool,
+    /// What the host adds to the briefing.
+    notes: Mutex<Vec<String>>,
     policy: Arc<dyn CallPolicy>,
     /// The connection has no profile, so every plugin a session request carries is the host's: one the client put there is taken
     /// out, since a plugin's hooks run without asking.
@@ -570,6 +589,7 @@ impl Link {
             tool_host: None,
             agent: AgentTools::Standard,
             own_work: None,
+            notes: Vec::new(),
         }
     }
 
@@ -662,10 +682,27 @@ impl Link {
         all
     }
 
-    /// What the agent is told of its environments.
+    /// Adds a line to what the agent is told of its environments, after the environments' own words: the MCP servers a session
+    /// starts by a command, which start on this computer and act here, or what the host knows of how its files are reached. A line
+    /// already there is not added again, and past `64` lines none is. It is in the briefing of the sessions whose first prompt
+    /// comes after it.
+    pub fn note(&self, note: impl Into<String>) {
+        let note = note.into();
+        let mut notes = lock(&self.notes);
+        if !notes.contains(&note) && notes.len() < MAX_NOTES {
+            notes.push(note);
+        }
+    }
+
+    /// What the agent is told of its environments, and then the host's notes, a line each.
     #[must_use]
     pub fn briefing(&self) -> String {
-        briefing(&self.attached())
+        let mut text = briefing(&self.attached());
+        for note in lock(&self.notes).iter() {
+            text.push_str(note.trim_end());
+            text.push('\n');
+        }
+        text
     }
 
     /// A message from the client, after the host's own checks: `initialize` says what the host serves, a session request gets the
