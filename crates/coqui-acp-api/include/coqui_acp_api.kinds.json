@@ -262,7 +262,7 @@
       "name": "process_spawner",
       "floor_hash": 4038904472,
       "object": true,
-      "doc": "Starts programs where the host chooses: on this machine, on another over SSH, in a container or\na virtual machine. The host implements it and hands one to every\n[`AcpHarness::start`](crate::AcpHarness::start); the provider owns it from then on, starts its\nprograms through it, or never calls it, and destroys it by the time it calls the sink's\n`closed`.\n\nEvery slot takes `&self`, so a provider may call it from several threads at once.",
+      "doc": "Starts programs where the host chooses: on this machine, on another over SSH, in a container or\na virtual machine. The host implements it and hands one to whatever starts programs for it (a\nharness provider's `start`, an environment's caller); that one owns it from then on, starts its\nprograms through it, or never calls it, and destroys it when it is done.\n\nEvery slot takes `&self`, so a provider may call it from several threads at once.",
       "slots": [
         {
           "name": "describe",

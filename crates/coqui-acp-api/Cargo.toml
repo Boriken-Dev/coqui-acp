@@ -28,6 +28,7 @@ contract = ["dep:clap", "dep:serde_json", "dep:guatiao-serde", "dep:coqui-acp", 
 [dependencies]
 guatiao = { workspace = true, features = ["provider"] }
 guatiao-channel.workspace = true
+agentic-host.workspace = true
 serde.workspace = true
 coqui-acp = { path = "../coqui-acp", optional = true }
 clap = { workspace = true, optional = true }
