@@ -119,7 +119,22 @@ pub fn describe(action: &Action<'_>) -> String {
         Action::Read(path) => format!("read {path}"),
         Action::Write(path) => format!("write {path}"),
         Action::List(path) => format!("list {path}"),
-        Action::Run { program, cwd } => format!("run {program} in {}", cwd.unwrap_or("-")),
+        Action::Run {
+            program,
+            args,
+            cwd,
+            script,
+        } => {
+            let mut line = format!("run {program}");
+            for arg in *args {
+                line.push(' ');
+                line.push_str(arg);
+            }
+            if let Some(script) = script {
+                line.push_str(&format!(" [script {script}]"));
+            }
+            format!("{line} in {}", cwd.unwrap_or("-"))
+        }
         Action::Shell { command } => format!("shell {command}"),
         Action::Terminal { cwd } => format!("terminal in {}", cwd.unwrap_or("-")),
         Action::Capability(name) => format!("capability {name}"),

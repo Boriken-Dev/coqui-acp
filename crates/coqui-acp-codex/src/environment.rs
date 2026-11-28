@@ -600,10 +600,8 @@ impl Connection {
         } else {
             None
         };
-        self.judge(Action::Run {
-            program,
-            cwd: cwd.as_deref(),
-        })?;
+        let owned: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        self.judge(Action::run(program, &owned, cwd.as_deref()))?;
         if lock(&self.processes).contains_key(&id) {
             return Err((INVALID_PARAMS, format!("the process {id} exists")));
         }

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::env::{Env, Part};
 use crate::lock;
-use crate::policy::{Action, AllowAll, Call, CallPolicy};
+use crate::policy::{Action, AllowAll, Call, CallPolicy, text_list};
 use crate::remote::Remote;
 
 /// JSON-RPC's code for a method the receiver does not have.
@@ -198,13 +198,8 @@ impl Served {
     fn create(&self, params: &Value) -> Result<Value, Refusal> {
         let command = text(params, "command")?;
         let cwd = params.get("cwd").and_then(Value::as_str);
-        self.judge(
-            params,
-            Action::Run {
-                program: command,
-                cwd,
-            },
-        )?;
+        let args = text_list(params.get("args")).map_err(|why| (INVALID_PARAMS, why))?;
+        self.judge(params, Action::run(command, &args, cwd))?;
         let mut spec = SpawnSpec::new(command);
         if let Some(args) = params.get("args").and_then(Value::as_array) {
             for arg in args {

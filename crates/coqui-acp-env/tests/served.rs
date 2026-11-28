@@ -220,7 +220,7 @@ fn the_hosts_policy_judges_every_served_call_and_a_refusal_reaches_the_agent_in_
     call(
         &served,
         "terminal/create",
-        &json!({"command": "echo", "cwd": "/work"}),
+        &json!({"command": "echo", "args": ["a", "b"], "cwd": "/work"}),
     )
     .expect("created");
     assert_eq!(
@@ -228,7 +228,7 @@ fn the_hosts_policy_judges_every_served_call_and_a_refusal_reaches_the_agent_in_
         [
             "read /work/secret [s1]",
             "read /work/ok [s1]",
-            "run echo in /work [-]"
+            "run echo a b in /work [-]"
         ]
     );
     assert!(

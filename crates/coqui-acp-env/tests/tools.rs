@@ -178,6 +178,30 @@ fn a_capability_of_the_environments_own_is_a_tool_and_a_missing_tool_is_named() 
 }
 
 #[test]
+fn a_program_is_judged_with_its_arguments_and_the_script_a_shell_was_given() {
+    let (env, memory) = environment("box", |e| e);
+    let policy = Recorder::refusing(&["rm -rf"]);
+    let access = Access::with_policy(env, Arc::clone(&policy) as Arc<_>);
+    let (error, why) = text(&access.call(
+        "exec",
+        &json!({"program": "sh", "args": ["-c", "echo hi && rm -rf build"], "cwd": "/work"}),
+    ));
+    assert!(
+        error && why.contains("refuses run sh -c echo hi && rm -rf build"),
+        "{why}"
+    );
+    let (error, _) = text(&access.call("exec", &json!({"program": "echo", "args": ["fine"]})));
+    assert!(!error);
+    let (error, why) = text(&access.call("exec", &json!({"program": "echo", "args": [1]})));
+    assert!(error && why.contains("args are text"), "{why}");
+    assert_eq!(
+        policy.seen()[0],
+        "run sh -c echo hi && rm -rf build [script echo hi && rm -rf build] in /work [-]"
+    );
+    assert!(!memory.log().iter().any(|line| line.contains("rm -rf")));
+}
+
+#[test]
 fn every_call_is_put_to_the_hosts_policy_with_the_session_the_bearer_was_given_to() {
     let (env, memory) = environment("box", |e| {
         e.with_file("/work/secret.txt", b"s")

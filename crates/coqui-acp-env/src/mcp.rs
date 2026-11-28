@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use crate::env::{Env, Part};
 use crate::lock;
 use crate::patch;
-use crate::policy::{Action, AllowAll, Call, CallPolicy};
+use crate::policy::{Action, AllowAll, Call, CallPolicy, text_list};
 use crate::remote::Remote;
 use crate::served::{Output, Served, collect};
 
@@ -401,10 +401,12 @@ impl Access {
             .and_then(Value::as_str)
             .ok_or("program is text")?
             .to_owned();
-        self.allowed(Action::Run {
-            program: &program,
-            cwd: arguments.get("cwd").and_then(Value::as_str),
-        })?;
+        let args = text_list(arguments.get("args"))?;
+        self.allowed(Action::run(
+            &program,
+            &args,
+            arguments.get("cwd").and_then(Value::as_str),
+        ))?;
         request["command"] = json!(program);
         let created = self
             .exec

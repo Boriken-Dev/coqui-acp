@@ -15,12 +15,19 @@ pub enum Action<'a> {
     Write(&'a str),
     /// List the folder at this path.
     List(&'a str),
-    /// Start a program, in this working folder when one is named.
+    /// Start a program with these arguments, in this working folder when one is named. [`Action::run`] makes it, with the script
+    /// found.
     Run {
         /// The program.
         program: &'a str,
+        /// Its arguments, as the caller gave them.
+        args: &'a [String],
         /// Where it starts.
         cwd: Option<&'a str>,
+        /// For a shell started with a script of its own (`sh -c "..."`, `pwsh -Command ...`, `cmd /c ...`): the script, which is
+        /// the argument after the flag. A policy that judges the commands a line holds reads it here, since the program's own name
+        /// says nothing of them.
+        script: Option<&'a str>,
     },
     /// Run this command text through the agent's own shell tool, which the take-over turned to the environment.
     Shell {
@@ -47,6 +54,70 @@ pub enum Decision {
     Ask(String),
     /// The call is refused, for this reason.
     Deny(String),
+}
+
+/// The arguments `value` holds, a list of text; absent is none.
+///
+/// # Errors
+///
+/// `args are text`: the value is not a list of text.
+pub(crate) fn text_list(value: Option<&Value>) -> Result<Vec<String>, String> {
+    match value {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .map(str::to_owned)
+                    .ok_or("args are text".to_owned())
+            })
+            .collect(),
+        Some(_) => Err("args are text".to_owned()),
+    }
+}
+
+/// The shells whose argument after a flag is a script of commands.
+const SHELLS: [&str; 8] = [
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "ash",
+    "pwsh",
+    "powershell",
+    "cmd",
+];
+/// The flags after which a shell's script is the next argument.
+const SCRIPT_FLAGS: [&str; 4] = ["-c", "-command", "/c", "-commandwithargs"];
+
+impl<'a> Action<'a> {
+    /// Start `program` with `args` in `cwd`; `script` is the one a shell is given when `program` is a shell and `args` hold a flag
+    /// that is followed by one (`bash -c "ls && rm x"`), found with the path's folders and an `.exe` ending taken off the name and the
+    /// flag's case ignored.
+    #[must_use]
+    pub fn run(program: &'a str, args: &'a [String], cwd: Option<&'a str>) -> Self {
+        let name = program
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(program)
+            .to_lowercase();
+        let name = name.strip_suffix(".exe").unwrap_or(&name);
+        let script = SHELLS
+            .contains(&name)
+            .then(|| {
+                args.iter()
+                    .position(|arg| SCRIPT_FLAGS.contains(&arg.to_lowercase().as_str()))
+                    .and_then(|at| args.get(at + 1))
+                    .map(String::as_str)
+            })
+            .flatten();
+        Self::Run {
+            program,
+            args,
+            cwd,
+            script,
+        }
+    }
 }
 
 /// One call to judge: what is asked, where, and for which session.
@@ -149,5 +220,58 @@ pub struct AllowAll;
 impl CallPolicy for AllowAll {
     fn judge(&self, _call: &Call<'_>) -> Result<(), String> {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn script(program: &str, args: &[&str]) -> Option<String> {
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        let Action::Run { script, .. } = Action::run(program, &args, None) else {
+            panic!("a run")
+        };
+        script.map(str::to_owned)
+    }
+
+    #[test]
+    fn a_shell_given_a_script_carries_it_and_a_program_that_is_not_a_shell_does_not() {
+        assert_eq!(
+            script("bash", &["-c", "ls && rm -rf build"]).as_deref(),
+            Some("ls && rm -rf build")
+        );
+        assert_eq!(script("/bin/sh", &["-c", "ls"]).as_deref(), Some("ls"));
+        assert_eq!(
+            script(r"C:\Windows\System32\cmd.EXE", &["/C", "dir"]).as_deref(),
+            Some("dir")
+        );
+        assert_eq!(
+            script("pwsh", &["-NoProfile", "-Command", "Get-Item x"]).as_deref(),
+            Some("Get-Item x")
+        );
+        assert_eq!(
+            script("bash", &["build.sh"]),
+            None,
+            "a script file is not text"
+        );
+        assert_eq!(
+            script("bash", &["-c"]),
+            None,
+            "a flag with nothing after it"
+        );
+        assert_eq!(script("git", &["-c", "x=y", "push"]), None);
+        assert_eq!(script("make", &[]), None);
+    }
+
+    #[test]
+    fn the_arguments_are_a_list_of_text() {
+        assert_eq!(text_list(None), Ok(Vec::new()));
+        assert_eq!(
+            text_list(Some(&serde_json::json!(["a", "b"]))),
+            Ok(vec!["a".to_owned(), "b".to_owned()])
+        );
+        assert!(text_list(Some(&serde_json::json!(["a", 1]))).is_err());
+        assert!(text_list(Some(&serde_json::json!("a"))).is_err());
     }
 }
