@@ -480,7 +480,7 @@ fn now_ms() -> u64 {
 ///
 /// A file named `fake-refresh` in the configuration directory scripts what a refresh does: `refuse-blank` blanks both
 /// tokens and `refuse-delete` deletes the file, as a refused refresh does; `fake-login` holding `refuse` refuses a
-/// code. Standard input is read for the code and never echoed or logged.
+/// code and holding `claude.ai` prints the `claude.ai` authorize page. Standard input is read for the code and never echoed or logged.
 fn auth(args: &[String], config: &Path) -> i32 {
     let credentials = config.join(".credentials.json");
     match args.get(1).map(String::as_str) {
@@ -488,6 +488,10 @@ fn auth(args: &[String], config: &Path) -> i32 {
             println!("Opening browser to sign in\u{2026}");
             let page = if args.iter().any(|arg| arg == "--console") {
                 "https://platform.claude.com/oauth/authorize?code=true&client_id=stand-in&state=stand-in"
+            } else if std::fs::read_to_string(config.join("fake-login"))
+                .is_ok_and(|s| s.trim() == "claude.ai")
+            {
+                "https://claude.ai/oauth/authorize?code=true&client_id=stand-in&state=stand-in"
             } else {
                 "https://claude.com/cai/oauth/authorize?code=true&client_id=stand-in&state=stand-in"
             };

@@ -272,12 +272,15 @@ fn web(
     produces: &str,
     dir: &(String, String),
 ) -> Result<LoginOutcome, ProviderError> {
-    // The page is on the host the kind signs in at: what the command prints cannot send the person elsewhere.
+    // Claude Code signs subscription accounts in at claude.com or claude.ai; what the command prints cannot send the person elsewhere.
     let host = accounts::offer()
         .kind(produces)
         .and_then(|kind| kind.endpoints.iter().find(|slot| slot.purpose == AUTH))
         .and_then(|slot| slot.default.as_deref().and_then(host_of));
-    let hosts: Vec<&str> = host.iter().map(String::as_str).collect();
+    let mut hosts: Vec<&str> = host.iter().map(String::as_str).collect();
+    if produces == LOGIN && !hosts.contains(&"claude.ai") {
+        hosts.push("claude.ai");
+    }
     let mut seen: Vec<u8> = Vec::new();
     let mut url = None;
     while url.is_none() {

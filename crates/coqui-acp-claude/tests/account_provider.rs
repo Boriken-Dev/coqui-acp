@@ -330,6 +330,23 @@ fn a_subscription_sign_in_relays_the_page_and_the_code_and_reads_the_login_it_wr
 }
 
 #[test]
+fn a_subscription_sign_in_accepts_the_claude_ai_authorize_page() {
+    let dir = scratch("signin-claude-ai");
+    std::fs::write(dir.join("fake-login"), "claude.ai").unwrap();
+    let person = Person::new(CANARY);
+    let outcome = login(&provider(), "subscription", &dir, &person).expect("signed in");
+    assert_eq!(outcome.kind, "claude-login");
+    let shown = person.shown.lock().unwrap().clone();
+    assert!(
+        shown
+            .iter()
+            .any(|s| s.starts_with("https://claude.ai/oauth/authorize?")),
+        "{shown:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_key_or_token_is_checked_with_auth_status_and_never_put_on_a_command_line() {
     for (method, kind, key) in [
         ("api-key", "anthropic-api-key", "api_key"),
