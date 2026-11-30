@@ -23,14 +23,21 @@ use coqui_acp_api::{
     WatchRequest,
 };
 
+/// The profile folder, `target/<profile>`, which holds `examples/`. A test binary is in its `deps/`, or since Cargo 1.100
+/// in its `build/<package>/<hash>/out/`.
+fn profile() -> PathBuf {
+    let tests = std::env::current_exe().expect("the test knows where it is");
+    tests
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.join("examples").is_dir())
+        .expect("a test binary is below target/<profile>, which holds examples/")
+        .to_path_buf()
+}
+
 /// The echo's library file, which `cargo test` builds beside the tests.
 fn library() -> PathBuf {
-    let tests = std::env::current_exe().expect("the test knows where it is");
-    let profile = tests
-        .parent()
-        .and_then(std::path::Path::parent)
-        .expect("a test binary is in target/<profile>/deps");
-    profile.join("examples").join(format!(
+    profile().join("examples").join(format!(
         "{}echo_account_provider{}",
         std::env::consts::DLL_PREFIX,
         std::env::consts::DLL_SUFFIX
@@ -555,12 +562,8 @@ fn example() -> &'static std::path::Path {
             .status()
             .expect("cargo runs");
         assert!(status.success());
-        let mut path = std::env::current_exe().expect("the test knows where it is");
-        path.pop();
-        if path.ends_with("deps") {
-            path.pop();
-        }
-        path.join("examples")
+        profile()
+            .join("examples")
             .join(format!("check{}", std::env::consts::EXE_SUFFIX))
     })
 }
