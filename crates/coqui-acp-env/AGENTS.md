@@ -92,7 +92,7 @@ pub struct ToolHook { pub tools: Vec<HookTool>, pub pass_prefixes, name_at, inpu
     ask: Option<String>, ask_reason_at: Option<String> /*the answer that has the agent ask the person; none: a question is a refusal*/,
     mcp_prefix: Option<String>, mcp_separator: Option<String> /*how the agent names an MCP server's tool: PREFIX SERVER SEPARATOR TOOL*/,
     home_variable: Option<String> /*the variable naming the agent's own folder*/, call_name_at: Option<String> /*below `_meta` of a tool_call update: the tool's name*/,
-    min_version: Option<String> /*the oldest agent the hook is honoured in*/ }   // ToolHook::new(tools, (name_at, input_at), (deny, reason_at), (rewrite, input_at)); the rest are set as fields
+    min_version: Option<String> /*the oldest agent the hook is honoured in*/, started_by_answer: bool /*false; true: the agent's answer to a session request says its hook is in force, so no start hook is needed*/ }   // ToolHook::new(tools, (name_at, input_at), (deny, reason_at), (rewrite, input_at)); the rest are set as fields
 pub struct HookTool { name, role: ToolRole, command: Option<String>, shell: Option<ShellFamily> }   // HookTool::shell(name, key, ShellFamily) | ::background(name, key, ShellFamily) | ::files(name) | ::passes(name)
 pub enum ToolRole { Shell, Background /*a watcher that goes on after the call (Claude Code's Monitor): turned like a shell, never named as the way to run a command*/, Files, Pass }   pub enum ShellFamily { Bash, Zsh, Powershell, Cmd, Other }   pub struct ModeWord { word, mode }   // ModeWord::new
 pub enum HookKind { Start, PreTool }  pub struct HookCommand { kind, command }  pub struct HooksRequest { commands, timeout_seconds }  pub struct DeliveredFile { path, text }

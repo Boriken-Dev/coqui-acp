@@ -193,6 +193,9 @@ pub struct ToolHook {
     /// read from the agent's `initialize` answer: the first word of `agentInfo.title` that is a dotted number; an agent that
     /// states none is taken over.
     pub min_version: Option<String>,
+    /// Whether the agent's own answer to a session request proves the hook is in force, so no start hook is run: an adapter
+    /// that checks the hook before it answers sets it, and the session's prompts go on as soon as the request is answered.
+    pub started_by_answer: bool,
 }
 
 impl ToolHook {
@@ -223,6 +226,7 @@ impl ToolHook {
             home_variable: None,
             call_name_at: None,
             min_version: None,
+            started_by_answer: false,
         }
     }
 }

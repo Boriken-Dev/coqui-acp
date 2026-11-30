@@ -724,6 +724,7 @@ impl Interception {
             Some(session) => {
                 if let Some(holder) = lock(&self.shared.secrets).get_mut(&secret) {
                     holder.session = Some(session.to_owned());
+                    holder.started |= self.shared.hook.started_by_answer;
                 }
                 lock(&self.shared.latest).insert(session.to_owned(), secret.clone());
                 // A session loaded again keeps the plugin it had, beside the new one, until it closes.
