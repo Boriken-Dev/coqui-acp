@@ -94,6 +94,11 @@ pub struct CodexLaunch {
     /// `--config` overrides of the app server, each a dotted key ([`valid_config_key`]; another is refused when the
     /// session starts) and a JSON value written as TOML.
     pub config_overrides: Vec<(String, Value)>,
+    /// Hooks the app server is given by flag, each an event's name (`PreToolUse`) and its list of matcher groups, written as
+    /// `--config=hooks.EVENT=...`. Codex runs such a hook only when `hooks.state` of the user-level `config.toml` of its home
+    /// holds the hook's current hash, so a session with one asks the app server for the hash and writes that line
+    /// ([`crate::trust`]) before it starts a thread; when the app server still does not trust the hook the session is refused.
+    pub hooks: Vec<(String, Value)>,
     /// More arguments of the app server, after the overrides, each as given: the caller's own, unchecked.
     pub extra_args: Vec<OsString>,
     /// How this client names itself to Codex; this crate by default.
@@ -154,6 +159,7 @@ impl CodexLaunch {
             modes: None,
             thread_config: Map::new(),
             config_overrides: Vec::new(),
+            hooks: Vec::new(),
             extra_args: Vec::new(),
             client_info: ClientInfo::new("coqui-acp-codex", env!("CARGO_PKG_VERSION")),
             env: BTreeMap::new(),
@@ -193,6 +199,9 @@ impl CodexLaunch {
         let mut args: Vec<OsString> = alloc::vec![OsString::from("app-server")];
         for (key, value) in &self.config_overrides {
             args.push(format!("--config={key}={}", toml_value(value)).into());
+        }
+        for (event, groups) in &self.hooks {
+            args.push(format!("--config=hooks.{event}={}", toml_value(groups)).into());
         }
         args.extend(self.extra_args.iter().cloned());
         let mut launch = Launch::new(self.executable.clone())

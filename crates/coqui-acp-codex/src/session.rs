@@ -559,10 +559,116 @@ impl CodexSession {
         Ok(())
     }
 
+    /// The hooks of `launch.hooks` listed by the app server, as `(key, current hash, trusted and enabled)` each.
+    fn listed_hooks(&self, launch: &CodexLaunch) -> Result<Vec<(String, String, bool)>, Error> {
+        let answer = self.request(
+            "hooks/list",
+            json!({"cwds": [launch.cwd.to_string_lossy()]}),
+            self.settings.request_timeout,
+        )?;
+        let events: Vec<String> = launch
+            .hooks
+            .iter()
+            .map(|(event, _)| {
+                let mut chars = event.chars();
+                chars
+                    .next()
+                    .map(|first| first.to_lowercase().chain(chars).collect())
+                    .unwrap_or_default()
+            })
+            .collect();
+        let mut found = Vec::new();
+        for entry in answer
+            .get("data")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            for hook in entry
+                .get("hooks")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let named = |name: &str| hook.get(name).and_then(Value::as_str);
+                if named("source") != Some("sessionFlags")
+                    || !named("eventName").is_some_and(|name| events.iter().any(|e| e == name))
+                {
+                    continue;
+                }
+                let (Some(key), Some(hash)) = (named("key"), named("currentHash")) else {
+                    continue;
+                };
+                let trusted = named("trustStatus") == Some("trusted")
+                    && hook.get("enabled").and_then(Value::as_bool) != Some(false);
+                found.push((key.to_owned(), hash.to_owned(), trusted));
+            }
+        }
+        Ok(found)
+    }
+
+    /// Makes Codex run the hooks the launch gave it by flag: each that the app server lists as not trusted gets its line in the
+    /// user-level `config.toml` of the home Codex runs with ([`crate::trust`]), and the app server is asked again.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] when the launch's hooks are not all listed, the file cannot be edited, or the app server still does
+    /// not trust them: the session would run without the hook it was given.
+    fn trust_hooks(&self, launch: &CodexLaunch) -> Result<(), Error> {
+        if launch.hooks.is_empty() {
+            return Ok(());
+        }
+        let refused = |why: String| {
+            Error::Refused(format!(
+                "the hook this session was given is not in force: {why}"
+            ))
+        };
+        if let Some((key, _)) = launch
+            .config_overrides
+            .iter()
+            .find(|(key, _)| key == "hooks" || key.starts_with("hooks."))
+        {
+            return Err(refused(format!(
+                "`{key}` is also set by the host's own configuration"
+            )));
+        }
+        let wanted = launch.hooks.len();
+        let listed = self.listed_hooks(launch)?;
+        if listed.len() != wanted {
+            return Err(refused(format!(
+                "Codex lists {} hooks given by flag, not {wanted}",
+                listed.len()
+            )));
+        }
+        let untrusted: Vec<&(String, String, bool)> =
+            listed.iter().filter(|(_, _, trusted)| !trusted).collect();
+        if untrusted.is_empty() {
+            return Ok(());
+        }
+        let home = crate::trust::codex_home(&launch.env, launch.clear_env)
+            .ok_or_else(|| refused("Codex's home is not known".to_owned()))?;
+        for (key, hash, _) in untrusted {
+            crate::trust::set_trusted_hash(&home.join("config.toml"), key, hash)
+                .map_err(refused)?;
+        }
+        if self
+            .listed_hooks(launch)?
+            .iter()
+            .all(|(_, _, trusted)| *trusted)
+        {
+            Ok(())
+        } else {
+            Err(refused(
+                "Codex still lists it as not trusted after its line was written".to_owned(),
+            ))
+        }
+    }
+
     fn open(&mut self, launch: &CodexLaunch) -> Result<(), Error> {
         if !self.prepared {
             self.prepare(launch)?;
         }
+        self.trust_hooks(launch)?;
         if let Some(check) = self.settings.check_config.clone() {
             let config = self.request(
                 "config/read",

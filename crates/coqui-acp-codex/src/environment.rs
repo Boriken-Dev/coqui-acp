@@ -33,10 +33,10 @@ use coqui_acp_env::remote::{Remote, code_of};
 use coqui_acp_env::{Env, Way, Ways};
 use serde_json::{Value, json};
 
-/// The ways Codex can be given an environment, the preferred first: its own exec-server backend, then the environment's tools over
-/// MCP. It asks its client for no `fs/*` or `terminal/*`. A hook take-over, which earlier Codex versions would need, is not
-/// carried here.
-pub const ENVIRONMENT_WAYS: Ways = Ways::new(&[Way::Native, Way::Tools]);
+/// The ways Codex can be given an environment, the preferred first: its own exec-server backend, then the take-over of its tools by
+/// a `PreToolUse` hook ([`crate::take_over`]), which is what a host without the backend uses, then the environment's tools over MCP.
+/// It asks its client for no `fs/*` or `terminal/*`.
+pub const ENVIRONMENT_WAYS: Ways = Ways::new(&[Way::Native, Way::TakeOver, Way::Tools]);
 
 /// The Codex version that has `environment/add` and `thread/start.environments`.
 pub const FIRST_VERSION: &str = "0.166.0";

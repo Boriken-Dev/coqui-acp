@@ -198,11 +198,19 @@ fn allow() -> Arc<dyn CallPolicy> {
 
 #[test]
 fn codex_is_given_an_environment_natively_and_tools_over_mcp() {
-    assert_eq!(ENVIRONMENT_WAYS.all(), [Way::Native, Way::Tools]);
+    assert_eq!(
+        ENVIRONMENT_WAYS.all(),
+        [Way::Native, Way::TakeOver, Way::Tools]
+    );
     assert_eq!(
         ENVIRONMENT_WAYS.pick(&[Way::Native]),
+        Some(Way::TakeOver),
+        "a Codex too old for environments is taken over by its hook"
+    );
+    assert_eq!(
+        ENVIRONMENT_WAYS.pick(&[Way::Native, Way::TakeOver]),
         Some(Way::Tools),
-        "a Codex too old for environments gets the tools"
+        "with its hooks off too it gets the tools"
     );
 }
 

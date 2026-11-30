@@ -13,6 +13,9 @@
 //! `COQUI_ACP_CODEX_RATE_LIMITS` names a file holding the JSON an unrecorded `account/rateLimits/read` answers with, read
 //! afresh at each request so a test may change it between reads.
 //!
+//! `COQUI_ACP_CODEX_HOOKS` names a file holding the JSON list an unrecorded `hooks/list` answers with (`key`, `currentHash`,
+//! `eventName`, `source` each); each is `trusted` when the `config.toml` of `CODEX_HOME` names its key and hash.
+//!
 //! `COQUI_ACP_CODEX_THREAD_STATE` is the approval policy, sandbox and reviewer, comma-separated, a recorded `thread/start`
 //! answers with in place of the recorded ones.
 //!
@@ -137,6 +140,29 @@ fn main() {
                         .ok()
                         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
                         .unwrap_or_else(|| json!({}))
+                }
+                Some("hooks/list") if std::env::var_os("COQUI_ACP_CODEX_HOOKS").is_some() => {
+                    // The hooks the file lists, each trusted when the config.toml of `CODEX_HOME` holds its line.
+                    let path = std::env::var_os("COQUI_ACP_CODEX_HOOKS").unwrap();
+                    let mut listed: Value = std::fs::read(path)
+                        .ok()
+                        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                        .unwrap_or_else(|| json!([]));
+                    let config = std::env::var_os("CODEX_HOME")
+                        .and_then(|home| {
+                            std::fs::read_to_string(std::path::Path::new(&home).join("config.toml"))
+                                .ok()
+                        })
+                        .unwrap_or_default();
+                    for hook in listed.as_array_mut().into_iter().flatten() {
+                        let key = hook["key"].as_str().unwrap_or_default().to_owned();
+                        let hash = hook["currentHash"].as_str().unwrap_or_default().to_owned();
+                        let trusted = config.contains(&format!("'{key}'"))
+                            && config.contains(&format!("trusted_hash = \"{hash}\""));
+                        hook["trustStatus"] = json!(if trusted { "trusted" } else { "untrusted" });
+                        hook["enabled"] = json!(true);
+                    }
+                    json!({"data": [{"cwd": "", "hooks": listed, "warnings": [], "errors": []}]})
                 }
                 Some("thread/start") if std::env::var_os("COQUI_ACP_CODEX_THREAD").is_some() => {
                     json!({"thread": {"id": std::env::var("COQUI_ACP_CODEX_THREAD").unwrap()}})

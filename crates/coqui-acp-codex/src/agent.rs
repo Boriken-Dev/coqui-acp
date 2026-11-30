@@ -34,6 +34,7 @@ pub struct CodexAgent {
     version: Arc<OnceLock<Option<String>>>,
     seeds: Seeds,
     client_access: bool,
+    client_plugins: bool,
 }
 
 /// The ids a host seeded with no history, each with the thread Codex assigned once one was started under it.
@@ -65,6 +66,7 @@ impl CodexAgent {
             version: Arc::new(OnceLock::new()),
             seeds: Seeds::default(),
             client_access: false,
+            client_plugins: false,
         }
     }
 
@@ -73,6 +75,15 @@ impl CodexAgent {
     #[must_use]
     pub const fn client_access(mut self, allowed: bool) -> Self {
         self.client_access = allowed;
+        self
+    }
+
+    /// Whether a client may give a session a hook through `_meta.codex` ([`crate::take_over::CodexHooks`]), which Codex then runs
+    /// before its tools and the adapter makes trusted in the home's `config.toml` ([`crate::trust`]). Default false: a hook is
+    /// a command that runs unasked.
+    #[must_use]
+    pub const fn client_plugins(mut self, allowed: bool) -> Self {
+        self.client_plugins = allowed;
         self
     }
 
@@ -122,7 +133,10 @@ impl CodexAgent {
                     .map_err(HarnessError::from)?
             }
         };
-        crate::warm::fill(&launch, &self.defaults.cwd, &self.spawn, &self.settings);
+        // A session with a hook of its own starts an app server nothing else could take.
+        if launch.hooks.is_empty() {
+            crate::warm::fill(&launch, &self.defaults.cwd, &self.spawn, &self.settings);
+        }
         Ok((launch, session))
     }
 
@@ -234,6 +248,19 @@ impl CodexAgent {
         launch
             .additional_directories
             .extend(request.additional_directories.iter().cloned());
+        if let Some((groups, folder)) =
+            crate::take_over::read_meta(&request.meta).map_err(HarnessError::Refused)?
+        {
+            if !self.client_plugins {
+                return Err(HarnessError::Refused(
+                    "this agent takes no hooks from a client".into(),
+                ));
+            }
+            launch.hooks.push(("PreToolUse".to_owned(), groups));
+            launch
+                .env
+                .insert(crate::take_over::CHANNEL_VARIABLE.into(), folder.into());
+        }
         let asked = if self.client_access {
             coqui_acp_harness::Access::from_meta(&request.meta).map_err(HarnessError::Refused)?
         } else {

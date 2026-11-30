@@ -28,6 +28,8 @@ mod session_settings;
 pub mod signed_in;
 mod signin;
 mod stored_login;
+pub mod take_over;
+pub mod trust;
 mod warm;
 
 use alloc::string::String;

@@ -52,6 +52,10 @@ pub struct ProviderSettings {
     /// widen what the approval policy and sandbox amount to and every stricter mode.
     #[map(flatten)]
     pub connection: ConnectionSettings,
+    /// Whether a client may give a session a hook through `_meta.codex` that Codex runs before its tools, unasked, and whose
+    /// trust line is written to the user-level `config.toml` of the home Codex runs with.
+    #[map(default = false)]
+    pub allow_client_plugins: bool,
     /// Whether a client may give a session MCP servers, which start programs.
     #[map(default = true)]
     pub client_mcp_servers: bool,
@@ -85,6 +89,7 @@ impl Default for ProviderSettings {
             approval_policy: None,
             sandbox: None,
             connection: ConnectionSettings::default(),
+            allow_client_plugins: false,
             client_mcp_servers: true,
             command_timeout_ms: 60_000,
             import_version: None,
@@ -213,6 +218,7 @@ impl CodexProvider {
         Ok(CodexAgent::new()
             .settings(self.settings.session.settings())
             .client_access(self.settings.connection.allow_client_access)
+            .client_plugins(self.settings.allow_client_plugins)
             .seeded_sessions(Arc::clone(&self.seeds))
             .defaults(launch)
             .spawn(spawn))
@@ -305,12 +311,14 @@ impl AcpHarness for CodexProvider {
         }
         let seeds = Arc::clone(&self.seeds);
         let client_access = self.settings.connection.allow_client_access;
+        let client_plugins = self.settings.allow_client_plugins;
         let session = self.settings.session.settings();
         serving.open_shared(spawner, sink, move |spawn| {
             Ok(shared(
                 CodexAgent::new()
                     .settings(session)
                     .client_access(client_access)
+                    .client_plugins(client_plugins)
                     .seeded_sessions(seeds)
                     .defaults(launch)
                     .spawn(spawn),
