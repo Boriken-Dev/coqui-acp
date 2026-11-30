@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `coqui-acp-codex`: Codex's take-over. `take_over::CodexHooks` describes Codex's `PreToolUse` hook (`exec_command` as `Bash`, `apply_patch`, MCP tools) and delivers it through `_meta.codex` once `allow_client_plugins` is on; the session start asks Codex for the hook's hash and writes the one `hooks.state` line for it with `trust::set_trusted_hash`, which keeps every other byte of `config.toml`, and refuses the session when Codex still does not trust the hook. `ENVIRONMENT_WAYS` gains `TakeOver`. `coqui-acp-env`: `ToolHook::started_by_answer`, for an adapter that checks its hook before it answers a session request.
+
 ### Fixed
 - `coqui-acp-harness`: a warm pool no longer stays empty when the connection that took a process ends before the replacement starts. The replacement was started through that connection's spawner, which a connection lets go when it ends, and the failure was dropped. A pool now remembers the `Maker` that started each process, starts the replacement through the one that started the process last taken before the latest `fill`'s, logs a start that fails and tries again (100 ms, doubling to 5 s, ten times). `Maker` and the rest of the API are unchanged.
 - `coqui-acp`: an update an agent sends right behind its `session/new` answer is no longer dropped. The client ignored every `session/update` until it had read the answer and recorded the session id, so the `available_commands_update` Grok sends at once left `Session::commands()` empty, after `connect` and after `Session::new_session` alike. An update that names no known session is now held, up to `max_pending_events`, and the ones that name the id are played when it is recorded; the rest are dropped.

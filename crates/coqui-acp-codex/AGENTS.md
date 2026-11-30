@@ -31,6 +31,7 @@ pub struct CodexLaunch {
     pub modes: Option<Vec<Mode>>,              // those named widen the host's mode and stricter ones (Bypass still needs allow_bypass)
     pub thread_config: Map<String, Value>,     // merged into the thread's config, as given
     pub config_overrides: Vec<(String, Value)>,
+    pub hooks: Vec<(String, Value)>,           // hooks given by flag, `--config=hooks.EVENT=...` (event name, list of matcher groups); a session with one makes Codex trust it, see Take-over
     pub extra_args: Vec<OsString>,             // the caller's own, after the overrides, unchecked
     pub client_info: ClientInfo,               // how it names itself in initialize; this crate by default
     pub env: BTreeMap<OsString, OsString>,
@@ -297,9 +298,28 @@ The account's side, with no harness, session or program (`codex app-server` is n
 
 ## Environment (`coqui_acp_codex::environment`)
 
-`ENVIRONMENT_WAYS` is `[Native, Tools]`. `CodexLaunch::environment: Option<CodexEnvironment>` (`CodexEnvironment::new(id, url, bearer, cwd)`; `Debug` never shows the bearer) makes a session send `initialize` with `capabilities: {"experimentalApi": true}`, then `environment/add` (`environmentId`, `execServerUrl`, `authBearerToken`), and start a **new** thread with `thread/start.environments: [{environmentId, cwd}]` (a thread opened again keeps the environments it was made with). Codex 0.166.0 and later; `FIRST_VERSION`. The schema was measured with `codex app-server generate-json-schema --experimental`; the exec-server's own protocol is read from Codex's source, and is experimental and unversioned.
+`ENVIRONMENT_WAYS` is `[Native, TakeOver, Tools]` (the take-over is below). `CodexLaunch::environment: Option<CodexEnvironment>` (`CodexEnvironment::new(id, url, bearer, cwd)`; `Debug` never shows the bearer) makes a session send `initialize` with `capabilities: {"experimentalApi": true}`, then `environment/add` (`environmentId`, `execServerUrl`, `authBearerToken`), and start a **new** thread with `thread/start.environments: [{environmentId, cwd}]` (a thread opened again keeps the environments it was made with). Codex 0.166.0 and later; `FIRST_VERSION`. The schema was measured with `codex app-server generate-json-schema --experimental`; the exec-server's own protocol is read from Codex's source, and is experimental and unversioned.
 
 `ExecServer::start(Arc<coqui_acp_env::Env>, Arc<dyn CallPolicy>) -> io::Result<ExecServer>` serves an environment: a WebSocket server on a loopback port (`url()`, `ws://127.0.0.1:PORT`) that upgrades only a connection holding `Authorization: Bearer` (`bearer()`, 128 random bits; nothing is answered to one that does not), and speaks Codex's JSON-RPC dialect (no `jsonrpc` member): `initialize`, `environment/info`, `process/start|read|write|signal|terminate` with `process/output|exited|closed` notifications (`stream` is `pty` for a terminal and `stdout` otherwise; the environment's spawner merges standard error into it), and `fs/readFile|writeFile|createDirectory|getMetadata|readDirectory|canonicalize|remove|copy|open|readBlock|writeBlock|close`. Paths are `file:` URIs; a native path is refused. Not served, answered `-32601`: `fs/walk`, `fs/watchMissing`, `capabilityRoots/discoverV1`, `http/request`, a recursive `fs/copy`, a signal for a program with no terminal. Every call is put to the policy first (`Run`, `Read`, `Write`, `List`); a connection that closes ends every process it started. `connections()` counts the upgraded; dropping the server ends it. `ExecServer::environment(id, cwd)` is the `CodexEnvironment` for it.
+
+## Take-over (`coqui_acp_codex::take_over`, `coqui_acp_codex::trust`)
+
+A session whose tools are served from an environment that is not the one Codex runs in has its own tools turned by a `PreToolUse` hook given to the app server by flag. Codex's `exec_command` reaches the hook as the tool `Bash` and `apply_patch` as `apply_patch`, each with its text at `tool_input.command`; the tools of an MCP server are `mcp__SERVER__TOOL`; `write_stdin` and every other tool are refused, and a tool with no hook payload (`view_image`, planning and sub-agent tools) is never seen by the hook.
+
+```rust
+pub struct CodexHooks;   // coqui_acp_env::hook::HookVendor
+CodexHooks::hook() -> ToolHook                       // Bash: shell (PowerShell on Windows, else Bash); apply_patch: files (refused with the environment's MCP tool); `mcp__` passes; payload /tool_name /tool_input /permission_mode (default, acceptEdits, plan, dontAsk, bypassPermissions); no `ask` answer; min_version 0.166.0; started_by_answer
+CodexHooks::delivery(&HooksRequest) -> Option<HooksDelivery>   // `_meta.codex.hooks.PreToolUse` (one group, one command with `command` and `commandWindows`) and `_meta.codex.env.COQUI_ACP_HOOK_DIR` = the session's folder
+pub const CHANNEL_VARIABLE: &str;  META_KEY: &str /*"codex"*/;  FIRST_VERSION: &str
+pub fn read_meta(&Map<String, Value>) -> Result<Option<(Value /*groups*/, String /*folder*/)>, String>   // exactly one PreToolUse group of one command and exactly the variable; anything else is refused
+pub fn trust::set_trusted_hash(config: &Path, key: &str, hash: &str) -> Result<bool, String>   // the one line, atomically; true when the file changed
+pub fn trust::edited(text: &str, key: &str, hash: &str) -> Result<Option<String>, String>        // the same on text
+pub fn trust::codex_home(env: &BTreeMap<OsString, OsString>, clear_env: bool) -> Option<PathBuf>
+```
+
+The hook answers a rewrite with `permissionDecision: "allow"` and `updatedInput` (Codex takes a changed input only with a decision; the `allow` does not grant: `untrusted` still asks, shows the rewritten command, and `on-request` and `never` run it). It has no `ask` answer. Codex lets a call go on when its hook fails to start, times out, or exits with any status but 2, or exits 2 with nothing on standard error, so the command is `FORWARDER || { echo "..." >&2; exit 2; }` (`commandWindows`: a `try`/`catch` and `[Console]::Error.WriteLine`, then `exit 2`) and its timeout is five seconds past the forwarder's budget. The command names the session by the variable, never by a path, so it is the same for every session of one host program and Codex's hash of it is too.
+
+`CodexAgent::client_plugins(true)` (the provider setting `allow_client_plugins`, default false) lets a client's session request carry `_meta.codex`: the hook goes to the app server as `--config=hooks.PreToolUse=...`, the variable is set in its environment, and the session start (before any thread) asks `hooks/list`, writes `[hooks.state.'KEY'] trusted_hash = "HASH"` for the one hook given by flag, with Codex's own key and `currentHash`, into `config.toml` of the `CODEX_HOME` in effect (the launch's, else this process's, else `~/.codex`), asks again, and refuses the session when Codex does not list exactly that hook as trusted: its prompts would run on this computer. The edit keeps every other byte of the file (comments, order, line endings), adds the table or replaces only the hash's value, writes a temporary file beside it and renames it, writes through a link, and refuses (the file untouched) a form it cannot be sure of: an unterminated value, `hooks` or `hooks.state` as a value, the key as dotted keys, an inline table or an array of tables. A launch whose own `config_overrides` set `hooks` is refused. An app server started for a hook is never taken from, or put in, the warm pool.
 
 ## Errors
 
