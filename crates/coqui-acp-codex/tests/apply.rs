@@ -24,9 +24,10 @@ const LOGIN_FILE: &str = r#"{"auth_mode":"chatgpt","OPENAI_API_KEY":null,"tokens
 fn profile() -> PathBuf {
     let tests = std::env::current_exe().expect("the test knows where it is");
     tests
-        .parent()
-        .and_then(Path::parent)
-        .expect("a test binary is in target/<profile>/deps")
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.join("examples").is_dir())
+        .expect("a test binary is below target/<profile>, which holds examples/")
         .to_path_buf()
 }
 

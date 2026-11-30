@@ -23,9 +23,10 @@ mod host;
 fn helper() -> PathBuf {
     let tests = std::env::current_exe().expect("the test knows where it is");
     let profile = tests
-        .parent()
-        .and_then(std::path::Path::parent)
-        .expect("a test binary is in target/<profile>/deps");
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.join("examples").is_dir())
+        .expect("a test binary is below target/<profile>, which holds examples/");
     profile
         .join("examples")
         .join(format!("spawner_host{}", std::env::consts::EXE_SUFFIX))

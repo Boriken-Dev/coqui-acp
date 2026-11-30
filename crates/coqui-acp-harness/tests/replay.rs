@@ -28,9 +28,10 @@ const OTHER: &str = "9a7d9e0c-6c5e-4b0a-9d0e-0a7a9a3c2b11";
 fn fake() -> String {
     let tests = std::env::current_exe().expect("the test knows where it is");
     let profile: PathBuf = tests
-        .parent()
-        .and_then(Path::parent)
-        .expect("a test binary is in target/<profile>/deps")
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.join("examples").is_dir())
+        .expect("a test binary is below target/<profile>, which holds examples/")
         .to_path_buf();
     profile
         .join("examples")

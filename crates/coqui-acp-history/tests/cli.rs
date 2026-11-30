@@ -30,12 +30,13 @@ fn example() -> &'static Path {
             .status()
             .expect("cargo runs");
         assert!(status.success());
-        let mut path = std::env::current_exe().expect("the test knows where it is");
-        path.pop();
-        if path.ends_with("deps") {
-            path.pop();
-        }
-        path.join("examples")
+        let tests = std::env::current_exe().expect("the test knows where it is");
+        tests
+            .ancestors()
+            .skip(1)
+            .find(|folder| folder.join("examples").is_dir())
+            .expect("a test binary is below target/<profile>, which holds examples/")
+            .join("examples")
             .join(format!("history{}", std::env::consts::EXE_SUFFIX))
     })
 }

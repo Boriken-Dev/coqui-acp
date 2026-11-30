@@ -29,9 +29,10 @@ const CANARY: &str = "coqui-acp-contract-canary-6b1d";
 fn library() -> PathBuf {
     let tests = std::env::current_exe().expect("the test knows where it is");
     tests
-        .parent()
-        .and_then(Path::parent)
-        .expect("a test binary is in target/<profile>/deps")
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.join("examples").is_dir())
+        .expect("a test binary is below target/<profile>, which holds examples/")
         .join("examples")
         .join(format!(
             "{}pi_provider{}",

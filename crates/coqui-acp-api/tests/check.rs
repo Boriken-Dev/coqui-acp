@@ -12,9 +12,10 @@ use std::process::Command;
 fn library() -> std::path::PathBuf {
     let tests = std::env::current_exe().expect("the test knows where it is");
     let profile = tests
-        .parent()
-        .and_then(std::path::Path::parent)
-        .expect("a test binary is in target/<profile>/deps");
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.join("examples").is_dir())
+        .expect("a test binary is below target/<profile>, which holds examples/");
     profile.join("examples").join(format!(
         "{}echo_harness{}",
         std::env::consts::DLL_PREFIX,
@@ -39,12 +40,13 @@ fn example() -> &'static std::path::Path {
             .status()
             .expect("cargo runs");
         assert!(status.success());
-        let mut path = std::env::current_exe().expect("the test knows where it is");
-        path.pop();
-        if path.ends_with("deps") {
-            path.pop();
-        }
-        path.join("examples")
+        let tests = std::env::current_exe().expect("the test knows where it is");
+        tests
+            .ancestors()
+            .skip(1)
+            .find(|folder| folder.join("examples").is_dir())
+            .expect("a test binary is below target/<profile>, which holds examples/")
+            .join("examples")
             .join(format!("check{}", std::env::consts::EXE_SUFFIX))
     })
 }

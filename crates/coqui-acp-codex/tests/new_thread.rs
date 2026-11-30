@@ -16,11 +16,12 @@ use serde_json::Value;
 use support::Scratch;
 
 fn fake() -> std::path::PathBuf {
-    let deps = std::env::current_exe().unwrap();
-    deps.parent()
-        .unwrap()
-        .parent()
-        .unwrap()
+    let tests = std::env::current_exe().unwrap();
+    tests
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.join("examples").is_dir())
+        .expect("a test binary is below target/<profile>, which holds examples/")
         .join("examples")
         .join(format!("fake_codex{}", std::env::consts::EXE_SUFFIX))
 }

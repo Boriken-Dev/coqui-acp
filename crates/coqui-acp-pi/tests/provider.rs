@@ -5,7 +5,7 @@
     reason = "a test names what it uses from std"
 )]
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::mpsc;
 
@@ -24,9 +24,10 @@ use guatiao_serde::text::json;
 fn profile() -> PathBuf {
     let tests = std::env::current_exe().expect("the test knows where it is");
     tests
-        .parent()
-        .and_then(Path::parent)
-        .expect("a test binary is in target/<profile>/deps")
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.join("examples").is_dir())
+        .expect("a test binary is below target/<profile>, which holds examples/")
         .to_path_buf()
 }
 

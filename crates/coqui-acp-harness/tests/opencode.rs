@@ -32,9 +32,10 @@ const KEY: &str = "opencode-key-value-5d2e";
 fn fake() -> String {
     let tests = std::env::current_exe().expect("the test knows where it is");
     tests
-        .parent()
-        .and_then(Path::parent)
-        .expect("a test binary is in target/<profile>/deps")
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.join("examples").is_dir())
+        .expect("a test binary is below target/<profile>, which holds examples/")
         .join("examples")
         .join(format!("fake_stdio_cli{}", std::env::consts::EXE_SUFFIX))
         .to_string_lossy()

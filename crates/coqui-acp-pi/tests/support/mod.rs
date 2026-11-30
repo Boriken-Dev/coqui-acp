@@ -79,8 +79,13 @@ pub fn parsed_lines(lines: Vec<Value>) -> (Vec<Event>, Arc<Mutex<Vec<Value>>>) {
 
 /// The stand-in, built beside the tests.
 pub fn fake_program() -> PathBuf {
-    let deps = std::env::current_exe().unwrap();
-    let profile = deps.parent().unwrap().parent().unwrap();
+    let tests = std::env::current_exe().unwrap();
+    let profile = tests
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.join("examples").is_dir())
+        .expect("a test binary is below target/<profile>, which holds examples/")
+        .to_path_buf();
     profile
         .join("examples")
         .join(format!("fake_pi{}", std::env::consts::EXE_SUFFIX))
