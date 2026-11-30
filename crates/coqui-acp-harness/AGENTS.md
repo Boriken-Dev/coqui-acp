@@ -514,6 +514,7 @@ pub fn overflowed(&self) -> bool                                       // more t
 - **Idle and exits.** A thread of the pool stops what has waited past `idle` (the policy of the latest `take`/`fill` for that key) and forgets what has exited, checking about once a second; it ends when nothing is kept or starting. A process that exits is not handed out and not counted.
 - **A `drop_all` is final for what was starting:** a process whose start began before it is stopped when it arrives.
 - **A taken process keeps the spawner and settings of the instance that started it**, so a host whose spawners differ sets `scope`; a host that ends a connection's processes with its spawner gets no hit from a process that outlived it.
+- **A replacement does not depend on the connection that took the process.** Each warm process remembers the `Maker` that started it, and a start tries the maker of the process last taken (a host's `prewarm` spawner outlives a connection), then the latest `fill`'s. A start that fails is logged (`tracing::warn`) and tried again after 100 ms, doubling up to 5 s, at most 10 times; after that the slot stays short until the next `take` or `fill`. A connection's own spawner is let go when it ends, so a pool whose processes were all started through connections' spawners refills only when a later `fill` brings a live one.
 - A warm process holds no session. `ahead` 0 (the default) keeps nothing and `take` answers `None`.
 
 ## Errors

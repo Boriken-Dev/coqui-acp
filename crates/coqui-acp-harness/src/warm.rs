@@ -25,6 +25,16 @@ use crate::process::Launch;
 /// How often a pool looks for a warm process that has exited, which it then forgets.
 const POLL: Duration = Duration::from_secs(1);
 
+/// How long a pool waits before it tries again to start a process that could not be started, doubling each time up to
+/// [`RETRY_LAST`].
+const RETRY_FIRST: Duration = Duration::from_millis(100);
+
+/// The longest wait between two tries.
+const RETRY_LAST: Duration = Duration::from_secs(5);
+
+/// How many times a pool tries to start one process before it leaves the slot short until the next `take` or `fill`.
+const TRIES: u32 = 10;
+
 /// The most events a warm process may say before it is taken; past it the process is not handed out.
 const HELD_EVENTS: usize = 1024;
 
@@ -138,11 +148,17 @@ pub trait Warmed: Send + 'static {
 }
 
 /// Starts one warm process, `None` when it could not be started. It runs on a thread of the pool's, and starts the process
-/// through the spawner the host gave.
+/// through the spawner the host gave. A pool that cannot start one tries again, with the maker that started the process last
+/// taken and with the maker of the latest [`fill`](WarmPool::fill).
 pub type Maker<T> = Arc<dyn Fn() -> Option<T> + Send + Sync>;
 
 struct Slot<T> {
-    held: Vec<(Instant, T)>,
+    held: Vec<(Instant, T, Maker<T>)>,
+    /// The maker that started the process last taken: its spawner is the one the pool's processes were started through, so
+    /// a replacement uses it before the taking connection's, which may end first.
+    home: Option<Maker<T>>,
+    /// The maker of the latest `fill`, which retries use.
+    latest: Option<Maker<T>>,
     /// How many are being started.
     starting: usize,
     ahead: usize,
@@ -211,7 +227,7 @@ impl<T: Warmed> Clearing for Shared<T> {
                 .slots
                 .drain()
                 .flat_map(|(_, slot)| slot.held)
-                .map(|(_, item)| item)
+                .map(|(_, item, _)| item)
                 .collect()
         };
         self.changed.notify_all();
@@ -249,7 +265,12 @@ impl<T: Warmed> WarmPool<T> {
             let mut state = locked(&self.shared.state);
             let slot = slot_of(&mut state, key, policy);
             let dead = purge(slot);
-            ((!slot.held.is_empty()).then(|| slot.held.remove(0).1), dead)
+            let taken = (!slot.held.is_empty()).then(|| {
+                let (_, item, made_by) = slot.held.remove(0);
+                slot.home = Some(made_by);
+                item
+            });
+            (taken, dead)
         };
         for item in dead {
             item.stop();
@@ -268,6 +289,7 @@ impl<T: Warmed> WarmPool<T> {
             let generation = state.generation;
             let slot = slot_of(&mut state, key, policy);
             let dead = purge(slot);
+            slot.latest = Some(Arc::clone(make));
             let missing = slot.ahead.saturating_sub(slot.held.len() + slot.starting);
             slot.starting += missing;
             let reaper = !state.reaping && missing > 0;
@@ -290,11 +312,11 @@ impl<T: Warmed> WarmPool<T> {
         for _ in 0..missing {
             let shared = Arc::clone(&self.shared);
             let owned = key.clone();
-            let make = Arc::clone(make);
+            let first = Arc::clone(make);
             let started = thread::Builder::new()
                 .name("coqui-acp-warm".into())
                 .spawn(move || {
-                    let made = make();
+                    let made = start(&shared, &owned, generation, &first);
                     arrive(&shared, &owned, generation, made);
                 });
             if started.is_err() {
@@ -343,6 +365,8 @@ impl<T: Warmed> Drop for WarmPool<T> {
 fn slot_of<'a, T>(state: &'a mut State<T>, key: &WarmKey, policy: &WarmPolicy) -> &'a mut Slot<T> {
     let slot = state.slots.entry(key.clone()).or_insert_with(|| Slot {
         held: Vec::new(),
+        home: None,
+        latest: None,
         starting: 0,
         ahead: policy.ahead,
         idle: policy.idle,
@@ -367,25 +391,85 @@ fn purge<T: Warmed>(slot: &mut Slot<T>) -> Vec<T> {
 }
 
 /// A started process arrives: kept, unless a drop of everything came while it started.
-fn arrive<T: Warmed>(shared: &Shared<T>, key: &WarmKey, generation: u64, made: Option<T>) {
+fn arrive<T: Warmed>(
+    shared: &Shared<T>,
+    key: &WarmKey,
+    generation: u64,
+    made: Option<(T, Maker<T>)>,
+) {
     let rejected = {
         let mut state = locked(&shared.state);
         let current = state.generation == generation;
         match state.slots.get_mut(key) {
             Some(slot) if current => {
                 slot.starting = slot.starting.saturating_sub(1);
-                if let Some(item) = made {
-                    slot.held.push((Instant::now(), item));
+                if let Some((item, made_by)) = made {
+                    slot.held.push((Instant::now(), item, made_by));
                 }
                 None
             }
-            _ => made,
+            _ => made.map(|(item, _)| item),
         }
     };
     shared.changed.notify_all();
     if let Some(item) = rejected {
         item.stop();
     }
+}
+
+/// Starts one process for `key`, through the maker of the process last taken when there is one, then the latest `fill`'s and
+/// `first`, so that a connection that ended does not leave the pool short. A start that fails is logged and tried again,
+/// waiting longer each time, until it works, [`TRIES`] have failed, or the slot is dropped.
+fn start<T: Warmed>(
+    shared: &Shared<T>,
+    key: &WarmKey,
+    generation: u64,
+    first: &Maker<T>,
+) -> Option<(T, Maker<T>)> {
+    let mut wait = RETRY_FIRST;
+    for attempt in 1..=TRIES {
+        let makers: Vec<Maker<T>> = {
+            let state = locked(&shared.state);
+            let slot = state
+                .slots
+                .get(key)
+                .filter(|_| state.generation == generation);
+            if slot.is_none() && attempt > 1 {
+                return None;
+            }
+            let mut makers: Vec<Maker<T>> = Vec::new();
+            // A process that arrives after a drop is made once and stopped by `arrive`, never retried.
+            for make in [
+                slot.and_then(|slot| slot.home.as_ref()),
+                slot.and_then(|slot| slot.latest.as_ref()),
+                Some(first),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if !makers.iter().any(|known| Arc::ptr_eq(known, make)) {
+                    makers.push(Arc::clone(make));
+                }
+            }
+            makers
+        };
+        for make in makers {
+            if let Some(item) = make() {
+                return Some((item, make));
+            }
+        }
+        tracing::warn!(
+            attempt,
+            tries = TRIES,
+            ?key,
+            "a warm process could not be started"
+        );
+        if attempt < TRIES {
+            thread::sleep(wait);
+            wait = (wait * 2).min(RETRY_LAST);
+        }
+    }
+    None
 }
 
 /// Stops what has waited past its idle time or has exited, until nothing is kept or started.
@@ -398,12 +482,12 @@ fn reap<T: Warmed>(shared: &Shared<T>) {
         state.slots.retain(|_, slot| {
             let idle = slot.idle;
             let mut kept = Vec::new();
-            for (since, item) in slot.held.drain(..) {
+            for (since, item, made_by) in slot.held.drain(..) {
                 let waited = now.saturating_duration_since(since);
                 if item.ready() && waited < idle {
                     let left = idle - waited;
                     next = Some(next.map_or(left, |next| next.min(left)));
-                    kept.push((since, item));
+                    kept.push((since, item, made_by));
                 } else {
                     stale.push(item);
                 }
@@ -671,6 +755,46 @@ mod tests {
         release.send(()).unwrap();
         until("it is stopped", || stopped.load(Ordering::SeqCst));
         assert_eq!(pool.ready(&key("a")), 0);
+    }
+
+    /// A maker standing for a connection's spawner: it works until `ended` is set, as a connection's does until it ends.
+    fn lent(ended: &Arc<AtomicBool>) -> Maker<Toy> {
+        let ended = Arc::clone(ended);
+        Arc::new(move || {
+            (!ended.load(Ordering::SeqCst)).then(|| Toy {
+                alive: Arc::new(AtomicBool::new(true)),
+                stopped: Arc::new(AtomicBool::new(false)),
+            })
+        })
+    }
+
+    #[test]
+    fn a_replacement_is_not_lost_when_the_taking_connection_ended_first() {
+        let pool = WarmPool::new();
+        let made = Arc::new(Made::default());
+        let policy = WarmPolicy::new(1, Duration::from_secs(60));
+        // The host's own spawner started the pool's process.
+        pool.fill(&key("a"), &policy, &maker(&made));
+        until("it starts", || pool.ready(&key("a")) == 1);
+        assert!(pool.take(&key("a"), &policy).is_some());
+        // The connection that took it has ended before the replacement starts, so its spawner refuses.
+        let ended = Arc::new(AtomicBool::new(true));
+        pool.fill(&key("a"), &policy, &lent(&ended));
+        until("the replacement starts through the pool's spawner", || {
+            pool.ready(&key("a")) == 1
+        });
+    }
+
+    #[test]
+    fn a_start_that_fails_is_tried_again() {
+        let pool = WarmPool::new();
+        let policy = WarmPolicy::new(1, Duration::from_secs(60));
+        let ended = Arc::new(AtomicBool::new(true));
+        pool.fill(&key("a"), &policy, &lent(&ended));
+        thread::sleep(Duration::from_millis(30));
+        assert_eq!(pool.ready(&key("a")), 0);
+        ended.store(false, Ordering::SeqCst);
+        until("a later try starts it", || pool.ready(&key("a")) == 1);
     }
 
     #[test]
