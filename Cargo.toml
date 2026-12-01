@@ -32,12 +32,12 @@ agent-client-protocol = { version = "3.6", default-features = false }
 futures = "0.3"
 # The provider kind and what crosses it. Alpha, by revision: every project building against the kind needs the same
 # one, and nothing else carries a kind across languages.
-guatiao = { git = "https://github.com/Boriken-Dev/guatiao", rev = "1cf0f67f0354d18fbc5684a9a36177afbb20a0fa" }
+guatiao = { git = "https://github.com/Boriken-Dev/guatiao", rev = "9c3c1d53b5b4ce96c78367e87783c51ae255fd8f" }
 # The channel an ACP harness is started over: Guatiao's own object kinds, at the same revision.
-guatiao-channel = { git = "https://github.com/Boriken-Dev/guatiao", rev = "1cf0f67f0354d18fbc5684a9a36177afbb20a0fa" }
+guatiao-channel = { git = "https://github.com/Boriken-Dev/guatiao", rev = "9c3c1d53b5b4ce96c78367e87783c51ae255fd8f" }
 # A launch's opaque JSON as a Guatiao value: only the adapter, no text format.
-agentic-host = { git = "https://github.com/Boriken-Dev/agentic-host", rev = "d7d79d70eaae5bde1e41d583e1b0a03400e65d3f" }
-guatiao-serde = { git = "https://github.com/Boriken-Dev/guatiao", rev = "1cf0f67f0354d18fbc5684a9a36177afbb20a0fa", default-features = false }
+agentic-host = { git = "https://github.com/Boriken-Dev/agentic-host", rev = "0fae157092eda420c40fd46c8d709dc594a4a564" }
+guatiao-serde = { git = "https://github.com/Boriken-Dev/guatiao", rev = "9c3c1d53b5b4ce96c78367e87783c51ae255fd8f", default-features = false }
 # The event types' JSON shape.
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 serde_json = "1"
