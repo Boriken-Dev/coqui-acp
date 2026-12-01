@@ -577,31 +577,6 @@ fn login(args: &[String], home: &std::path::Path) -> i32 {
         Some("--with-api-key") => {
             eprintln!("Reading API key from stdin...");
             let key = read_line();
-            let mode = std::fs::read_to_string(home.join("fake-login")).unwrap_or_default();
-            if mode.trim() == "echo" {
-                // A refusal that quotes the start and end of what it was given.
-                eprintln!(
-                    "Error: invalid key {}...{}",
-                    key.chars().take(6).collect::<String>(),
-                    key.chars()
-                        .rev()
-                        .take(5)
-                        .collect::<Vec<_>>()
-                        .into_iter()
-                        .rev()
-                        .collect::<String>()
-                );
-                return 1;
-            }
-            if mode.trim() == "sleep" {
-                // Slow to finish, and writes the key late: to see whether it was ended.
-                std::thread::sleep(std::time::Duration::from_millis(2500));
-                let _ = std::fs::write(
-                    &auth,
-                    json!({"auth_mode": "apikey", "OPENAI_API_KEY": key}).to_string(),
-                );
-                return 0;
-            }
             if key.is_empty() || refused {
                 eprintln!("Error logging in with an API key: the key is empty");
                 return 1;
@@ -616,6 +591,32 @@ fn login(args: &[String], home: &std::path::Path) -> i32 {
         Some("--with-access-token") => {
             eprintln!("Reading access token from stdin...");
             let token = read_line();
+            let mode = std::fs::read_to_string(home.join("fake-login")).unwrap_or_default();
+            if mode.trim() == "echo" {
+                // A refusal that quotes the start and end of what it was given.
+                eprintln!(
+                    "Error: invalid token {}...{}",
+                    token.chars().take(6).collect::<String>(),
+                    token
+                        .chars()
+                        .rev()
+                        .take(5)
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .rev()
+                        .collect::<String>()
+                );
+                return 1;
+            }
+            if mode.trim() == "sleep" {
+                // Slow to finish, and writes the login late: to see whether it was ended.
+                std::thread::sleep(std::time::Duration::from_millis(2500));
+                let _ = std::fs::write(
+                    &auth,
+                    json!({"auth_mode": "agentIdentity", "OPENAI_API_KEY": null, "tokens": {"access_token": token}}).to_string(),
+                );
+                return 0;
+            }
             if token.is_empty() || token.starts_with("bad") || refused {
                 eprintln!("Error logging in with access token: invalid agent identity JWT format");
                 return 1;

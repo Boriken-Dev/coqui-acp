@@ -18,9 +18,9 @@ use coqui_acp_api::guatiao::Status;
 use coqui_acp_api::guatiao::library::{Object, ProviderError, Registry};
 use coqui_acp_api::guatiao::{Map, Value};
 use coqui_acp_api::{
-    AccountGrant, AccountKeeper, AccountLoss, AccountModelsQuery, AccountProvider, AccountRenewal,
-    AccountUsageQuery, Credentials, HARNESS_LOGIN, LoginAnswer, LoginForm, LoginPrompter,
-    LoginRequest, OpenUrl, ProcessSpawner, RenewRequest, WatchRequest,
+    AccountGrant, AccountKeeper, AccountLoss, AccountModelsQuery, AccountProvider, AccountRef,
+    AccountRenewal, AccountUsageQuery, Credentials, HARNESS_LOGIN, LoginAnswer, LoginForm,
+    LoginPrompter, LoginRequest, OpenUrl, ProcessSpawner, RenewRequest, WatchRequest,
 };
 use coqui_acp_claude::{AccountSettings, ClaudeAccounts};
 use coqui_acp_harness::LocalSpawner;
@@ -260,8 +260,8 @@ fn a_refused_refresh_is_a_lost_login_and_never_a_renewal() {
 #[test]
 fn a_kind_with_no_renewal_says_so() {
     let dir = scratch("norenew");
-    let grant = AccountGrant::new("acct", "anthropic-api-key")
-        .credentials(credentials_of(&[("api_key", CANARY)]));
+    let grant = AccountGrant::new("acct", "claude-oauth-token")
+        .credentials(credentials_of(&[("token", CANARY)]));
     let error = provider()
         .renew(RenewRequest::new(grant), spawner(&dir))
         .expect_err("unsupported");
@@ -348,21 +348,58 @@ fn a_subscription_sign_in_accepts_the_claude_ai_authorize_page() {
 }
 
 #[test]
-fn a_key_or_token_is_checked_with_auth_status_and_never_put_on_a_command_line() {
-    for (method, kind, key) in [
-        ("api-key", "anthropic-api-key", "api_key"),
-        ("auth-token", "anthropic-auth-token", "auth_token"),
+fn an_api_key_and_a_gateway_token_are_not_this_providers_and_every_verb_refuses_them() {
+    let dir = scratch("keys-refused");
+    let provider = provider();
+    let offer = provider.offers().expect("offered");
+    let kinds: Vec<&str> = offer.kinds.iter().map(|kind| kind.id.as_str()).collect();
+    assert_eq!(
+        kinds,
+        ["claude-login", "claude-console", "claude-oauth-token"]
+    );
+    let ways: Vec<&str> = offer.logins.iter().map(|way| way.id.as_str()).collect();
+    assert_eq!(ways, ["subscription", "console"]);
+    let bad = Status::GUATIAO_ERR_BAD_VALUE;
+    for (kind, key, method) in [
+        ("anthropic-api-key", "api_key", "api-key"),
+        ("anthropic-auth-token", "auth_token", "auth-token"),
     ] {
-        let dir = scratch(method);
-        let outcome = login(&provider(), method, &dir, &Person::new(CANARY)).expect("accepted");
-        assert_eq!(outcome.kind, kind);
-        assert!(outcome.checked);
-        assert_eq!(outcome.credentials.expose().get(key), Some(CANARY));
-        let commands = std::fs::read_to_string(dir.join("fake-claude.log")).unwrap();
-        assert!(!commands.contains(CANARY));
-        assert!(commands.contains("\"auth\"") && commands.contains("\"status\""));
-        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!offer.reports_usage(kind), "{kind}");
+        let grant = || {
+            AccountGrant::new("k", kind)
+                .credentials(credentials_of(&[(key, CANARY)]))
+                .state_dir(dir.to_string_lossy())
+        };
+        let error = provider
+            .provides(AccountRef::new("k", kind))
+            .expect_err("provides");
+        assert_eq!(error.status, bad, "{kind}");
+        let error = provider
+            .renew(RenewRequest::new(grant()), spawner(&dir))
+            .expect_err("renew");
+        assert_eq!(error.status, bad, "{kind}");
+        let watched = provider.watch(
+            WatchRequest::new(grant()),
+            spawner(&dir),
+            Heard::default().into_object(),
+        );
+        assert_eq!(watched.map(|_| ()).expect_err("watch").status, bad);
+        let usage = provider.usage(
+            AccountUsageQuery::new(grant()),
+            spawner(&dir),
+            Heard::default().into_object(),
+        );
+        assert_eq!(usage.expect_err("usage").status, bad, "{kind}");
+        let models = provider.models(
+            AccountModelsQuery::new(grant()),
+            spawner(&dir),
+            Heard::default().into_object(),
+        );
+        assert_eq!(models.expect_err("models").status, bad, "{kind}");
+        let error = login(&provider, method, &dir, &Person::new(CANARY)).expect_err("login");
+        assert_eq!(error.status, bad, "{method}");
     }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -407,7 +444,7 @@ fn a_command_a_sign_in_started_is_ended_when_the_sign_in_is() {
     std::fs::write(dir.join("fake-status-sleep"), "").unwrap();
     let error = provider()
         .login(
-            LoginRequest::new("api-key", dir.to_string_lossy()).timeout_ms(700),
+            LoginRequest::new("subscription", dir.to_string_lossy()).timeout_ms(700),
             spawner(&dir),
             Person::new(CANARY).into_object(),
         )
@@ -492,8 +529,8 @@ fn a_watch_never_puts_the_grants_copy_back_and_tells_a_login_that_is_gone_at_onc
 #[test]
 fn a_kind_with_no_login_file_has_nothing_to_watch() {
     let dir = scratch("nowatch");
-    let grant = AccountGrant::new("acct", "anthropic-api-key")
-        .credentials(credentials_of(&[("api_key", CANARY)]));
+    let grant = AccountGrant::new("acct", "claude-oauth-token")
+        .credentials(credentials_of(&[("token", CANARY)]));
     let error = provider()
         .watch(
             WatchRequest::new(grant),

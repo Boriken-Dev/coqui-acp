@@ -25,8 +25,8 @@ use coqui_acp_harness::provider::settings_as;
 use serde_json::Value;
 
 use crate::accounts::{
-    self, API_KEY, API_KEY_METHOD, AUTH_TOKEN, AUTH_TOKEN_METHOD, CONSOLE, CONSOLE_METHOD,
-    CREDENTIALS_FILE, FILE_KEY, LOGIN, LONG_LIVED_TOKEN, SUBSCRIPTION, VARIABLES, WebInputs,
+    self, CONSOLE, CONSOLE_METHOD, CREDENTIALS_FILE, FILE_KEY, LOGIN, LONG_LIVED_TOKEN,
+    SUBSCRIPTION, VARIABLES, WebInputs,
 };
 
 /// How close to its end a login must be for `claude auth status` to refresh it, in milliseconds (Claude Code's own
@@ -226,26 +226,6 @@ fn work(
             let cli = job.start(&spawn, &launch)?;
             web(plan, &files, &spawn, prompter, job, &cli, produces, &dir)
         }
-        API_KEY_METHOD => typed(
-            plan,
-            &spawn,
-            prompter,
-            job,
-            API_KEY,
-            "api_key",
-            "ANTHROPIC_API_KEY",
-            &dir,
-        ),
-        AUTH_TOKEN_METHOD => typed(
-            plan,
-            &spawn,
-            prompter,
-            job,
-            AUTH_TOKEN,
-            "auth_token",
-            "ANTHROPIC_AUTH_TOKEN",
-            &dir,
-        ),
         _ => Err(failure(
             Status::GUATIAO_ERR_BAD_VALUE,
             "this provider has no such sign-in method",
@@ -372,62 +352,6 @@ fn web(
         outcome.checked = checked.exited_ok && checked.logged_in;
         outcome.label = checked.label;
     }
-    Ok(outcome)
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one sign-in's parts, handed down once"
-)]
-fn typed(
-    plan: &Plan,
-    spawn: &ThroughSpawner,
-    prompter: &Object<dyn LoginPrompter>,
-    job: &Job,
-    produces: &str,
-    key: &str,
-    variable: &str,
-    dir: &(String, String),
-) -> Result<LoginOutcome, ProviderError> {
-    let form = LoginForm::secret(
-        format!("Enter the {}", plan.method.title.to_lowercase()),
-        key,
-    );
-    let answer = asked(prompter.ask(form))?;
-    job.check()?;
-    let value = SecretText::new(
-        answer
-            .secrets
-            .expose()
-            .get(key)
-            .unwrap_or_default()
-            .trim()
-            .to_string(),
-    );
-    if value.is_empty() {
-        return Err(failure(
-            Status::GUATIAO_ERR_BAD_VALUE,
-            "login refused: nothing was entered",
-        ));
-    }
-    let mut set = vec![dir.clone(), (variable.to_string(), value.to_string())];
-    let checked = status(spawn, &plan.executable, &set, plan.limit, Some(job));
-    for (_, secret) in &mut set {
-        secret.wipe();
-    }
-    let checked = checked?;
-    job.check()?;
-    if !checked.exited_ok || !checked.logged_in {
-        return Err(failure(
-            Status::GUATIAO_ERR_BAD_VALUE,
-            "login refused: Claude Code does not accept it",
-        ));
-    }
-    let mut credentials = Credentials::new();
-    credentials.insert(key, value.to_string());
-    let mut outcome = LoginOutcome::new(produces, credentials);
-    outcome.checked = true;
-    outcome.label = checked.label;
     Ok(outcome)
 }
 

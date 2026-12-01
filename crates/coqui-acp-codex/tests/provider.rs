@@ -178,10 +178,8 @@ fn it_lists_the_account_kinds_it_measured_and_refuses_what_it_does_not_apply() {
     assert!(chatgpt.rotates && chatgpt.state_dir && !chatgpt.history_portable && !chatgpt.renews);
     let offered = coqui_acp_codex::accounts::offer();
     let methods: Vec<&str> = offered.logins.iter().map(|m| m.id.as_str()).collect();
-    assert_eq!(
-        methods,
-        ["chatgpt", "chatgpt-device", "api-key", "access-token"]
-    );
+    assert_eq!(methods, ["chatgpt", "chatgpt-device", "access-token"]);
+    assert!(offered.kind("codex-api-key").is_none());
     let chatgpt = offered.kind("codex-chatgpt").expect("listed");
     assert!(chatgpt.rotates && chatgpt.state_dir && chatgpt.renews);
     assert!(offered.kind("harness-login").is_none());

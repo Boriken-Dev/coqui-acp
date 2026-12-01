@@ -1,7 +1,7 @@
-//! Signing in to Codex, saving a key or token, and renewing a login, by its own commands, through the host's spawner.
+//! Signing in to Codex, saving a token, and renewing a login, by its own commands, through the host's spawner.
 //!
 //! `codex login` prints the page to open and waits for the browser to come back to this machine; `--device-auth` prints
-//! a page and a one-time code instead. A key or token goes to `codex login --with-api-key` / `--with-access-token` on
+//! a page and a one-time code instead. A token goes to `codex login --with-access-token` on
 //! standard input and is in no argument, answer, error or log.
 
 use alloc::format;
@@ -27,8 +27,8 @@ use coqui_acp_harness::provider::track;
 use serde_json::Value;
 
 use crate::accounts::{
-    self, ACCESS_TOKEN, ACCESS_TOKEN_METHOD, API_KEY, API_KEY_METHOD, AUTH_FILE, CHATGPT,
-    CHATGPT_METHOD, CONFIG_FILE, CONFIG_TEXT, DEVICE_METHOD, FILE_KEY, StdinLogin, VARIABLES,
+    self, ACCESS_TOKEN, ACCESS_TOKEN_METHOD, AUTH_FILE, CHATGPT, CHATGPT_METHOD, CONFIG_FILE,
+    CONFIG_TEXT, DEVICE_METHOD, FILE_KEY, StdinLogin, VARIABLES,
 };
 use crate::callback::Expected;
 use crate::{CodexLaunch, CodexSession, CodexSettings};
@@ -205,15 +205,6 @@ fn work(
     configure(&files)?;
     match plan.method.as_str() {
         CHATGPT_METHOD | DEVICE_METHOD => web(plan, &files, &spawn, spawner, prompter, job),
-        API_KEY_METHOD => typed(
-            plan,
-            &spawn,
-            prompter,
-            job,
-            API_KEY,
-            "api_key",
-            "--with-api-key",
-        ),
         ACCESS_TOKEN_METHOD => typed(
             plan,
             &spawn,
@@ -431,14 +422,7 @@ fn typed(
     key: &'static str,
     flag: &'static str,
 ) -> Result<LoginOutcome, ProviderError> {
-    let form = LoginForm::secret(
-        if key == "api_key" {
-            "Enter the OpenAI API key"
-        } else {
-            "Enter the access token"
-        },
-        key,
-    );
+    let form = LoginForm::secret("Enter the access token", key);
     let answer = asked(prompter.ask(form))?;
     job.check()?;
     let secret = answer
@@ -570,11 +554,11 @@ mod tests {
         let launch = command_after(
             &wrapper,
             &[OsString::from("codex")],
-            &["login", "--with-api-key"],
+            &["login", "--with-access-token"],
             "/home",
         );
         assert_eq!(launch.program, wrapper);
-        assert_eq!(launch.args, ["codex", "login", "--with-api-key"]);
+        assert_eq!(launch.args, ["codex", "login", "--with-access-token"]);
         assert_eq!(
             launch.env.get(&OsString::from("CODEX_HOME")),
             Some(&OsString::from("/home"))

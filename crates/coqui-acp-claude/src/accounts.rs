@@ -340,12 +340,20 @@ pub fn catalog() -> AccountCatalog {
 /// What the account provider offers: the kinds of account it makes (the harness's own login, which it cannot sign in
 /// to, left out of the kinds and offered as the automatic `local` account), the ways to sign in, and the kinds whose
 /// plan usage it reads (the `local` account's too, from the login Claude Code keeps in its configuration directory).
+///
+/// Only Claude Code's own logins: an Anthropic API key ([`API_KEY`]) is the API vendor's account and a gateway's bearer
+/// token ([`AUTH_TOKEN`]) a gateway's. The harness still applies both ([`catalog`]); this provider neither offers,
+/// signs in, renews, watches nor reads them.
 #[must_use]
 pub fn offer() -> AccountOffer {
-    provider_offer(
-        full(),
-        &[LOGIN, OAUTH_TOKEN, API_KEY, AUTH_TOKEN, HARNESS_LOGIN],
-    )
+    let mut offer = provider_offer(full(), &[LOGIN, OAUTH_TOKEN, HARNESS_LOGIN]);
+    offer
+        .kinds
+        .retain(|kind| kind.id != API_KEY && kind.id != AUTH_TOKEN);
+    offer
+        .logins
+        .retain(|login| login.id != API_KEY_METHOD && login.id != AUTH_TOKEN_METHOD);
+    offer
 }
 
 /// Why an account is not one the account provider keeps: `BAD_VALUE` for an id that is not one or a kind it does not

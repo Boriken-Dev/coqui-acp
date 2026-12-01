@@ -330,10 +330,9 @@ fn it_lists_the_account_kinds_it_measured_and_the_ways_to_sign_in() {
     assert!(login.rotates && login.state_dir && !login.history_portable && !login.renews);
     let offered = coqui_acp_claude::accounts::offer();
     let methods: Vec<&str> = offered.logins.iter().map(|m| m.id.as_str()).collect();
-    assert_eq!(
-        methods,
-        ["subscription", "console", "api-key", "auth-token"]
-    );
+    assert_eq!(methods, ["subscription", "console"]);
+    assert!(offered.kind("anthropic-api-key").is_none());
+    assert!(offered.kind("anthropic-auth-token").is_none());
     let login = offered.kind("claude-login").expect("listed");
     assert!(login.rotates && login.state_dir && login.renews);
     assert!(offered.kind("harness-login").is_none());

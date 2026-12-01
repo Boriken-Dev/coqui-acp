@@ -18,9 +18,9 @@ use coqui_acp_api::guatiao::Status;
 use coqui_acp_api::guatiao::library::{Object, ProviderError, Registry};
 use coqui_acp_api::guatiao::{Map, Value};
 use coqui_acp_api::{
-    AccountGrant, AccountKeeper, AccountLoss, AccountModelsQuery, AccountProvider, AccountRenewal,
-    AccountUsageQuery, Credentials, HARNESS_LOGIN, LoginAnswer, LoginForm, LoginPrompter,
-    LoginRequest, OpenUrl, ProcessSpawner, RenewRequest, WatchRequest,
+    AccountGrant, AccountKeeper, AccountLoss, AccountModelsQuery, AccountProvider, AccountRef,
+    AccountRenewal, AccountUsageQuery, Credentials, HARNESS_LOGIN, LoginAnswer, LoginForm,
+    LoginPrompter, LoginRequest, OpenUrl, ProcessSpawner, RenewRequest, WatchRequest,
 };
 use coqui_acp_codex::{AccountSettings, CodexAccounts};
 use coqui_acp_harness::LocalSpawner;
@@ -349,25 +349,18 @@ fn a_browser_on_this_machine_finishes_the_sign_in_without_the_address() {
 }
 
 #[test]
-fn a_key_or_token_is_saved_on_standard_input_and_a_refused_one_names_neither_secret_nor_page() {
-    for (method, kind, key, flag) in [
-        ("api-key", "codex-api-key", "api_key", "--with-api-key"),
-        (
-            "access-token",
-            "codex-access-token",
-            "access_token",
-            "--with-access-token",
-        ),
-    ] {
-        let dir = scratch(&format!("in-{method}"));
-        let outcome = login(method, &dir, &Person::new(CANARY)).expect("accepted");
-        assert_eq!(outcome.kind, kind);
-        assert_eq!(outcome.credentials.expose().get(key), Some(CANARY));
-        let text = std::fs::read_to_string(dir.join("fake-codex.log")).unwrap();
-        assert!(!text.contains(CANARY));
-        assert!(text.contains(flag));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+fn a_token_is_saved_on_standard_input_and_a_refused_one_names_neither_secret_nor_page() {
+    let dir = scratch("in-access-token");
+    let outcome = login("access-token", &dir, &Person::new(CANARY)).expect("accepted");
+    assert_eq!(outcome.kind, "codex-access-token");
+    assert_eq!(
+        outcome.credentials.expose().get("access_token"),
+        Some(CANARY)
+    );
+    let text = std::fs::read_to_string(dir.join("fake-codex.log")).unwrap();
+    assert!(!text.contains(CANARY));
+    assert!(text.contains("--with-access-token"));
+    let _ = std::fs::remove_dir_all(&dir);
     let dir = scratch("refused");
     let error = login("access-token", &dir, &Person::new("bad-token-value")).expect_err("refused");
     assert_eq!(error.status, Status::GUATIAO_ERR_BAD_VALUE);
@@ -381,11 +374,11 @@ fn a_key_or_token_is_saved_on_standard_input_and_a_refused_one_names_neither_sec
 #[test]
 fn a_command_a_sign_in_started_is_ended_when_the_sign_in_is() {
     let dir = scratch("late");
-    // `codex login --with-api-key` takes 2.5 s and then writes the key.
+    // `codex login --with-access-token` takes 2.5 s and then writes the token.
     std::fs::write(dir.join("fake-login"), "sleep").unwrap();
     let error = provider()
         .login(
-            LoginRequest::new("api-key", dir.to_string_lossy()).timeout_ms(700),
+            LoginRequest::new("access-token", dir.to_string_lossy()).timeout_ms(700),
             spawner(&dir),
             Person::new(CANARY).into_object(),
         )
@@ -406,7 +399,7 @@ fn a_refusal_that_quotes_part_of_the_key_shows_none_of_it() {
     let key = "sk-live-abcdef0123456789";
     let error = provider()
         .login(
-            LoginRequest::new("api-key", dir.to_string_lossy()).timeout_ms(300_000),
+            LoginRequest::new("access-token", dir.to_string_lossy()).timeout_ms(300_000),
             spawner(&dir),
             Person::new(key).into_object(),
         )
@@ -450,11 +443,11 @@ fn renew_refreshes_the_login_and_a_refused_refresh_is_lost() {
         assert!(!error.message().contains("stand-in"));
         let _ = std::fs::remove_dir_all(&refusing);
     }
-    let key = AccountGrant::new("k", "codex-api-key")
-        .credentials(credentials_of(&[("api_key", CANARY)]))
+    let token = AccountGrant::new("k", "codex-access-token")
+        .credentials(credentials_of(&[("access_token", CANARY)]))
         .state_dir(dir.to_string_lossy());
     let error = provider
-        .renew(RenewRequest::new(key), spawner(&dir))
+        .renew(RenewRequest::new(token), spawner(&dir))
         .expect_err("unsupported");
     assert_eq!(error.status, Status::GUATIAO_ERR_UNSUPPORTED);
     let _ = std::fs::remove_dir_all(&dir);
@@ -561,8 +554,8 @@ fn a_watch_never_puts_the_grants_copy_back_and_tells_a_login_that_is_gone_at_onc
 #[test]
 fn a_kind_with_no_login_file_has_nothing_to_watch() {
     let dir = scratch("nowatch");
-    let grant = AccountGrant::new("acct", "codex-api-key")
-        .credentials(credentials_of(&[("api_key", CANARY)]))
+    let grant = AccountGrant::new("acct", "codex-access-token")
+        .credentials(credentials_of(&[("access_token", CANARY)]))
         .state_dir(dir.to_string_lossy());
     let error = provider()
         .watch(
@@ -627,7 +620,7 @@ fn stand_in(body: &'static str) -> SocketAddr {
 const DOCUMENT: &str = r#"{"plan_type":"plus","rate_limit":{"allowed":true,"limit_reached":false,"primary_window":{"used_percent":17,"limit_window_seconds":18000,"reset_after_seconds":3600,"reset_at":4102450000},"secondary_window":{"used_percent":42,"limit_window_seconds":604800,"reset_after_seconds":90000,"reset_at":4102500000}},"additional_rate_limits":[],"credits":{"has_credits":false,"unlimited":false,"balance":null}}"#;
 
 #[test]
-fn a_logins_plan_windows_are_its_usage_and_a_keys_are_its_rate_limits() {
+fn a_logins_plan_windows_are_its_usage() {
     let addr = stand_in(DOCUMENT);
     let provider = CodexAccounts::new(AccountSettings {
         executable: fake(),
@@ -660,19 +653,61 @@ fn a_logins_plan_windows_are_its_usage_and_a_keys_are_its_rate_limits() {
     assert_eq!(again.revision, 1, "nothing changed");
     assert!(!format!("{usage:?}").contains("stand-in-refresh"));
 
-    let key = AccountGrant::new("k", "codex-api-key")
-        .credentials(credentials_of(&[("api_key", CANARY)]))
-        .state_dir(dir.to_string_lossy());
-    let limits = provider
-        .usage(
-            AccountUsageQuery::new(key),
-            spawner(&dir),
-            Heard::default().into_object(),
-        )
-        .expect("answered");
-    assert!(limits.supported);
-    assert_eq!(limits.buckets[0].id, "requests");
-    assert!(!format!("{limits:?}").contains(CANARY));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_openai_api_key_is_the_vendors_account_and_every_verb_refuses_it() {
+    let dir = scratch("key-refused");
+    let provider = provider();
+    let offer = provider.offers().expect("offered");
+    assert!(offer.kind("codex-api-key").is_none());
+    assert!(offer.logins.iter().all(|way| way.id != "api-key"));
+    assert!(!offer.reports_usage("codex-api-key"));
+    let key = || {
+        AccountGrant::new("k", "codex-api-key")
+            .credentials(credentials_of(&[("api_key", CANARY)]))
+            .state_dir(dir.to_string_lossy())
+    };
+    let bad = Status::GUATIAO_ERR_BAD_VALUE;
+    assert_eq!(
+        provider
+            .provides(AccountRef::new("k", "codex-api-key"))
+            .expect_err("provides")
+            .status,
+        bad
+    );
+    assert_eq!(
+        provider
+            .renew(RenewRequest::new(key()), spawner(&dir))
+            .expect_err("renew")
+            .status,
+        bad
+    );
+    let watch = provider.watch(
+        WatchRequest::new(key()),
+        spawner(&dir),
+        Heard::default().into_object(),
+    );
+    assert_eq!(watch.map(|_| ()).expect_err("watch").status, bad);
+    let usage = provider.usage(
+        AccountUsageQuery::new(key()),
+        spawner(&dir),
+        Heard::default().into_object(),
+    );
+    assert_eq!(usage.expect_err("usage").status, bad);
+    let models = provider.models(
+        AccountModelsQuery::new(key()),
+        spawner(&dir),
+        Heard::default().into_object(),
+    );
+    assert_eq!(models.expect_err("models").status, bad);
+    let login = provider.login(
+        LoginRequest::new("api-key", dir.to_string_lossy()),
+        spawner(&dir),
+        Person::new(CANARY).into_object(),
+    );
+    assert_eq!(login.expect_err("login").status, bad);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
