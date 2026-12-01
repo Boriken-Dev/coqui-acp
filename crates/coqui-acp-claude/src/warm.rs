@@ -77,9 +77,12 @@ fn maker(
         let mut launch = launch.clone();
         launch.session = SessionStart::New(uuid::Uuid::new_v4().to_string());
         let relay = Relay::new();
-        let session =
-            ClaudeSession::start(&launch, spawn.as_ref(), settings.clone(), relay.sink()).ok()?;
-        Some(WarmSession { session, relay })
+        let session = ClaudeSession::start(&launch, spawn.as_ref(), settings.clone(), relay.sink())
+            .map_err(|error| match error {
+                crate::Error::Spawn(error) => error,
+                other => std::io::Error::other(other.to_string()),
+            })?;
+        Ok(WarmSession { session, relay })
     })
 }
 

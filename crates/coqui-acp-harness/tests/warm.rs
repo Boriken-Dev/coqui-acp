@@ -34,7 +34,7 @@ fn drop_all_stops_the_warm_processes_of_every_pool() {
     let pools = [WarmPool::new(), WarmPool::new()];
     for (pool, stop) in pools.iter().zip(&stops) {
         let stop = Arc::clone(stop);
-        let make: Maker<Toy> = Arc::new(move || Some(Toy(Arc::clone(&stop))));
+        let make: Maker<Toy> = Arc::new(move || Ok(Toy(Arc::clone(&stop))));
         pool.fill(&key, &policy, &make);
     }
     let limit = Instant::now() + Duration::from_secs(10);

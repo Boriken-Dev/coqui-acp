@@ -14,6 +14,7 @@ use alloc::vec::Vec;
 use core::time::Duration;
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::io;
 use std::path::PathBuf;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -147,10 +148,11 @@ pub trait Warmed: Send + 'static {
     fn stop(&self);
 }
 
-/// Starts one warm process, `None` when it could not be started. It runs on a thread of the pool's, and starts the process
+/// Starts one warm process, or says why it could not be started. It runs on a thread of the pool's, and starts the process
 /// through the spawner the host gave. A pool that cannot start one tries again, with the maker that started the process last
-/// taken and with the maker of the latest [`fill`](WarmPool::fill).
-pub type Maker<T> = Arc<dyn Fn() -> Option<T> + Send + Sync>;
+/// taken and with the maker of the latest [`fill`](WarmPool::fill), unless every maker failed because the program is not
+/// there ([`io::ErrorKind::NotFound`]): that cannot change by waiting, and the next `fill` tries once more.
+pub type Maker<T> = Arc<dyn Fn() -> io::Result<T> + Send + Sync>;
 
 struct Slot<T> {
     held: Vec<(Instant, T, Maker<T>)>,
@@ -419,7 +421,7 @@ fn arrive<T: Warmed>(
 
 /// Starts one process for `key`, through the maker of the process last taken when there is one, then the latest `fill`'s and
 /// `first`, so that a connection that ended does not leave the pool short. A start that fails is logged and tried again,
-/// waiting longer each time, until it works, [`TRIES`] have failed, or the slot is dropped.
+/// waiting longer each time, until it works, [`TRIES`] have failed, the slot is dropped, or the program is not there.
 fn start<T: Warmed>(
     shared: &Shared<T>,
     key: &WarmKey,
@@ -453,15 +455,30 @@ fn start<T: Warmed>(
             }
             makers
         };
+        let mut absent = true;
+        let mut last = None;
         for make in makers {
-            if let Some(item) = make() {
-                return Some((item, make));
+            match make() {
+                Ok(item) => return Some((item, make)),
+                Err(error) => {
+                    absent &= error.kind() == io::ErrorKind::NotFound;
+                    last = Some(error);
+                }
             }
+        }
+        if absent && last.is_some() {
+            tracing::debug!(
+                error = ?last,
+                ?key,
+                "a warm process is not started: its program is not there"
+            );
+            return None;
         }
         tracing::warn!(
             attempt,
             tries = TRIES,
             ?key,
+            error = ?last,
             "a warm process could not be started"
         );
         if attempt < TRIES {
@@ -639,7 +656,7 @@ mod tests {
             let alive = Arc::new(AtomicBool::new(true));
             let stopped = Arc::new(AtomicBool::new(false));
             locked(&made.flags).push((Arc::clone(&alive), Arc::clone(&stopped)));
-            Some(Toy { alive, stopped })
+            Ok(Toy { alive, stopped })
         })
     }
 
@@ -741,7 +758,7 @@ mod tests {
         let made_stopped = Arc::clone(&stopped);
         let make: Maker<Toy> = Arc::new(move || {
             let _ = locked(&gate).recv();
-            Some(Toy {
+            Ok(Toy {
                 alive: Arc::new(AtomicBool::new(true)),
                 stopped: Arc::clone(&made_stopped),
             })
@@ -761,7 +778,10 @@ mod tests {
     fn lent(ended: &Arc<AtomicBool>) -> Maker<Toy> {
         let ended = Arc::clone(ended);
         Arc::new(move || {
-            (!ended.load(Ordering::SeqCst)).then(|| Toy {
+            if ended.load(Ordering::SeqCst) {
+                return Err(io::Error::other("the connection ended"));
+            }
+            Ok(Toy {
                 alive: Arc::new(AtomicBool::new(true)),
                 stopped: Arc::new(AtomicBool::new(false)),
             })
@@ -795,6 +815,48 @@ mod tests {
         assert_eq!(pool.ready(&key("a")), 0);
         ended.store(false, Ordering::SeqCst);
         until("a later try starts it", || pool.ready(&key("a")) == 1);
+    }
+
+    #[test]
+    fn a_program_that_is_not_there_is_tried_once_per_fill() {
+        let pool = WarmPool::new();
+        let policy = WarmPolicy::new(1, Duration::from_secs(60));
+        let tries = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&tries);
+        let make: Maker<Toy> = Arc::new(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        });
+        pool.fill(&key("a"), &policy, &make);
+        until("it is tried", || tries.load(Ordering::SeqCst) == 1);
+        // Longer than the first wait between tries, which a retry would have used.
+        thread::sleep(RETRY_FIRST * 4);
+        assert_eq!(tries.load(Ordering::SeqCst), 1, "no retry");
+        assert_eq!(pool.ready(&key("a")), 0);
+        pool.fill(&key("a"), &policy, &make);
+        until("the next fill tries again", || {
+            tries.load(Ordering::SeqCst) == 2
+        });
+    }
+
+    #[test]
+    fn a_start_that_fails_otherwise_is_retried_with_each_maker() {
+        let pool = WarmPool::new();
+        let policy = WarmPolicy::new(1, Duration::from_secs(60));
+        let tries = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&tries);
+        let make: Maker<Toy> = Arc::new(move || {
+            if counted.fetch_add(1, Ordering::SeqCst) < 2 {
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+            }
+            Ok(Toy {
+                alive: Arc::new(AtomicBool::new(true)),
+                stopped: Arc::new(AtomicBool::new(false)),
+            })
+        });
+        pool.fill(&key("a"), &policy, &make);
+        until("the third try starts it", || pool.ready(&key("a")) == 1);
+        assert_eq!(tries.load(Ordering::SeqCst), 3);
     }
 
     #[test]
