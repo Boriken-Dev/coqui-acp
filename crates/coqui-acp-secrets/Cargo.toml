@@ -20,6 +20,8 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 base64.workspace = true
+# The typed JSON-RPC envelope.
+coqui-acp-api = { path = "../coqui-acp-api", features = ["rpc"] }
 coqui-acp = { path = "../coqui-acp", features = ["secret"] }
 data-encoding.workspace = true
 serde_json.workspace = true

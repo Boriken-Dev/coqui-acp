@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use coqui_acp_api::jsonrpc::{Notification, Response, RpcError, RpcId};
 use serde_json::{Value, json};
 
 use crate::env::{Env, briefing};
@@ -548,10 +549,23 @@ fn merge_json(meta: &mut Value, gained: &Value) {
     }
 }
 
+/// The id of a message as the envelope names it; none for one that is neither a number nor a text.
+fn rpc_id(id: &Value) -> Option<RpcId> {
+    serde_json::from_value(id.clone()).ok()
+}
+
+/// `answer` as the bytes of one message; an answer that cannot be written (a number past JSON's) is no answer.
+fn written(answer: &Response<Value, Value>) -> Option<Vec<u8>> {
+    serde_json::to_vec(answer).ok()
+}
+
 fn error_answer(id: Option<&Value>, why: &str) -> Vec<u8> {
-    json!({"jsonrpc": "2.0", "id": id, "error": {"code": INVALID_PARAMS, "message": why}})
-        .to_string()
-        .into_bytes()
+    let error = RpcError::new(INVALID_PARAMS, why);
+    let answer = match id.and_then(rpc_id) {
+        Some(id) => Response::failed(id, error),
+        None => Response::unaddressed(error),
+    };
+    written(&answer).unwrap_or_default()
 }
 
 impl core::fmt::Debug for Link {
@@ -1028,16 +1042,22 @@ impl Link {
             );
             let link = Arc::clone(self);
             // A call may take long (a terminal's wait), and the agent may make others meanwhile: each has its own thread.
-            let spawned = std::thread::Builder::new().name("coqui-acp-env-call".to_owned()).spawn(move || {
-                let Some(served) = &link.served else { return };
-                let answer = match served.answer(&method, &params) {
-                    Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
-                    Err((code, why)) => json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": why}}),
-                };
-                if let Ok(bytes) = serde_json::to_vec(&answer) {
-                    lock(&link.queue).push_back(bytes);
-                }
-            });
+            let spawned = std::thread::Builder::new()
+                .name("coqui-acp-env-call".to_owned())
+                .spawn(move || {
+                    let Some(served) = &link.served else { return };
+                    let answer = match (served.answer(&method, &params), rpc_id(&id)) {
+                        (Ok(result), Some(id)) => Response::ok(id, result),
+                        (Err((code, why)), Some(id)) => {
+                            Response::failed(id, RpcError::new(code, why))
+                        }
+                        (Ok(_), None) => return,
+                        (Err((code, why)), None) => Response::unaddressed(RpcError::new(code, why)),
+                    };
+                    if let Some(bytes) = written(&answer) {
+                        lock(&link.queue).push_back(bytes);
+                    }
+                });
             return spawned.is_ok();
         }
         self.answered(&id.to_string(), &value);
@@ -1058,8 +1078,7 @@ impl Link {
             return;
         };
         tracing::warn!("the turn of session {session} is cancelled: {why}");
-        let cancel =
-            json!({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": session}});
+        let cancel = Notification::new("session/cancel", json!({"sessionId": session}));
         if let Ok(bytes) = serde_json::to_vec(&cancel) {
             lock(&self.queue).push_back(bytes);
         }

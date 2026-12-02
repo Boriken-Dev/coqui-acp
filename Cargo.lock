@@ -671,6 +671,7 @@ name = "coqui-acp-env"
 version = "0.0.0-alpha.0"
 dependencies = [
  "agentic-host",
+ "coqui-acp-api",
  "coqui-transport",
  "data-encoding",
  "getrandom 0.4.3",
@@ -792,6 +793,7 @@ version = "0.0.0-alpha.0"
 dependencies = [
  "base64 0.22.1",
  "coqui-acp",
+ "coqui-acp-api",
  "data-encoding",
  "rustix",
  "serde_json",

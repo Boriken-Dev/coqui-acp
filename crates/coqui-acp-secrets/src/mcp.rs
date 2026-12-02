@@ -2,6 +2,7 @@
 
 use std::io::{self, BufRead, Write};
 
+use coqui_acp_api::jsonrpc::{Response, RpcError, RpcId, code};
 use serde_json::{Value, json};
 
 use crate::SessionTools;
@@ -13,7 +14,7 @@ impl SessionTools {
     /// has no answer. The server has no state beyond the session, so a host serves one connection per session.
     #[must_use]
     pub fn handle_message(&self, message: &Value) -> Option<Value> {
-        let id = message.get("id")?.clone();
+        let id: Option<RpcId> = serde_json::from_value(message.get("id")?.clone()).ok();
         let method = message.get("method").and_then(Value::as_str);
         let params = message.get("params").unwrap_or(&Value::Null);
         let reply = match method {
@@ -45,12 +46,14 @@ impl SessionTools {
             },
             _ => Err((-32601, "method not found")),
         };
-        Some(match reply {
-            Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
-            Err((code, text)) => {
-                json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": text}})
-            }
-        })
+        let error = |(failure, text): (i64, &str)| RpcError::new(failure, text);
+        let answer: Response<Value, Value> = match (reply, id) {
+            (Ok(result), Some(id)) => Response::ok(id, result),
+            (Err(failure), Some(id)) => Response::failed(id, error(failure)),
+            (Ok(_), None) => return None,
+            (Err(failure), None) => Response::unaddressed(error(failure)),
+        };
+        serde_json::to_value(answer).ok()
     }
 
     /// Answers one line of a stdio transport: the JSON text of a message in, the JSON text of the answer out. A line that is not
@@ -59,10 +62,11 @@ impl SessionTools {
     pub fn handle_line(&self, line: &str) -> Option<String> {
         match serde_json::from_str::<Value>(line) {
             Ok(message) => self.handle_message(&message).map(|reply| reply.to_string()),
-            Err(_) => Some(
-                json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "parse error"}})
-                    .to_string(),
-            ),
+            Err(_) => serde_json::to_string(&Response::<Value, Value>::unaddressed(RpcError::new(
+                code::PARSE,
+                "parse error",
+            )))
+            .ok(),
         }
     }
 
