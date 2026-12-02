@@ -127,7 +127,13 @@ fn a_session_gets_the_environments_it_asked_for_in_the_ways_the_host_gives() {
     );
     // The tool server's access is bound to that session, so what it asks the policy is asked for s1.
     let (_, access, _) = host.made.lock().expect("lock").remove(0);
-    let _ = access.call("fs_read", &json!({"path": "/work/notes.txt"}));
+    let _ = access.call(
+        "fs_read",
+        &coqui_acp_env::mcp::FsReadArgs {
+            path: "/work/notes.txt".to_owned(),
+            ..Default::default()
+        },
+    );
     assert!(
         policy
             .seen()
