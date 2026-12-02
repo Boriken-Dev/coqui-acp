@@ -698,6 +698,7 @@ impl CodexSession {
             .pointer("/thread/id")
             .and_then(Value::as_str)
             .ok_or_else(|| Error::Harness("Codex named no thread".into()))?;
+        let wanted_thread = wanted.is_some();
         if let Some(wanted) = wanted {
             if wanted != thread {
                 return Err(Error::Harness(format!(
@@ -722,6 +723,9 @@ impl CodexSession {
                         .into(),
                 ));
             }
+        }
+        if let (Some(environment), true) = (&launch.environment, wanted_thread) {
+            environment.check_resumed(&opened).map_err(Error::Refused)?;
         }
         if let Some(check) = self.settings.check_thread.clone() {
             check(&opened).map_err(Error::Refused)?;

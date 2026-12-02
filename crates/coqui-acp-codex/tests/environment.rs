@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use coqui_acp_codex::{
     CodexEnvironment, CodexLaunch, CodexSession, CodexSettings, ENVIRONMENT_WAYS, ExecServer,
-    PlainSpawn,
+    PlainSpawn, ThreadStart,
 };
 use coqui_acp_env::policy::{Action, Call, CallPolicy};
 use coqui_acp_env::testing::MemoryEnvironment;
@@ -575,4 +575,68 @@ fn a_session_with_an_environment_tells_the_app_server_to_use_it_and_one_without_
             .get("environments")
             .is_none()
     );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// A thread opened again
+
+fn resumed_in(
+    scratch: &Scratch,
+    environment: Option<CodexEnvironment>,
+    load: bool,
+) -> Result<CodexSession, coqui_acp_codex::Error> {
+    let mut launch = replaying(Some("resume"), &scratch.0);
+    let thread = support::recorded_thread("resume");
+    launch.thread = if load {
+        ThreadStart::Load(thread)
+    } else {
+        ThreadStart::Resume(thread)
+    };
+    launch.environment = environment;
+    let (sender, _events) = std::sync::mpsc::channel();
+    CodexSession::start(&launch, &PlainSpawn, CodexSettings::new(), move |event| {
+        sender.send(event).is_ok()
+    })
+}
+
+#[test]
+fn a_thread_opened_again_with_an_environment_is_refused_when_it_would_run_locally() {
+    let scratch = Scratch::new("env-resume");
+    let environment = || CodexEnvironment::new("lab", "ws://127.0.0.1:9", "bearer-text", "/work");
+    for load in [false, true] {
+        // The recorded answer names the thread's local environment: no remote shell may be given there silently.
+        let refused = resumed_in(&scratch, Some(environment()), load)
+            .expect_err("a resume that would run locally is refused");
+        let text = refused.to_string();
+        assert!(
+            matches!(refused, coqui_acp_codex::Error::Refused(_)),
+            "{text}"
+        );
+        assert!(
+            text.contains("`lab`") && text.contains("start a new thread"),
+            "{text}"
+        );
+    }
+    // The control: no environment, the thread opens as it always did.
+    let plain = resumed_in(&scratch, None, false).expect("a local-only thread opens");
+    drop(plain);
+}
+
+#[test]
+fn an_answer_that_names_the_environment_first_is_accepted_and_any_other_is_not() {
+    let lab = CodexEnvironment::new("lab", "ws://127.0.0.1:9", "bearer", "/work");
+    let named = |first: Value| json!({"thread": {"environments": [first]}});
+    let entry =
+        |id: &str| json!({"environmentId": id, "cwd": "/work", "runtimeWorkspaceRoots": []});
+    assert!(lab.check_resumed(&named(entry("lab"))).is_ok());
+    assert!(lab.check_resumed(&named(entry("local"))).is_err());
+    assert!(
+        lab.check_resumed(&json!({"thread": {"environments": []}}))
+            .is_err()
+    );
+    assert!(
+        lab.check_resumed(&json!({"thread": {"environments": null}}))
+            .is_err()
+    );
+    assert!(lab.check_resumed(&json!({"thread": {}})).is_err());
 }

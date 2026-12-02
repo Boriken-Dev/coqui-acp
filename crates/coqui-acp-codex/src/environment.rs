@@ -93,6 +93,30 @@ impl CodexEnvironment {
         json!({"environmentId": self.id, "execServerUrl": self.url, "authBearerToken": self.bearer})
     }
 
+    /// Whether a thread that was opened again (`thread/resume`'s answer) runs in this environment. `thread/resume` takes no
+    /// `environments`, so a thread opened again keeps what Codex holds for it; one that does not name this environment first
+    /// would run its commands on the machine Codex runs on.
+    ///
+    /// # Errors
+    ///
+    /// The reason, when the answer's `thread.environments` does not name this environment first.
+    pub fn check_resumed(&self, opened: &Value) -> Result<(), String> {
+        let first = opened
+            .pointer("/thread/environments/0/environmentId")
+            .and_then(Value::as_str);
+        if first == Some(self.id.as_str()) {
+            return Ok(());
+        }
+        Err(format!(
+            "this thread would run in {}, not in the environment `{}` it was given: `thread/resume` cannot name an environment,              so a thread opened again with one is refused; start a new thread",
+            first.map_or_else(
+                || "Codex's local environment".to_owned(),
+                |other| format!("the environment `{other}`")
+            ),
+            self.id
+        ))
+    }
+
     /// The `environments` of `thread/start`: this one, as the thread's current environment.
     #[must_use]
     pub fn thread_environments(&self) -> Value {
