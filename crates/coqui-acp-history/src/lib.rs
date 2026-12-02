@@ -54,6 +54,7 @@ mod shape;
 mod strict;
 pub mod tools;
 mod turn_record;
+mod typed;
 mod writer;
 
 pub use agent_client_protocol::schema::v1::StopReason;

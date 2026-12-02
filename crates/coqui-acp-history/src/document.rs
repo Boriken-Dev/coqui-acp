@@ -143,7 +143,7 @@ impl Document {
     }
 
     /// The digest of the body as it is written.
-    fn body_digest(&self) -> Result<String, HistoryError> {
+    pub(crate) fn body_digest(&self) -> Result<String, HistoryError> {
         let mut hasher = Sha256::new();
         for line in &self.lines {
             hasher.update(line.to_json()?.as_bytes());

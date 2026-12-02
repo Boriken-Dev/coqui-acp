@@ -1,6 +1,6 @@
 //! The header, the first line of every history.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::HistoryError;
@@ -31,7 +31,7 @@ const ORDER: [&str; 13] = [
 ];
 
 /// The harness a history was recorded from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Origin {
     /// Its name: lower-case letters, digits and `.`, `_`, `-`, `:` (`claude`, `codex`, `agy`).
@@ -58,7 +58,7 @@ impl Origin {
 }
 
 /// What a redaction left in the header: the history is not as the harness recorded it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Redacted {
     /// How many rules (values and patterns) were applied.

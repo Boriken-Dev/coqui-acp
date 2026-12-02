@@ -78,7 +78,9 @@ pub enum Body {
     },
     /// `session/update`: a notification from the agent, in ACP's shape.
     Update {
-        /// The update: an object with a `sessionUpdate`.
+        /// The ACP update as received: an object with a `sessionUpdate`. It stays the JSON it was,
+        /// because the protocol leaves its shapes free-form (they differ by ACP version and gain
+        /// variants), so no type here could hold what a newer agent sends.
         update: Value,
     },
     /// `session/cancel`: the client cancelled the turn.
@@ -214,6 +216,15 @@ impl Line {
         if self.payload_depth() > PARSER_DEPTH {
             return Err(HistoryError::too_deep(0, PARSER_DEPTH));
         }
+        crate::canon::to_string(
+            &Value::Object(self.envelope()),
+            &["method", "params", "at", "_meta"],
+        )
+        .ok_or(HistoryError::too_deep(0, PARSER_DEPTH))
+    }
+
+    /// The line as its JSON object, keys unsorted.
+    pub(crate) fn envelope(&self) -> Map<String, Value> {
         let mut envelope = Map::new();
         envelope.insert("method".into(), Value::String(self.body.method().into()));
         if let Some(params) = params_of(&self.body) {
@@ -225,11 +236,7 @@ impl Line {
         if let Some(meta) = &self.meta {
             envelope.insert("_meta".into(), meta.clone());
         }
-        crate::canon::to_string(
-            &Value::Object(envelope),
-            &["method", "params", "at", "_meta"],
-        )
-        .ok_or(HistoryError::too_deep(0, PARSER_DEPTH))
+        envelope
     }
 
     /// How deep the line nests as written: the line is one level, `params` a second, and the
@@ -434,7 +441,7 @@ fn check_params(method: Method, params: &Fields<'_>) -> Result<(), HistoryError>
 }
 
 /// The `params` a body is written with; `None` for a line that has none.
-fn params_of(body: &Body) -> Option<Value> {
+pub(crate) fn params_of(body: &Body) -> Option<Value> {
     Some(match body {
         Body::Prompt { prompt } => json!({ "prompt": prompt }),
         Body::Update { update } => json!({ "update": update }),

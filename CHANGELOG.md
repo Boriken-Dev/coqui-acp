@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `coqui-acp-history`: `Document`, `Header`, `Origin`, `Redacted`, `Line`, `Body`, `Stop` and `Trigger` implement serde's `Serialize` and `Deserialize`, and `Document`, `Header`, `Line`, `Body`, `Stop` and `Trigger` guatiao's `ToValue`, `FromValue` and `Schema` (written through serde; the schema is any value), so a history can be a typed field of a provider's kind. A line is its file envelope (`method`, `params`, `at`, `_meta`) and a document `{header, lines}`; reading applies a reader's checks, including the header's digest, and the file format is unchanged. `Body::Update`'s `update` stays the ACP update as received, which the protocol leaves free-form.
 - `coqui-acp-codex`: Codex's take-over. `take_over::CodexHooks` describes Codex's `PreToolUse` hook (`exec_command` as `Bash`, `apply_patch`, MCP tools) and delivers it through `_meta.codex` once `allow_client_plugins` is on; the session start asks Codex for the hook's hash and writes the one `hooks.state` line for it with `trust::set_trusted_hash`, which keeps every other byte of `config.toml`, and refuses the session when Codex still does not trust the hook. `ENVIRONMENT_WAYS` gains `TakeOver`. `coqui-acp-env`: `ToolHook::started_by_answer`, for an adapter that checks its hook before it answers a session request.
 
 ### Fixed
