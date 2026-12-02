@@ -9,7 +9,6 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::path::Path;
 
@@ -1194,22 +1193,19 @@ pub fn import_file(
     if !valid_session_id(id) {
         return Err(refused("that is not a Claude Code session id"));
     }
+    coqui_acp_history::private::refuse_link(cwd).map_err(refused)?;
     let imported = import(doc, &cwd.to_string_lossy(), id, options)?;
     let directory = config.join("projects").join(project_directory(cwd));
-    std::fs::create_dir_all(&directory)
+    coqui_acp_history::private::create_dir_all(&directory)
         .map_err(|_| refused("the session's directory could not be made"))?;
     let path = directory.join(format!("{id}.jsonl"));
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(|error| {
-            if error.kind() == std::io::ErrorKind::AlreadyExists {
-                refused("the id names a session already")
-            } else {
-                refused("the session's transcript could not be written")
-            }
-        })?;
+    let mut file = coqui_acp_history::private::create_new(&path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            refused("the id names a session already")
+        } else {
+            refused("the session's transcript could not be written")
+        }
+    })?;
     if file.write_all(imported.text.as_bytes()).is_err() {
         drop(file);
         let _ = std::fs::remove_file(&path);

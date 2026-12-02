@@ -143,7 +143,7 @@ pub const HARNESS: &str = "claude";  pub const CONTENT_DROPPED: &str = "content_
 pub fn export(text: &str, id: &str) -> Result<Document, Error>                       // a transcript's text; `id` the host's UUID
 pub fn import(doc: &Document, cwd: &str, id: &str, options: &ImportOptions) -> Result<Imported, Error>   // the transcript's text
 pub fn export_file(config: &Path, cwd: &Path, id: &str, max_bytes: u64) -> Result<Document, Error>        // projects/<dir>/<id>.jsonl
-pub fn import_file(config: &Path, cwd: &Path, id: &str, doc: &Document, options: &ImportOptions) -> Result<Imported, Error>
+pub fn import_file(config: &Path, cwd: &Path, id: &str, doc: &Document, options: &ImportOptions) -> Result<Imported, Error>   // writes its folders 0700 and file 0600 on Unix; refuses a `cwd` that is a symbolic link (Error::Refused naming it)
 #[non_exhaustive] pub struct ImportOptions { pub use_summary: bool /* true */, pub version: Option<String> }   // Default; .use_summary(bool), .version(..)
 #[non_exhaustive] pub struct Imported { pub text: String, pub report: LossReport, pub seeded_from: Option<SeedPoint>, pub closed_calls: u64, pub closed_turn: bool }
 ```

@@ -172,7 +172,7 @@ pub fn rollout(home: &Path, id: &str) -> Result<PathBuf, Error>                 
 pub fn export(text: &str, id: &str) -> Result<Document, Error>
 pub fn import(doc: &Document, cwd: &str, id: &str, options: &ImportOptions) -> Result<Imported, Error>
 pub fn export_file(home: &Path, id: &str, max_bytes: u64) -> Result<Document, Error>
-pub fn import_file(home: &Path, cwd: &Path, id: &str, doc: &Document, options: &ImportOptions) -> Result<Imported, Error>
+pub fn import_file(home: &Path, cwd: &Path, id: &str, doc: &Document, options: &ImportOptions) -> Result<Imported, Error>   // writes its folders 0700 and file 0600 on Unix; refuses a `cwd` that is a symbolic link (Error::Refused naming it)
 #[non_exhaustive] pub struct ImportOptions { pub use_summary: bool /* true */, pub version, model_provider, started: Option<String> }   // Default; builders of the same names
 #[non_exhaustive] pub struct Imported { pub text: String, pub report: LossReport, pub seeded_from: Option<SeedPoint>, pub closed_calls: u64, pub closed_turn: bool, pub path: String }
 ```

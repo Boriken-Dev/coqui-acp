@@ -515,3 +515,75 @@ mod through_the_provider {
         );
     }
 }
+
+/// A symbolic link made at `link` to `target`; `false` where the platform or the account cannot make one.
+fn linked(target: &std::path::Path, link: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_dir(target, link);
+    #[cfg(not(any(unix, windows)))]
+    let made: std::io::Result<()> = Err(std::io::Error::other("no links"));
+    made.is_ok()
+}
+
+#[test]
+fn an_import_refuses_a_project_directory_that_is_a_link_and_names_it() {
+    let doc = export(&fixture("turn.transcript.jsonl"), ID).unwrap();
+    let scratch = Scratch::new("history-link");
+    let real = scratch.0.join("real");
+    let link = scratch.0.join("link");
+    std::fs::create_dir_all(&real).unwrap();
+    if !linked(&real, &link) {
+        return;
+    }
+    let refused = import_file(
+        &scratch.0.join("config"),
+        &link,
+        ID,
+        &doc,
+        &ImportOptions::default(),
+    )
+    .expect_err("a link is refused");
+    assert!(
+        refused.to_string().contains(&link.display().to_string()),
+        "{refused}"
+    );
+    assert!(!scratch.0.join("config").exists(), "nothing was written");
+    import_file(
+        &scratch.0.join("config"),
+        &real,
+        ID,
+        &doc,
+        &ImportOptions::default(),
+    )
+    .expect("the directory itself is fine");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_import_writes_files_and_folders_only_its_owner_can_open() {
+    use std::os::unix::fs::PermissionsExt;
+    let doc = export(&fixture("turn.transcript.jsonl"), ID).unwrap();
+    let scratch = Scratch::new("history-mode");
+    import_file(
+        &scratch.0.join("config"),
+        &scratch.0.join("work"),
+        ID,
+        &doc,
+        &ImportOptions::default(),
+    )
+    .unwrap();
+    let mode =
+        |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let mut path =
+        coqui_acp_claude::transcript(&scratch.0.join("config"), &scratch.0.join("work"), ID)
+            .unwrap();
+    assert_eq!(mode(&path), 0o600, "{path:?}");
+    while path.pop()
+        && path.starts_with(scratch.0.join("config"))
+        && path != scratch.0.join("config")
+    {
+        assert_eq!(mode(&path), 0o700, "{path:?}");
+    }
+}

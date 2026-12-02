@@ -844,3 +844,65 @@ fn a_claude_session_goes_to_pi_and_back_with_what_pi_cannot_take_reported() {
         .count();
     assert_eq!(prompts, 1);
 }
+
+/// A symbolic link made at `link` to `target`; `false` where the platform or the account cannot make one.
+fn linked(target: &std::path::Path, link: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_dir(target, link);
+    #[cfg(not(any(unix, windows)))]
+    let made: std::io::Result<()> = Err(std::io::Error::other("no links"));
+    made.is_ok()
+}
+
+fn small_doc() -> Document {
+    let mut doc = Document::new(Header::new(ID, Origin::new("pi")));
+    doc.lines.push(Line::text_prompt("hello"));
+    doc.lines
+        .push(Line::turn_end(Stop::Acp(StopReason::EndTurn)));
+    doc
+}
+
+#[test]
+fn an_import_refuses_a_project_directory_that_is_a_link_and_names_it() {
+    let scratch = Scratch::new("history-link");
+    let real = scratch.0.join("real");
+    let link = scratch.0.join("link");
+    let store = scratch.0.join("sessions");
+    std::fs::create_dir_all(&real).unwrap();
+    if !linked(&real, &link) {
+        return;
+    }
+    let doc = small_doc();
+    let refused = import_file(&store, &link, ID, &doc, &ImportOptions::default())
+        .expect_err("a link is refused");
+    assert!(
+        refused.to_string().contains(&link.display().to_string()),
+        "{refused}"
+    );
+    assert!(!store.exists(), "nothing was written");
+    import_file(&store, &real, ID, &doc, &ImportOptions::default())
+        .expect("the directory itself is fine");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_import_writes_files_and_folders_only_its_owner_can_open() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Scratch::new("history-mode");
+    let store = scratch.0.join("agent").join("sessions");
+    let imported = import_file(
+        &store,
+        &scratch.0.join("work"),
+        ID,
+        &small_doc(),
+        &ImportOptions::default(),
+    )
+    .unwrap();
+    let mode =
+        |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&store.join(imported.file_name(ID))), 0o600);
+    assert_eq!(mode(&store), 0o700);
+    assert_eq!(mode(store.parent().unwrap()), 0o700);
+}

@@ -9,7 +9,6 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use std::fs::OpenOptions;
 use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -1490,24 +1489,21 @@ pub fn import_file(
     doc: &Document,
     options: &ImportOptions,
 ) -> Result<Imported, Error> {
+    coqui_acp_history::private::refuse_link(cwd).map_err(refused)?;
     let imported = import(doc, &cwd.to_string_lossy(), id, options)?;
-    std::fs::create_dir_all(directory)
+    coqui_acp_history::private::create_dir_all(directory)
         .map_err(|_| refused("the session's directory could not be made"))?;
     if find(directory, id)?.is_some() {
         return Err(refused("the id names a session already"));
     }
     let path = directory.join(imported.file_name(id));
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(|error| {
-            if error.kind() == std::io::ErrorKind::AlreadyExists {
-                refused("the id names a session already")
-            } else {
-                refused("the session's file could not be written")
-            }
-        })?;
+    let mut file = coqui_acp_history::private::create_new(&path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            refused("the id names a session already")
+        } else {
+            refused("the session's file could not be written")
+        }
+    })?;
     if file.write_all(imported.text.as_bytes()).is_err() {
         drop(file);
         let _ = std::fs::remove_file(&path);

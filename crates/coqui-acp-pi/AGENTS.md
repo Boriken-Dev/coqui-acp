@@ -188,7 +188,7 @@ pub const HARNESS: &str = "pi";  pub const CONTENT_DROPPED: &str;  pub const DEF
 pub fn export(text: &str, id: &str) -> Result<Document, Error>                       // a session file's text; `id` the host's UUID
 pub fn import(doc: &Document, cwd: &str, id: &str, options: &ImportOptions) -> Result<Imported, Error>   // the session file's text
 pub fn export_file(directory: &Path, id: &str, max_bytes: u64) -> Result<Document, Error>   // the file in `directory` whose header names `id`
-pub fn import_file(directory: &Path, cwd: &Path, id: &str, doc: &Document, options: &ImportOptions) -> Result<Imported, Error>
+pub fn import_file(directory: &Path, cwd: &Path, id: &str, doc: &Document, options: &ImportOptions) -> Result<Imported, Error>   // writes its folders 0700 and file 0600 on Unix; refuses a `cwd` that is a symbolic link (Error::Refused naming it)
 pub fn find(directory: &Path, id: &str) -> Result<Option<PathBuf>, Error>              // by the id in the header, a file named for it first
 #[non_exhaustive] pub struct ImportOptions { pub use_summary: bool /* true */ }        // Default; .use_summary(bool)
 #[non_exhaustive] pub struct Imported { pub text: String, pub created: String, pub report: LossReport, pub seeded_from: Option<SeedPoint>, pub closed_calls: u64, pub closed_turn: bool }   // file_name(id) -> "<created with : and . as ->_<id>.jsonl"

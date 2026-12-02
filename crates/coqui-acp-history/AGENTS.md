@@ -4,7 +4,7 @@ Header-file-style reference for the `coqui-acp-history` crate: every public item
 
 Cargo feature `cli` (off by default) builds the `cli` module and pulls in `clap`. MSRV Rust 1.89. Default dependencies: `agent-client-protocol` (for ACP's `StopReason` and `ToolKind`), `guatiao` and `guatiao-serde` (settings, and the JSON text of `non_defaults`), `regex`, `serde`, `serde_json` (with `float_roundtrip`, so a double reads back exactly), `sha2`, `data-encoding`. Version `0.0.0-alpha.0`, not published; the API may change in any release before 1.0.
 
-Imports: everything is at the crate root except the tool table, `coqui_acp_history::tools`, and the modules `conversation`, `paging`, `patch`, `record` and `replay`. `StopReason` is ACP's (`agent_client_protocol::schema::v1`), re-exported.
+Imports: everything is at the crate root except the tool table, `coqui_acp_history::tools`, and the modules `conversation`, `paging`, `patch`, `private`, `record` and `replay`. `private` is what the harnesses' `import_file` writes with: `create_dir_all(path)` (each folder it makes `0700` on Unix), `create_new(path) -> io::Result<File>` (`0600`, never over a file) and `refuse_link(cwd) -> Result<(), String>` (a `cwd` that is a symbolic link, the path in the reason; one that does not exist here is accepted). `StopReason` is ACP's (`agent_client_protocol::schema::v1`), re-exported.
 
 No `unsafe` code (`#![forbid(unsafe_code)]`). No process-wide state. Text only: the crate reads and writes UTF-8 JSON Lines; it parses no harness's own files (the Claude, Codex and Pi codecs live in `coqui-acp-claude`, `coqui-acp-codex` and `coqui-acp-pi`, behind their `history` feature, and are built on `conversation` below).
 

@@ -11,7 +11,6 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use std::ffi::OsString;
-use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -1367,6 +1366,7 @@ pub fn import_file(
     doc: &Document,
     options: &ImportOptions,
 ) -> Result<Imported, Error> {
+    coqui_acp_history::private::refuse_link(cwd).map_err(refused)?;
     if rollout(home, id).is_ok() {
         return Err(refused("the id names a session already"));
     }
@@ -1377,13 +1377,10 @@ pub fn import_file(
     let imported = import(doc, &cwd.to_string_lossy(), id, &options)?;
     let path = home.join("sessions").join(&imported.path);
     if let Some(directory) = path.parent() {
-        std::fs::create_dir_all(directory)
+        coqui_acp_history::private::create_dir_all(directory)
             .map_err(|_| refused("the thread's directory could not be made"))?;
     }
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
+    let mut file = coqui_acp_history::private::create_new(&path)
         .map_err(|_| refused("the thread's rollout could not be written"))?;
     if file.write_all(imported.text.as_bytes()).is_err() {
         drop(file);

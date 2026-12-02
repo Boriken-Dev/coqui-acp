@@ -43,6 +43,7 @@ mod loss;
 mod order;
 pub mod paging;
 pub mod patch;
+pub mod private;
 mod reader;
 pub mod record;
 mod redact;
