@@ -23,6 +23,9 @@ pub mod jsonrpc;
 #[cfg_attr(docsrs, doc(cfg(feature = "reader")))]
 pub mod key_usage;
 mod kind;
+#[cfg(feature = "rpc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "rpc")))]
+pub mod mcp;
 mod models;
 #[cfg(feature = "reader")]
 #[cfg_attr(docsrs, doc(cfg(feature = "reader")))]

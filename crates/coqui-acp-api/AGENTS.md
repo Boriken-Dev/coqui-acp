@@ -505,7 +505,7 @@ AccountContract::new(name) .logins(bool /* true */) .account(kind) .program(bool
 
 It hands a provider the same virtual spawner, scripted prompter and recording keeper as the harness suite, and makes each account by signing in through the method that produces its kind (a kind no method makes gets a grant of canary credentials). It checks that `describe` and `offers` are well formed and repeat; that every kind provides a standard (listed on the kind, or picked by a setting's `x-provides-by-value`; an account a sign-in makes is given what its settings pick), every method produces a listed kind and every usage id is a kind; each sign-in (completes, never shows a typed secret back, cancels at the first prompt and while waiting, times out, kills what it started, destroys what it was handed); `renew` as each kind says, `GONE` for a blank or missing login, `UNSUPPORTED` otherwise; `watch` (one rotation told once to every live watch with one sequence, a second one later, a blank file a loss, a deleted file a loss, a login gone before the watch began told at once, a stopped watch silent with its objects destroyed, a dropped watch the same); `usage` (supported only for the kinds listed, buckets well formed, never a value of the environment); and `models` (every listed kind and the `local` account asked with a secret in the environment that must not come back, no model listed twice or without an id, an unknown listing with its reason and no model, `local` refused as a kind it does not list when `offers().local` is false). Every call that takes an account is refused `BAD_VALUE` for a kind not listed and a bad id, with the handed objects destroyed. A kind that rotates and keeps a directory with no method that makes it is held only to starting and stopping a watch. `check::AccountCheck` takes `--library` or `--source`/`--source-config`, `--provider`, `--settings`, `--no-logins` and `--account`.
 
-## JSON-RPC types (feature `rpc`, `coqui_acp_api::jsonrpc`)
+## JSON-RPC and MCP types (feature `rpc`)
 
 Feature `rpc` (off by default; adds `guatiao-serde`, no JSON library) holds the wire types a host, a tool server and a client share, so no code writes `"jsonrpc": "2.0"` or reads `message["method"]` by hand. A body whose shape only the other end knows is a `Carried` (`guatiao_serde::SerdeValue`: a Guatiao value serde writes and reads), never a bare `serde_json::Value`; `Carried::read::<T: FromValue>()` reads it into the method's own struct and names the member that does not fit.
 
@@ -522,6 +522,22 @@ pub struct Response<R = Carried, D = Carried> { pub jsonrpc, pub id: Option<RpcI
     Response::ok(id, result); ::failed(id, RpcError); ::unaddressed(RpcError) /*id: null, for a message with no readable id*/; .into_result() -> Result<R, RpcError<D>>
 pub enum Message<P, R, D> { Request, Notification, Response }   // untagged: told apart by `id`, `method`, `result`/`error`
 pub mod code { PARSE, INVALID_REQUEST, NO_METHOD, INVALID_PARAMS, INTERNAL }   // -32700, -32600, -32601, -32602, -32603
+```
+
+The MCP tool types, `coqui_acp_api::mcp`:
+
+```rust
+// coqui_acp_api::mcp
+pub struct ToolInfo { pub name, pub description: String, pub input_schema: Carried /*"inputSchema"*/, pub extra: BTreeMap<String, Carried> /*title, annotations, outputSchema, _meta: kept as they came*/ }
+    ToolInfo::taking::<A: Schema>(name, description) -> Result<ToolInfo, String>;   // inputSchema is A's schema, `#[schema(write_only)]` and `#[schema(annotate("x-…", v))]` included
+    ToolInfo::with_schema(name, description, &SchemaDoc) -> Result<ToolInfo, String>;  .schema() -> Result<SchemaDoc, String> /*to edit*/;  ToolInfo::new(name, description, Carried) /*a schema known only at runtime*/
+pub struct ToolList { pub tools: Vec<ToolInfo>, pub next_cursor: Option<String> }   // tools/list's result; ToolList::new(tools)
+pub struct ToolCall { pub name: String, pub arguments: Option<Carried> }            // tools/call's params
+    ToolCall::new::<A: ToValue>(tool, &A) -> Result<ToolCall, String>;  ::raw(tool, Carried);  ::bare(tool)
+    .arguments::<A: FromValue>() -> Result<A, String>   // no arguments read as an object with no members; a wrong type is refused as "the arguments of TOOL: line is a string where an integer was needed"
+pub enum ToolContent { Text { text }, Image { data, mime_type }, ResourceLink { uri, name } }   // "type": "text" | "image" | "resource_link"
+pub struct ToolResult { pub content: Vec<ToolContent>, pub is_error: bool }          // "isError"
+    ToolResult::text(s); ::refused(s) /*isError*/; ::one(block, is_error);  .first_text() -> Option<&str>
 ```
 
 ## Tests
