@@ -15,6 +15,7 @@ use std::sync::{Mutex, PoisonError};
 
 use coqui_acp_api::guatiao::library::{Object, ProviderError};
 use coqui_acp_api::guatiao::{FromValue, Provider, Schema, Status, ToValue};
+use coqui_acp_api::reader::ReadError;
 use coqui_acp_api::standard::CLAUDE_CODE;
 use coqui_acp_api::{
     AccountGrant, AccountKeeper, AccountModelsQuery, AccountOffer, AccountProvider,
@@ -27,7 +28,7 @@ use coqui_acp_harness::ThroughSpawner;
 use coqui_acp_harness::account::{Accounts, Files, Watching};
 use coqui_acp_harness::provider::provides_of;
 
-use crate::account_usage::{ReadOptions, read_limits};
+use crate::account_usage::{ModelsError, ReadOptions, read_limits, read_models};
 use crate::{ClaudeLaunch, ClaudeSession, ClaudeSettings, SessionSettings, accounts, signin};
 
 /// The id the account provider is registered under, which the harness's description names as its link.
@@ -213,6 +214,112 @@ impl ClaudeAccounts {
     }
 }
 
+impl ClaudeAccounts {
+    /// `listing` cut to the models the account's own list (`GET /v1/models`) holds, by the id Claude Code resolved
+    /// each name to (else the name). A list that could not be read leaves no model to offer, and says why. An account
+    /// whose credential the provider cannot reach keeps Claude Code's list as it was.
+    fn confirmed(
+        &self,
+        listing: ModelListing,
+        query: &AccountModelsQuery,
+        spawner: &Arc<Object<dyn ProcessSpawner>>,
+    ) -> ModelListing {
+        let mut options =
+            ReadOptions::new().timeout(Duration::from_millis(self.settings.usage_timeout_ms));
+        if let Some(endpoint) = &self.settings.usage_endpoint {
+            options = options.endpoint(endpoint.clone());
+        }
+        let read = if query.account.kind == HARNESS_LOGIN {
+            self.local_models(query, spawner, &options)
+        } else {
+            read_models(&query.account, &options)
+        };
+        let ids = match read {
+            Ok(None) => return listing,
+            Ok(Some(ids)) => ids,
+            Err(error) => return not_confirmed(&error),
+        };
+        let mut kept = listing;
+        kept.models.retain(|model| {
+            let name = model.resolved.as_deref().unwrap_or(&model.id);
+            ids.iter().any(|id| id == name)
+        });
+        if kept.models.is_empty() {
+            return ModelListing::unavailable(
+                UnknownKind::Failed,
+                "the account's own model list holds none of the names Claude Code offers",
+            );
+        }
+        kept
+    }
+
+    /// The models the local account's login, read from Claude Code's configuration directory as `local_usage` reads
+    /// it, may use; the login is renewed through Claude Code once when its token has expired.
+    fn local_models(
+        &self,
+        query: &AccountModelsQuery,
+        spawner: &Arc<Object<dyn ProcessSpawner>>,
+        options: &ReadOptions,
+    ) -> Result<Option<Vec<String>>, ModelsError> {
+        if !spawner.describe().is_ok_and(|info| info.local) {
+            return Ok(None);
+        }
+        let set: Vec<(String, String)> = query
+            .environment
+            .expose()
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect();
+        let variables: BTreeMap<OsString, OsString> = set
+            .iter()
+            .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+            .collect();
+        let Some(dir) = crate::config_dir(&variables, false) else {
+            return Ok(None);
+        };
+        let mut renewed = false;
+        loop {
+            let Some(text) = login_file(&dir.join(accounts::CREDENTIALS_FILE)) else {
+                return Ok(None);
+            };
+            let grant = AccountGrant::new(query.account.id.clone(), accounts::LOGIN)
+                .credentials(
+                    [(accounts::FILE_KEY, text.as_str())]
+                        .into_iter()
+                        .collect::<Credentials>(),
+                )
+                .state_dir(dir.to_string_lossy());
+            match read_models(&grant, options) {
+                Err(ModelsError::Credential(error))
+                    if error.status == Status::GUATIAO_ERR_GONE && !renewed =>
+                {
+                    renewed = true;
+                    let spawn = ThroughSpawner::shared(Arc::clone(spawner));
+                    signin::status(&spawn, &self.executable(), &set, self.limit(), None)
+                        .map_err(ModelsError::Credential)?;
+                }
+                other => return other,
+            }
+        }
+    }
+}
+
+/// The listing of an account whose own model list could not be read: Claude Code's built-in names are not offered as
+/// the account's.
+fn not_confirmed(error: &ModelsError) -> ModelListing {
+    let why = match error {
+        ModelsError::Credential(error) => {
+            format!("the account's credential could not be used to list its models: {error}")
+        }
+        ModelsError::Read(ReadError::Status(code @ (401 | 403))) => format!(
+            "the account's credential was refused (status {code}), so its models are not confirmed"
+        ),
+        ModelsError::Read(ReadError::Unreachable) => "Claude's servers could not be reached, so the account's models are not confirmed (Claude Code's own list is its built-in names)".to_string(),
+        ModelsError::Read(error) => format!("the account's models could not be read: {error}"),
+    };
+    ModelListing::unavailable(UnknownKind::Failed, why)
+}
+
 fn unsupported(why: &str) -> ProviderError {
     ProviderError::new(Status::GUATIAO_ERR_UNSUPPORTED, why)
 }
@@ -365,11 +472,16 @@ impl AccountProvider for ClaudeAccounts {
         drop(files);
         let listing = listing(
             &launch,
-            &ThroughSpawner::shared(spawner),
+            &ThroughSpawner::shared(Arc::clone(&spawner)),
             self.settings.session.settings(),
         );
         if let Some(hold) = hold {
             hold.finish();
+        }
+        // Claude Code's own list is its built-in picker, given with no word from Anthropic: what the account may
+        // use is asked of the account's own model list.
+        if listing.known && !listing.signed_out {
+            return Ok(self.confirmed(listing, &query, &spawner));
         }
         Ok(listing)
     }
@@ -416,7 +528,7 @@ fn listing(
                 },
             );
             session.close();
-            if signed_out && listing.known {
+            if signed_out {
                 listing.signed_out()
             } else {
                 listing

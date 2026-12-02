@@ -503,9 +503,14 @@ impl ClaudeSession {
             .or_else(|| locked(&self.parser).version().map(str::to_string))
     }
 
-    /// The models Claude Code offers, from its answer to `initialize`; `None` when it listed none at all.
+    /// The models Claude Code offers, from its answer to `initialize`; `None` when it listed none at all, and when
+    /// nobody is signed in ([`signed_out`](Self::signed_out)): the list a signed-out Claude Code gives is its built-in
+    /// picker, given without reaching Anthropic, not what an account may use.
     #[must_use]
     pub fn models(&self) -> Option<Vec<Model>> {
+        if self.signed_out() {
+            return None;
+        }
         models_of(&self.answer)
     }
 

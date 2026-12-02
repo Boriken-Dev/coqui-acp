@@ -877,16 +877,22 @@ fn models_of_an_account_it_does_not_keep_are_refused_as_a_bad_value() {
 /// turn is made, since the stand-in replays only the recording's control answers.
 #[test]
 fn the_local_account_lists_the_recorded_models_with_versions_and_efforts_and_no_turn() {
-    let environment: coqui_acp_api::Environment = [(
-        "COQUI_ACP_CLAUDE_REPLAY",
-        fixtures()
-            .join("cli_session")
-            .to_string_lossy()
-            .into_owned(),
-    )]
+    let dir = scratch("models-recorded");
+    let environment: coqui_acp_api::Environment = [
+        (
+            "COQUI_ACP_CLAUDE_REPLAY",
+            fixtures()
+                .join("cli_session")
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        // No login file here, so the account's own list is not asked: the test never reads the person's.
+        ("CLAUDE_CONFIG_DIR", dir.to_string_lossy().into_owned()),
+    ]
     .into_iter()
     .collect();
     let listing = listing_of(replay_program().to_string_lossy().into_owned(), environment);
+    let _ = std::fs::remove_dir_all(&dir);
     assert!(listing.known, "{listing:?}");
     let seen: Vec<_> = listing
         .models
@@ -980,8 +986,17 @@ fn the_local_account_models_of_a_claude_code_with_no_login_say_nobody_is_signed_
         pairs.into_iter().collect()
     };
     let out = listing_of(fake(), environment(true));
-    assert!(out.known && out.signed_out, "{out:?}");
-    assert!(!out.models.is_empty() && out.unknown_kind.is_none());
+    // Claude Code's built-in picker, which it gives with nobody signed in, is not the account's models.
+    assert!(
+        !out.known && out.signed_out && out.models.is_empty(),
+        "{out:?}"
+    );
+    assert!(
+        out.unknown_because
+            .as_deref()
+            .is_some_and(|why| why.contains("nobody is signed in")),
+        "{out:?}"
+    );
     let signed_in = listing_of(fake(), environment(false));
     assert!(signed_in.known && !signed_in.signed_out, "{signed_in:?}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -1140,4 +1155,144 @@ fn the_keychain_is_asked_by_the_name_claude_code_keeps_its_item_under_and_never_
     assert_eq!(from_file, coqui_acp_api::SignedInCheck::signed_in());
     assert!(asked.borrow().is_empty());
     let _ = std::fs::remove_dir_all(&config);
+}
+
+/// A loopback stand-in for the model API: each request gets the next of `answers` (status, body), the last again; the
+/// requests' text is kept.
+fn model_api(answers: Vec<(u16, String)>) -> (String, Arc<Mutex<Vec<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let address = format!("http://{}", listener.local_addr().expect("its address"));
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let log = Arc::clone(&seen);
+    std::thread::spawn(move || {
+        for (index, stream) in listener.incoming().enumerate() {
+            let Ok(mut stream) = stream else { return };
+            let mut bytes = Vec::new();
+            let mut chunk = [0_u8; 1024];
+            while !bytes.windows(4).any(|window| window == b"\r\n\r\n") {
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => bytes.extend_from_slice(&chunk[..n]),
+                }
+            }
+            log.lock()
+                .unwrap()
+                .push(String::from_utf8_lossy(&bytes).into_owned());
+            let (code, body) = &answers[index.min(answers.len() - 1)];
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (address, seen)
+}
+
+/// The local account's models with the fake Claude Code signed in, a login in its configuration directory and the model
+/// API at `endpoint`.
+fn confirmed_listing(name: &str, endpoint: &str) -> coqui_acp_api::ModelListing {
+    let dir = scratch(name);
+    std::fs::write(
+        dir.join(".credentials.json"),
+        r#"{"claudeAiOauth":{"accessToken":"sk-ant-oat01-canary-7c1","refreshToken":"r","expiresAt":99999999999999,"scopes":["user:inference"]}}"#,
+    )
+    .expect("a login file");
+    let environment: coqui_acp_api::Environment =
+        [("CLAUDE_CONFIG_DIR", dir.to_string_lossy().into_owned())]
+            .into_iter()
+            .collect();
+    let out = ClaudeAccounts::new(AccountSettings {
+        executable: fake(),
+        usage_endpoint: Some(endpoint.to_owned()),
+        usage_timeout_ms: 5_000,
+        ..AccountSettings::default()
+    })
+    .models(
+        AccountModelsQuery::new(AccountGrant::new("local", HARNESS_LOGIN)).environment(environment),
+        LocalSpawner::new().into_object(),
+        Heard::default().into_object(),
+    )
+    .expect("answered");
+    let _ = std::fs::remove_dir_all(&dir);
+    out
+}
+
+fn page(ids: &[&str], more: bool) -> String {
+    let data: Vec<_> = ids
+        .iter()
+        .map(|id| serde_json::json!({"id": id, "type": "model", "display_name": id}))
+        .collect();
+    serde_json::json!({"data": data, "has_more": more, "last_id": ids.last()}).to_string()
+}
+
+#[test]
+fn the_local_accounts_models_are_the_names_its_own_list_holds_read_page_by_page() {
+    let (endpoint, seen) = model_api(vec![
+        (200, page(&["claude-other-1"], true)),
+        (200, page(&["claude-standin"], false)),
+    ]);
+    let out = confirmed_listing("models-confirmed", &endpoint);
+    assert!(out.known && !out.signed_out, "{out:?}");
+    assert_eq!(out.models.len(), 1, "{out:?}");
+    assert_eq!(out.models[0].id, "default");
+    assert_eq!(out.models[0].efforts, ["low", "medium", "high"]);
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert!(
+        seen[0].starts_with("GET /v1/models?limit=1000 "),
+        "{seen:?}"
+    );
+    assert!(
+        seen[1].contains("after_id=claude-other-1"),
+        "the second page is asked after the first's last id: {seen:?}"
+    );
+    let lower = seen[0].to_ascii_lowercase();
+    assert!(lower.contains("authorization: bearer sk-ant-oat01-canary-7c1"));
+    assert!(lower.contains("anthropic-beta: oauth-2025-04-20"));
+}
+
+#[test]
+fn a_name_the_accounts_own_list_lacks_is_not_offered() {
+    let (endpoint, _) = model_api(vec![(200, page(&["claude-other-1"], false))]);
+    let out = confirmed_listing("models-lacking", &endpoint);
+    assert!(!out.known && out.models.is_empty(), "{out:?}");
+    assert!(
+        out.unknown_because
+            .as_deref()
+            .is_some_and(|why| why.contains("none of the names")),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn a_refused_credential_lists_no_model_and_says_so() {
+    let (endpoint, _) = model_api(vec![(401, r#"{"error":"no"}"#.to_owned())]);
+    let out = confirmed_listing("models-refused", &endpoint);
+    assert!(
+        !out.known && out.models.is_empty() && !out.signed_out,
+        "{out:?}"
+    );
+    assert!(
+        out.unknown_because
+            .as_deref()
+            .is_some_and(|why| why.contains("refused") && why.contains("401")),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn an_unreachable_anthropic_lists_no_model_instead_of_claude_codes_built_in_names() {
+    let closed = {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        format!("http://{}", listener.local_addr().expect("its address"))
+    };
+    let out = confirmed_listing("models-unreachable", &closed);
+    assert!(!out.known && out.models.is_empty(), "{out:?}");
+    assert!(
+        out.unknown_because
+            .as_deref()
+            .is_some_and(|why| why.contains("could not be reached")),
+        "{out:?}"
+    );
 }

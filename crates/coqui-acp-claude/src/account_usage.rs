@@ -13,6 +13,7 @@
 
 use alloc::format;
 use alloc::string::{String, ToString};
+use alloc::vec;
 use alloc::vec::Vec;
 use core::time::Duration;
 
@@ -111,32 +112,8 @@ pub fn read_limits(
     let credentials = grant.credentials.expose();
     let token = match grant.kind.as_str() {
         LOGIN => {
-            let text = credentials
-                .get(FILE_KEY)
-                .filter(|text| !text.is_empty() && credentials.keys().all(|key| key == FILE_KEY))
-                .ok_or_else(|| {
-                    error(
-                        Status::GUATIAO_ERR_BAD_VALUE,
-                        "the login's credentials are missing or not the kind's",
-                    )
-                })?;
-            let oauth = serde_json::from_str::<Value>(text)
-                .ok()
-                .and_then(|file| file.get("claudeAiOauth").cloned())
-                .filter(Value::is_object)
-                .ok_or_else(|| {
-                    error(
-                        Status::GUATIAO_ERR_BAD_VALUE,
-                        "the login file holds no claudeAiOauth",
-                    )
-                })?;
-            let token = oauth
-                .get("accessToken")
-                .and_then(Value::as_str)
-                .filter(|token| !token.is_empty())
-                .ok_or_else(|| {
-                    error(Status::GUATIAO_ERR_GONE, "the login holds no access token")
-                })?;
+            let oauth = login_oauth(credentials)?;
+            let token = login_token(&oauth)?;
             if let Some(scopes) = oauth.get("scopes").and_then(Value::as_array)
                 && !scopes
                     .iter()
@@ -146,17 +123,8 @@ pub fn read_limits(
                     "this login lacks the profile scope Claude Code reads plan limits with",
                 ));
             }
-            if oauth
-                .get("expiresAt")
-                .and_then(Value::as_i64)
-                .is_some_and(|ms| ms / 1000 <= now)
-            {
-                return Err(error(
-                    Status::GUATIAO_ERR_GONE,
-                    "the login's access token has expired: renew the login, then read again",
-                ));
-            }
-            token.to_string()
+            login_unexpired(&oauth, now)?;
+            token
         }
         OAUTH_TOKEN => credentials
             .get("token")
@@ -218,6 +186,169 @@ pub fn read_limits(
             format!("Claude's usage could not be read: {why}"),
         )),
     }
+}
+
+/// The `claudeAiOauth` object of a login's credential file.
+fn login_oauth(credentials: &Credentials) -> Result<Value, ProviderError> {
+    let text = credentials
+        .get(FILE_KEY)
+        .filter(|text| !text.is_empty() && credentials.keys().all(|key| key == FILE_KEY))
+        .ok_or_else(|| {
+            error(
+                Status::GUATIAO_ERR_BAD_VALUE,
+                "the login's credentials are missing or not the kind's",
+            )
+        })?;
+    serde_json::from_str::<Value>(text)
+        .ok()
+        .and_then(|file| file.get("claudeAiOauth").cloned())
+        .filter(Value::is_object)
+        .ok_or_else(|| {
+            error(
+                Status::GUATIAO_ERR_BAD_VALUE,
+                "the login file holds no claudeAiOauth",
+            )
+        })
+}
+
+/// The access token of a login's `claudeAiOauth`.
+fn login_token(oauth: &Value) -> Result<String, ProviderError> {
+    oauth
+        .get("accessToken")
+        .and_then(Value::as_str)
+        .filter(|token| !token.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| error(Status::GUATIAO_ERR_GONE, "the login holds no access token"))
+}
+
+/// `GONE` when the login's access token has expired by `now`.
+fn login_unexpired(oauth: &Value, now: i64) -> Result<(), ProviderError> {
+    if oauth
+        .get("expiresAt")
+        .and_then(Value::as_i64)
+        .is_some_and(|ms| ms / 1000 <= now)
+    {
+        return Err(error(
+            Status::GUATIAO_ERR_GONE,
+            "the login's access token has expired: renew the login, then read again",
+        ));
+    }
+    Ok(())
+}
+
+/// Why an account's models could not be read.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum ModelsError {
+    /// The credential is missing, not the kind's, or expired (`GONE`); nothing was sent.
+    Credential(ProviderError),
+    /// The model API could not be reached, refused the credential (`Status(401 | 403)`) or answered something else.
+    Read(ReadError),
+}
+
+/// The most pages of the model list read: Anthropic's lists are a few dozen entries.
+const MODEL_PAGES: usize = 50;
+
+/// The ids of the models the account itself may use, from `GET /v1/models` of the API its credential belongs to,
+/// every page of it. `Ok(None)` for an account kind whose credential the provider does not hold (a Console login, the
+/// login Claude Code keeps for itself): nothing is read. The credential goes where the usage read sends it: a login's
+/// or long-lived token to `options.endpoint` (Anthropic's by default), an API key or gateway token to its account's
+/// `base_url`, else `options.endpoint`.
+pub fn read_models(
+    grant: &AccountGrant,
+    options: &ReadOptions,
+) -> Result<Option<Vec<String>>, ModelsError> {
+    let grant = accounts::resolved(grant).map_err(ModelsError::Credential)?;
+    accounts::check(&grant.reference()).map_err(ModelsError::Credential)?;
+    let credentials = grant.credentials.expose();
+    let single = |name: &str| {
+        credentials
+            .get(name)
+            .filter(|secret| !secret.is_empty() && credentials.keys().all(|each| each == name))
+            .map(str::to_string)
+            .ok_or_else(|| {
+                ModelsError::Credential(error(
+                    Status::GUATIAO_ERR_BAD_VALUE,
+                    "the credential is missing or not the kind's",
+                ))
+            })
+    };
+    let mut custom = None;
+    // The header that carries the credential, its value, and whether the OAuth beta is sent with it.
+    let (name, value, oauth) = match grant.kind.as_str() {
+        LOGIN => {
+            let oauth = login_oauth(credentials).map_err(ModelsError::Credential)?;
+            login_unexpired(&oauth, options.now.unwrap_or_else(now_seconds))
+                .map_err(ModelsError::Credential)?;
+            let token = login_token(&oauth).map_err(ModelsError::Credential)?;
+            ("Authorization", format!("Bearer {token}"), true)
+        }
+        OAUTH_TOKEN => (
+            "Authorization",
+            format!("Bearer {}", single("token")?),
+            true,
+        ),
+        API_KEY => ("x-api-key", single("api_key")?, false),
+        AUTH_TOKEN => (
+            "Authorization",
+            format!("Bearer {}", single("auth_token")?),
+            false,
+        ),
+        _ => return Ok(None),
+    };
+    if matches!(grant.kind.as_str(), API_KEY | AUTH_TOKEN) {
+        custom = crate::accounts::endpoint(&grant.settings).map_err(ModelsError::Credential)?;
+    }
+    let base = custom
+        .as_deref()
+        .or(options.endpoint.as_deref())
+        .unwrap_or(DEFAULT_ENDPOINT)
+        .trim_end_matches('/');
+    let agent = format!("coqui-acp-claude/{}", env!("CARGO_PKG_VERSION"));
+    let mut headers = vec![
+        (name, value.as_str()),
+        ("anthropic-version", API_VERSION),
+        ("User-Agent", agent.as_str()),
+    ];
+    if oauth {
+        headers.push(("anthropic-beta", OAUTH_BETA));
+    }
+    let mut ids = Vec::new();
+    let mut after: Option<String> = None;
+    for _ in 0..MODEL_PAGES {
+        let mut url = format!("{base}/v1/models?limit=1000");
+        if let Some(after) = &after {
+            url.push_str("&after_id=");
+            url.push_str(after);
+        }
+        let page = get_json(&url, &headers, options.timeout).map_err(ModelsError::Read)?;
+        let data = page
+            .get("data")
+            .and_then(Value::as_array)
+            .ok_or(ModelsError::Read(ReadError::Malformed))?;
+        ids.extend(
+            data.iter()
+                .filter_map(|model| model.get("id").and_then(Value::as_str))
+                .map(str::to_string),
+        );
+        let next = page
+            .get("last_id")
+            .and_then(Value::as_str)
+            .or_else(|| ids.last().map(String::as_str))
+            .filter(|id| {
+                id.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            })
+            .map(str::to_string);
+        if page.get("has_more").and_then(Value::as_bool) != Some(true) || data.is_empty() {
+            break;
+        }
+        match next {
+            Some(next) if after.as_deref() != Some(next.as_str()) => after = Some(next),
+            _ => break,
+        }
+    }
+    Ok(Some(ids))
 }
 
 /// The API version the model list is asked under.
