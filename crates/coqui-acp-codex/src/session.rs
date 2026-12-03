@@ -15,7 +15,7 @@ use std::thread;
 
 use crate::mode::Shown;
 use coqui_acp_api::usage::Bucket;
-use coqui_acp_harness::event::{Command, Content, Event, Severity, context_block};
+use coqui_acp_harness::event::{Command, Content, Event, Outcome, Severity, context_block};
 use coqui_acp_harness::lines::{self, Tail};
 use coqui_acp_harness::mode::Mode;
 use coqui_acp_harness::stream::Waiting;
@@ -248,6 +248,14 @@ enum TurnEnvironments {
     Refused(String),
 }
 
+/// The permission requests of a thread's first turn, held while its environment is not yet confirmed: Codex asks before a
+/// command or a file change is made, and nothing is put to the host (or answered) until the environment is known.
+#[derive(Default)]
+struct Hold {
+    holding: bool,
+    held: Vec<Event>,
+}
+
 /// A running Codex app server with one thread open at a time. Its events go to the sink given to
 /// [`CodexSession::start`], from a thread of its own; every method may be called from any thread.
 pub struct CodexSession {
@@ -280,6 +288,10 @@ pub struct CodexSession {
     workspace_write: Map<String, Value>,
     titled: AtomicBool,
     turn_environments: Mutex<TurnEnvironments>,
+    hold: Arc<Mutex<Hold>>,
+    /// The approval policy and reviewer the thread opened with, which a turn that named its own for the first turn restores.
+    thread_policy: Option<(Value, Value)>,
+    policy_restored: AtomicBool,
     /// The skills Codex listed, as (name, path): a prompt that opens with /name of one is sent as that skill.
     skills: Mutex<Vec<(String, String)>>,
     sink: Arc<dyn Fn(Event) -> bool + Send + Sync>,
@@ -439,6 +451,7 @@ impl CodexSession {
                 .spawn(move || lines::read_diagnostics(stderr, max_line, &tail))
                 .map_err(ended_with)?;
         }
+        let hold = Arc::new(Mutex::new(Hold::default()));
         let mut stream = Stream::new(
             "Codex app-server",
             Arc::clone(&process),
@@ -454,13 +467,23 @@ impl CodexSession {
         let ended = Arc::clone(&stream.ended);
         {
             let parser = Arc::clone(&parser);
+            let hold = Arc::clone(&hold);
             stream
                 .read(
                     spawned.stdout,
                     "coqui-acp-codex-stdout",
                     move |value| {
                         let mut parser = locked(&parser);
-                        let events = parser.line(value);
+                        let mut events = parser.line(value);
+                        let mut gate = locked(&hold);
+                        if gate.holding {
+                            let (asks, rest): (Vec<Event>, Vec<Event>) = events
+                                .into_iter()
+                                .partition(|event| matches!(event, Event::Permission(_)));
+                            gate.held.extend(asks);
+                            events = rest;
+                        }
+                        drop(gate);
                         Step::new(events, parser.answers())
                     },
                     Vec::new,
@@ -489,6 +512,9 @@ impl CodexSession {
             workspace_write: workspace_write_of(launch),
             titled: AtomicBool::new(false),
             turn_environments: Mutex::new(TurnEnvironments::None),
+            hold,
+            thread_policy: None,
+            policy_restored: AtomicBool::new(true),
             skills: Mutex::new(Vec::new()),
             sink,
             prepared: false,
@@ -752,6 +778,12 @@ impl CodexSession {
                     TurnEnvironments::Unconfirmed(environment.clone())
                 }
             };
+        }
+        if matches!(turn_environments, TurnEnvironments::Unconfirmed(_)) {
+            self.thread_policy = opened
+                .get("approvalPolicy")
+                .zip(opened.get("approvalsReviewer"))
+                .map(|(policy, reviewer)| (policy.clone(), reviewer.clone()));
         }
         self.turn_environments = Mutex::new(turn_environments);
         if let Some(check) = self.settings.check_thread.clone() {
@@ -1121,6 +1153,21 @@ impl CodexSession {
                 params[key] = value;
             }
         }
+        if unconfirmed.is_some() {
+            // Codex asks before any command or file change that is not one of its known-safe reads, and the asks wait
+            // until the environment is read back. The policy is the turn's and the later turns' own: the next turn
+            // names the thread's again.
+            params["approvalPolicy"] = json!("untrusted");
+            params["approvalsReviewer"] = json!("user");
+            locked(&self.hold).holding = true;
+            self.policy_restored.store(false, Ordering::SeqCst);
+        } else if !self.policy_restored.swap(true, Ordering::SeqCst)
+            && !chosen
+            && let Some((policy, reviewer)) = &self.thread_policy
+        {
+            params["approvalPolicy"] = policy.clone();
+            params["approvalsReviewer"] = reviewer.clone();
+        }
         {
             let mut parser = locked(&self.parser);
             parser.prompting();
@@ -1134,6 +1181,7 @@ impl CodexSession {
                 if matches!(error, Error::Timeout { .. }) {
                     locked(&self.parser).abandon(&id_text(&json!(number)));
                 }
+                self.release(false);
             })?;
         if let Some(turn) = started.pointer("/turn/id").and_then(Value::as_str) {
             let mut parser = locked(&self.parser);
@@ -1159,6 +1207,22 @@ impl CodexSession {
 
     /// Reads the thread back after its first turn was told its environment: a Codex that took it lists the environment first.
     /// One that did not has the turn interrupted at once, and the session refuses every prompt after it.
+    /// Ends the hold on the first turn's permission requests: each goes to the host as Codex asked, or is refused.
+    fn release(&self, allow: bool) {
+        let held = {
+            let mut gate = locked(&self.hold);
+            gate.holding = false;
+            core::mem::take(&mut gate.held)
+        };
+        for event in held {
+            if allow {
+                (self.sink)(event);
+            } else if let Event::Permission(request) = event {
+                let _ = request.responder.answer(Outcome::Refused);
+            }
+        }
+    }
+
     fn confirm_environment(&self, environment: &CodexEnvironment) -> Result<(), Error> {
         let read = self.request(
             "thread/read",
@@ -1175,10 +1239,12 @@ impl CodexSession {
         match verdict {
             Ok(()) => {
                 *locked(&self.turn_environments) = TurnEnvironments::Confirmed(environment.clone());
+                self.release(true);
                 Ok(())
             }
             Err(reason) => {
                 *locked(&self.turn_environments) = TurnEnvironments::Refused(reason.clone());
+                self.release(false);
                 let _ = self.interrupt();
                 Err(Error::Refused(reason))
             }

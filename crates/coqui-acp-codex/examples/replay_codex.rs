@@ -23,6 +23,9 @@
 //! `environments` become what an unrecorded `thread/read` lists as the thread's environments, unless
 //! `COQUI_ACP_CODEX_IGNORE_ENVIRONMENTS` is set (a Codex that does not read the field): then it lists Codex's own `local`.
 //!
+//! `COQUI_ACP_CODEX_ASK_ON_TURN` makes each `turn/start` be followed at once by a command approval request (id `ask-N`,
+//! before the turn's answer), as a Codex whose model calls a tool in its first moments does.
+//!
 //! `COQUI_ACP_CODEX_ARGS` names a file its arguments are written to, as JSON, and `COQUI_ACP_CODEX_INPUTS` one each
 //! line it reads is added to. `COQUI_ACP_CODEX_EXIT` makes it write
 //! one line of diagnostics after its first input line and exit with that code, and `COQUI_ACP_CODEX_END` exit once
@@ -99,6 +102,7 @@ fn main() {
     let mut ids: HashMap<String, Value> = HashMap::new();
     let mut skipped: HashSet<String> = HashSet::new();
     let mut step = 0;
+    let asked = std::cell::Cell::new(0_u32);
     let sticky: std::cell::RefCell<Value> = std::cell::RefCell::new(Value::Null);
     // The next input of the kind `expected` names; a request of another kind is answered here.
     let next_input = |out: &mut std::io::StdoutLock<'_>,
@@ -111,6 +115,20 @@ fn main() {
                 && let Some(named) = input.pointer("/params/environments")
             {
                 *sticky.borrow_mut() = named.clone();
+            }
+            if input.get("method").and_then(Value::as_str) == Some("turn/start")
+                && std::env::var_os("COQUI_ACP_CODEX_ASK_ON_TURN").is_some()
+            {
+                asked.set(asked.get() + 1);
+                writeln!(
+                    out,
+                    "{}",
+                    json!({"id": format!("ask-{}", asked.get()), "method": "item/commandExecution/requestApproval",
+                        "params": {"threadId": input.pointer("/params/threadId"), "turnId": "t", "itemId": "call-1",
+                                   "command": "touch here", "cwd": "/"}})
+                )
+                .unwrap();
+                out.flush().unwrap();
             }
             if expected.is_some_and(|expected| kind(expected) == kind(&input)) {
                 return Some(input);

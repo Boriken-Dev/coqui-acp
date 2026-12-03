@@ -785,3 +785,128 @@ fn a_thread_opened_again_with_no_environment_is_as_it_was() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The first turn's permission requests wait for the environment
+
+/// Like `prompted_again`, with a Codex that asks to run a command the moment each turn starts and a host that allows
+/// whatever it is asked at once. Answers the lines written to the app server, in order, and the requests the host saw.
+fn asked_at_once(scratch: &Scratch, ignores: bool) -> (Vec<Value>, usize) {
+    use coqui_acp_codex::harness::event::{Content, Event, Outcome};
+    let kept = scratch.0.join("inputs.jsonl");
+    let _ = std::fs::remove_file(&kept);
+    let mut launch = replaying(Some("resume"), &scratch.0);
+    launch.thread = ThreadStart::Resume(support::recorded_thread("resume"));
+    launch.environment = Some(lab());
+    for (name, value) in [
+        (
+            "COQUI_ACP_CODEX_INPUTS",
+            kept.to_string_lossy().into_owned(),
+        ),
+        ("COQUI_ACP_CODEX_VERSION", "0.166.0".into()),
+        ("COQUI_ACP_CODEX_ASK_ON_TURN", "1".into()),
+        (
+            "COQUI_ACP_CODEX_THREAD_STATE",
+            "on-request,workspaceWrite,user".into(),
+        ),
+    ] {
+        launch.env.insert(name.into(), value.into());
+    }
+    if ignores {
+        launch
+            .env
+            .insert("COQUI_ACP_CODEX_IGNORE_ENVIRONMENTS".into(), "1".into());
+    }
+    let (sender, events) = std::sync::mpsc::channel();
+    let host = std::thread::spawn(move || {
+        let mut seen = 0;
+        for event in events {
+            if let Event::Permission(request) = event {
+                seen += 1;
+                let allow = request.options[0].id.clone();
+                let _ = request.responder.answer(Outcome::Selected(allow));
+            }
+        }
+        seen
+    });
+    let session = CodexSession::start(&launch, &PlainSpawn, CodexSettings::new(), move |event| {
+        sender.send(event).is_ok()
+    })
+    .expect("starts");
+    for text in ["one", "two"] {
+        let _ = session.prompt(&[Content::Text(text.into())]);
+    }
+    // The answers to the requests are written by a thread of the session: let them land before it ends.
+    for _ in 0..100 {
+        let written = std::fs::read_to_string(&kept).unwrap_or_default();
+        if written.lines().any(|line| {
+            serde_json::from_str::<Value>(line)
+                .is_ok_and(|v| v["id"] == "ask-1" && v.get("result").is_some())
+        }) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    drop(session);
+    let seen = host.join().unwrap();
+    let inputs = std::fs::read_to_string(kept)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    (inputs, seen)
+}
+
+fn at(inputs: &[Value], wanted: impl Fn(&Value) -> bool) -> usize {
+    inputs
+        .iter()
+        .position(wanted)
+        .unwrap_or_else(|| panic!("not written: {inputs:?}"))
+}
+
+#[test]
+fn a_command_the_first_turn_asks_to_run_waits_for_the_environment_and_is_put_to_the_host_once_confirmed()
+ {
+    let scratch = Scratch::new("env-ask");
+    let (inputs, seen) = asked_at_once(&scratch, false);
+    let turns: Vec<&Value> = inputs
+        .iter()
+        .filter(|i| i["method"] == "turn/start")
+        .collect();
+    assert_eq!(
+        turns[0]["params"]["approvalPolicy"], "untrusted",
+        "Codex asks before it runs anything"
+    );
+    assert_eq!(
+        turns[1]["params"]["approvalPolicy"], "on-request",
+        "the thread's own policy is back"
+    );
+    assert_eq!(turns[1]["params"]["approvalsReviewer"], "user");
+    assert_eq!(seen, 2, "both turns' requests reached the host");
+    let read = at(&inputs, |i| i["method"] == "thread/read");
+    let first = at(&inputs, |i| i["id"] == "ask-1");
+    assert!(
+        read < first,
+        "the host saw the request only after the read-back: {inputs:?}"
+    );
+    assert_eq!(inputs[first]["result"]["decision"], "accept");
+}
+
+#[test]
+fn a_command_the_first_turn_asks_to_run_is_refused_when_codex_ignored_the_environment() {
+    let scratch = Scratch::new("env-ask-ignored");
+    let (inputs, seen) = asked_at_once(&scratch, true);
+    assert_eq!(seen, 0, "the host was never asked");
+    let read = at(&inputs, |i| i["method"] == "thread/read");
+    let first = at(&inputs, |i| i["id"] == "ask-1");
+    assert!(read < first, "{inputs:?}");
+    assert_ne!(
+        inputs[first]["result"]["decision"], "accept",
+        "{:?}",
+        inputs[first]
+    );
+    assert!(
+        inputs.iter().all(|i| i["id"] != "ask-2"),
+        "no second turn ran"
+    );
+}
