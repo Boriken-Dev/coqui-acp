@@ -24,6 +24,7 @@ use coqui_acp_harness::{
 };
 use serde_json::{Map, Value, json};
 
+use crate::environment::CodexEnvironment;
 use crate::launch::{CodexLaunch, ThreadStart};
 use crate::parse::{Parser, ParserLimits, Writer, id_text};
 use crate::{Error, TESTED_VERSIONS};
@@ -235,6 +236,18 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// What a thread opened again knows of the environment its launch gave it: `thread/resume` takes none, so each turn names it.
+enum TurnEnvironments {
+    /// The launch gave none, or the thread was not opened again.
+    None,
+    /// `thread/resume`'s answer already named it first.
+    Confirmed(CodexEnvironment),
+    /// Named on each turn, and not yet read back from Codex.
+    Unconfirmed(CodexEnvironment),
+    /// Codex did not take it: the reason, given again to every prompt.
+    Refused(String),
+}
+
 /// A running Codex app server with one thread open at a time. Its events go to the sink given to
 /// [`CodexSession::start`], from a thread of its own; every method may be called from any thread.
 pub struct CodexSession {
@@ -266,6 +279,7 @@ pub struct CodexSession {
     /// The thread's `sandbox_workspace_write` table.
     workspace_write: Map<String, Value>,
     titled: AtomicBool,
+    turn_environments: Mutex<TurnEnvironments>,
     /// The skills Codex listed, as (name, path): a prompt that opens with /name of one is sent as that skill.
     skills: Mutex<Vec<(String, String)>>,
     sink: Arc<dyn Fn(Event) -> bool + Send + Sync>,
@@ -474,6 +488,7 @@ impl CodexSession {
             plan_told: AtomicBool::new(false),
             workspace_write: workspace_write_of(launch),
             titled: AtomicBool::new(false),
+            turn_environments: Mutex::new(TurnEnvironments::None),
             skills: Mutex::new(Vec::new()),
             sink,
             prepared: false,
@@ -724,9 +739,21 @@ impl CodexSession {
                 ));
             }
         }
+        let mut turn_environments = TurnEnvironments::None;
         if let (Some(environment), true) = (&launch.environment, wanted_thread) {
-            environment.check_resumed(&opened).map_err(Error::Refused)?;
+            // `thread/resume` takes no environments: when its answer does not name this one, each turn does, and the first
+            // turn's thread is read back before the thread is trusted.
+            turn_environments = match environment.check_resumed(&opened) {
+                Ok(()) => TurnEnvironments::Confirmed(environment.clone()),
+                Err(_) => {
+                    environment
+                        .check_version(self.version.as_deref())
+                        .map_err(Error::Refused)?;
+                    TurnEnvironments::Unconfirmed(environment.clone())
+                }
+            };
         }
+        self.turn_environments = Mutex::new(turn_environments);
         if let Some(check) = self.settings.check_thread.clone() {
             check(&opened).map_err(Error::Refused)?;
         }
@@ -982,6 +1009,8 @@ impl CodexSession {
         }
         locked(&self.parser).set_thread(&thread);
         self.titled.store(false, Ordering::SeqCst);
+        // `thread/start` named the launch's environments, which the new thread keeps.
+        *locked(&self.turn_environments) = TurnEnvironments::None;
         Ok(thread)
     }
 
@@ -1035,6 +1064,18 @@ impl CodexSession {
         let input = self.with_skill(user_input(content)?);
         let (model, effort) = self.choice();
         let mut params = json!({"threadId": self.thread(), "input": input});
+        let unconfirmed = match &*locked(&self.turn_environments) {
+            TurnEnvironments::Refused(reason) => return Err(Error::Refused(reason.clone())),
+            TurnEnvironments::Confirmed(environment) => {
+                params["environments"] = environment.thread_environments();
+                None
+            }
+            TurnEnvironments::Unconfirmed(environment) => {
+                params["environments"] = environment.thread_environments();
+                Some(environment.clone())
+            }
+            TurnEnvironments::None => None,
+        };
         if let Some(model) = model {
             params["model"] = json!(model);
         }
@@ -1100,6 +1141,9 @@ impl CodexSession {
                 parser.started(turn);
             }
         }
+        if let Some(environment) = unconfirmed {
+            self.confirm_environment(&environment)?;
+        }
         if !self.titled.swap(true, Ordering::SeqCst)
             && let Some(title) = content.iter().find_map(|block| match block {
                 Content::Text(text) => text.lines().find(|line| !line.trim().is_empty()),
@@ -1111,6 +1155,34 @@ impl CodexSession {
             ));
         }
         Ok(())
+    }
+
+    /// Reads the thread back after its first turn was told its environment: a Codex that took it lists the environment first.
+    /// One that did not has the turn interrupted at once, and the session refuses every prompt after it.
+    fn confirm_environment(&self, environment: &CodexEnvironment) -> Result<(), Error> {
+        let read = self.request(
+            "thread/read",
+            json!({"threadId": self.thread(), "includeTurns": false}),
+            self.settings.request_timeout,
+        );
+        let verdict = match read {
+            Ok(read) => environment.check_turn(&read),
+            Err(error) => Err(format!(
+                "this thread's environment `{}` could not be confirmed ({error}); start a new thread",
+                environment.id
+            )),
+        };
+        match verdict {
+            Ok(()) => {
+                *locked(&self.turn_environments) = TurnEnvironments::Confirmed(environment.clone());
+                Ok(())
+            }
+            Err(reason) => {
+                *locked(&self.turn_environments) = TurnEnvironments::Refused(reason.clone());
+                let _ = self.interrupt();
+                Err(Error::Refused(reason))
+            }
+        }
     }
 
     /// Interrupts the running turn (`turn/interrupt`), which then ends as cancelled; nothing when none runs. Its answer

@@ -95,7 +95,8 @@ impl CodexEnvironment {
 
     /// Whether a thread that was opened again (`thread/resume`'s answer) runs in this environment. `thread/resume` takes no
     /// `environments`, so a thread opened again keeps what Codex holds for it; one that does not name this environment first
-    /// would run its commands on the machine Codex runs on.
+    /// would run its commands on the machine Codex runs on. A session whose answer does not name it goes on to name it on each
+    /// turn ([`thread_environments`](Self::thread_environments)) and confirms it with [`check_turn`](Self::check_turn).
     ///
     /// # Errors
     ///
@@ -117,7 +118,56 @@ impl CodexEnvironment {
         ))
     }
 
-    /// The `environments` of `thread/start`: this one, as the thread's current environment.
+    /// Whether a Codex of `version` takes `environments` on `turn/start`, which is how a thread opened again is given this
+    /// environment (`thread/resume` has none). An unknown version passes: the first turn is checked with
+    /// [`check_turn`](Self::check_turn).
+    ///
+    /// # Errors
+    ///
+    /// The reason, when `version` is earlier than [`FIRST_VERSION`].
+    pub fn check_version(&self, version: Option<&str>) -> Result<(), String> {
+        let number = |text: &str| -> Option<Vec<u64>> {
+            text.split('-')
+                .next()?
+                .split('.')
+                .map(|part| part.parse().ok())
+                .collect()
+        };
+        match (version.and_then(number), number(FIRST_VERSION)) {
+            (Some(found), Some(first)) if found < first => Err(format!(
+                "this thread would run in Codex's local environment, not in the environment `{}` it was given: Codex {} takes no environment on `turn/start` either (Codex {FIRST_VERSION} does); start a new thread",
+                self.id,
+                version.unwrap_or_default()
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether a thread opened again that was given this environment on its turns now runs in it (`thread/read`'s answer, taken
+    /// after the first `turn/start`, lists the thread's current environments, primary first).
+    ///
+    /// # Errors
+    ///
+    /// The reason, when the answer does not name this environment first.
+    pub fn check_turn(&self, read: &Value) -> Result<(), String> {
+        let first = read
+            .pointer("/thread/environments/0/environmentId")
+            .and_then(Value::as_str);
+        if first == Some(self.id.as_str()) {
+            return Ok(());
+        }
+        Err(format!(
+            "this thread runs in {}, not in the environment `{}` it was given: this Codex did not take the `environments` of `turn/start`; start a new thread",
+            first.map_or_else(
+                || "Codex's local environment".to_owned(),
+                |other| format!("the environment `{other}`")
+            ),
+            self.id
+        ))
+    }
+
+    /// The `environments` of `thread/start`, and of each `turn/start` of a thread opened again: this one, as the current
+    /// environment.
     #[must_use]
     pub fn thread_environments(&self) -> Value {
         json!([{"environmentId": self.id, "cwd": self.cwd}])

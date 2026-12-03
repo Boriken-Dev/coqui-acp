@@ -640,3 +640,148 @@ fn an_answer_that_names_the_environment_first_is_accepted_and_any_other_is_not()
     );
     assert!(lab.check_resumed(&json!({"thread": {}})).is_err());
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// A thread opened again, given its environment on each turn
+
+/// Resumes the recorded thread of a Codex that says it is `version`, prompts twice and answers the lines written to it
+/// and what each prompt did. `ignores`: a Codex that does not read `environments` from `turn/start`.
+fn prompted_again(
+    scratch: &Scratch,
+    environment: Option<CodexEnvironment>,
+    version: &str,
+    ignores: bool,
+) -> (Vec<Value>, Vec<Result<(), coqui_acp_codex::Error>>) {
+    use coqui_acp_codex::harness::event::Content;
+    let kept = scratch.0.join("inputs.jsonl");
+    let _ = std::fs::remove_file(&kept);
+    let mut launch = replaying(Some("resume"), &scratch.0);
+    launch.thread = ThreadStart::Resume(support::recorded_thread("resume"));
+    launch.environment = environment;
+    launch
+        .env
+        .insert("COQUI_ACP_CODEX_INPUTS".into(), kept.clone().into());
+    launch
+        .env
+        .insert("COQUI_ACP_CODEX_VERSION".into(), version.into());
+    if ignores {
+        launch
+            .env
+            .insert("COQUI_ACP_CODEX_IGNORE_ENVIRONMENTS".into(), "1".into());
+    }
+    let (sender, _events) = std::sync::mpsc::channel();
+    let session = CodexSession::start(&launch, &PlainSpawn, CodexSettings::new(), move |event| {
+        sender.send(event).is_ok()
+    })
+    .expect("a thread opened again with a Codex that takes environments on turns starts");
+    let results = ["one", "two"]
+        .map(|text| session.prompt(&[Content::Text(text.into())]))
+        .into();
+    drop(session);
+    let inputs = std::fs::read_to_string(kept)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    (inputs, results)
+}
+
+fn lab() -> CodexEnvironment {
+    CodexEnvironment::new("lab", "ws://127.0.0.1:9", "bearer-text", "/work")
+}
+
+#[test]
+fn a_thread_opened_again_names_its_environment_on_every_turn_and_runs_there() {
+    let scratch = Scratch::new("env-turns");
+    let (inputs, results) = prompted_again(&scratch, Some(lab()), "0.166.0", false);
+    assert!(results.iter().all(Result::is_ok), "{results:?}");
+    let turns: Vec<&Value> = inputs
+        .iter()
+        .filter(|input| input["method"] == "turn/start")
+        .collect();
+    assert_eq!(turns.len(), 2);
+    for turn in turns {
+        assert_eq!(
+            turn["params"]["environments"],
+            json!([{"environmentId": "lab", "cwd": "/work"}])
+        );
+    }
+    // It was read back once, after the first turn, and trusted from then on.
+    assert_eq!(
+        inputs
+            .iter()
+            .filter(|input| input["method"] == "thread/read")
+            .count(),
+        1
+    );
+    assert!(
+        inputs
+            .iter()
+            .all(|input| input["method"] != "turn/interrupt")
+    );
+}
+
+#[test]
+fn a_codex_that_ignores_the_turns_environments_is_refused_with_its_reason_and_the_turn_is_stopped()
+{
+    let scratch = Scratch::new("env-ignored");
+    let (inputs, results) = prompted_again(&scratch, Some(lab()), "0.166.0", true);
+    let first = results[0]
+        .as_ref()
+        .expect_err("the first prompt is refused");
+    let text = first.to_string();
+    assert!(
+        matches!(first, coqui_acp_codex::Error::Refused(_)),
+        "{text}"
+    );
+    assert!(
+        text.contains("`lab`")
+            && text.contains("environment `local`")
+            && text.contains("start a new thread"),
+        "{text}"
+    );
+    assert!(
+        matches!(&results[1], Err(coqui_acp_codex::Error::Refused(again)) if *again == text),
+        "{results:?}"
+    );
+    let methods: Vec<&str> = inputs
+        .iter()
+        .filter_map(|input| input["method"].as_str())
+        .collect();
+    assert_eq!(
+        methods.iter().filter(|name| **name == "turn/start").count(),
+        1,
+        "no second turn is started: {methods:?}"
+    );
+}
+
+#[test]
+fn a_codex_before_environments_on_turns_refuses_the_resume_at_the_start() {
+    let scratch = Scratch::new("env-old");
+    let refused = resumed_in(&scratch, Some(lab()), false).expect_err("0.164.0 cannot name it");
+    let text = refused.to_string();
+    assert!(
+        matches!(refused, coqui_acp_codex::Error::Refused(_)),
+        "{text}"
+    );
+    assert!(
+        text.contains("0.164.0") && text.contains("start a new thread"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_thread_opened_again_with_no_environment_is_as_it_was() {
+    let scratch = Scratch::new("env-none");
+    let (inputs, results) = prompted_again(&scratch, None, "0.166.0", false);
+    assert!(results.iter().all(Result::is_ok), "{results:?}");
+    for input in &inputs {
+        assert!(
+            input["method"] != "thread/read" && input["method"] != "turn/interrupt",
+            "{input}"
+        );
+        if input["method"] == "turn/start" {
+            assert!(input["params"].get("environments").is_none());
+        }
+    }
+}

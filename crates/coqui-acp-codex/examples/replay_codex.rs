@@ -19,6 +19,10 @@
 //! `COQUI_ACP_CODEX_THREAD_STATE` is the approval policy, sandbox and reviewer, comma-separated, a recorded `thread/start`
 //! answers with in place of the recorded ones.
 //!
+//! `COQUI_ACP_CODEX_VERSION` is the version `initialize` answers with in place of the recorded one. A `turn/start`'s
+//! `environments` become what an unrecorded `thread/read` lists as the thread's environments, unless
+//! `COQUI_ACP_CODEX_IGNORE_ENVIRONMENTS` is set (a Codex that does not read the field): then it lists Codex's own `local`.
+//!
 //! `COQUI_ACP_CODEX_ARGS` names a file its arguments are written to, as JSON, and `COQUI_ACP_CODEX_INPUTS` one each
 //! line it reads is added to. `COQUI_ACP_CODEX_EXIT` makes it write
 //! one line of diagnostics after its first input line and exit with that code, and `COQUI_ACP_CODEX_END` exit once
@@ -95,12 +99,19 @@ fn main() {
     let mut ids: HashMap<String, Value> = HashMap::new();
     let mut skipped: HashSet<String> = HashSet::new();
     let mut step = 0;
+    let sticky: std::cell::RefCell<Value> = std::cell::RefCell::new(Value::Null);
     // The next input of the kind `expected` names; a request of another kind is answered here.
     let next_input = |out: &mut std::io::StdoutLock<'_>,
                       expected: Option<&Value>|
      -> Option<Value> {
         loop {
             let input = inputs.recv().ok()?;
+            if input.get("method").and_then(Value::as_str) == Some("turn/start")
+                && std::env::var_os("COQUI_ACP_CODEX_IGNORE_ENVIRONMENTS").is_none()
+                && let Some(named) = input.pointer("/params/environments")
+            {
+                *sticky.borrow_mut() = named.clone();
+            }
             if expected.is_some_and(|expected| kind(expected) == kind(&input)) {
                 return Some(input);
             }
@@ -164,6 +175,15 @@ fn main() {
                     }
                     json!({"data": [{"cwd": "", "hooks": listed, "warnings": [], "errors": []}]})
                 }
+                Some("thread/read") => {
+                    let named = sticky.borrow().clone();
+                    let environments = if named.is_null() {
+                        json!([{"environmentId": "local", "cwd": "/", "runtimeWorkspaceRoots": []}])
+                    } else {
+                        named
+                    };
+                    json!({"thread": {"environments": environments}})
+                }
                 Some("thread/start") if std::env::var_os("COQUI_ACP_CODEX_THREAD").is_some() => {
                     json!({"thread": {"id": std::env::var("COQUI_ACP_CODEX_THREAD").unwrap()}})
                 }
@@ -205,6 +225,13 @@ fn main() {
             }
             if let (Some(actual), Some(value)) = (ids.get(id), value.as_mut()) {
                 value["id"] = actual.clone();
+                if let (Ok(version), Some(agent)) = (
+                    std::env::var("COQUI_ACP_CODEX_VERSION"),
+                    value.pointer("/result/userAgent").and_then(Value::as_str),
+                ) {
+                    let replaced = agent.replacen("/0.164.0", &format!("/{version}"), 1);
+                    value["result"]["userAgent"] = json!(replaced);
+                }
                 // The state the thread opens in, as `approval,sandbox,reviewer`: the recording's own is `untrusted`,
                 // `readOnly`, `user`.
                 if let Ok(state) = std::env::var("COQUI_ACP_CODEX_THREAD_STATE")
