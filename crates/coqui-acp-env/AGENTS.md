@@ -18,11 +18,18 @@ Env::new(name: impl Into<String>, provider: Arc<dyn agentic_host::Environment>) 
     .spawner() / .terminal_spawner() -> Result<Object<dyn ProcessSpawner>, String>;  .start(SpawnSpec) -> Result<Object<dyn SpawnedProcess>, String>
     .read(path) -> Result<Vec<u8>, String>;  .write(path, &[u8]) -> Result<(), String>;  .list(path) -> Result<Vec<DirEntryModel>, String>;  .stat(path) -> Result<FileStat, String>
     .create_dir(path, parents: bool);  .remove(path, recursive: bool);  .call(capability, arguments_json) -> Result<String, String>
+    .with_variables(ProcessVariables) -> Env; .with_variables_from(Fn() -> ProcessVariables + Send + Sync) -> Env /*asked at each start*/; .variables() -> ProcessVariables; .given(SpawnSpec) -> SpawnSpec   // see below
 Env::rules(&EnvironmentInfo) -> agentic_host::path::Rules;   // the environment's own path rules, by its operating system, whatever the host runs
 pub enum Part { Exec, Terminal, Read, Write, List }   // word(): "exec", "terminal", "fs.read", "fs.write", "fs.list"; declared(&EnvironmentInfo) -> bool
 pub fn offered(env: &str, info: EnvironmentInfo, word: &str, declares: impl Fn(&EnvironmentInfo) -> bool) -> Result<EnvironmentInfo, String>;
 pub fn briefing(&[(Arc<Env>, Vec<String>)]) -> String;   // what a session's agent is told of its environments: how each is attached, what it offers and lacks
 ```
+
+```rust
+pub struct ProcessVariables;   // Clone, Default, PartialEq; ProcessVariables::new() .set(name, value) .remove(name) .is_empty()
+```
+
+`ProcessVariables` are the variables the host gives every process the environment starts for the agent: a served `terminal/create`, the `exec` and terminal tools, and the commands the take-over forwards (`Env::start`, and the terminal tool's start, add them). Resolved and ordered, as the host computed them: `set` gives a value, `remove` takes the name out of the spawner's own variables, the last word on a name wins. They sit **below** the start's own: a variable a call names (`terminal/create`'s `env`) keeps its value and is never removed. `Debug` names the variables (a removal as `-NAME`) and never shows a value, since a value may be a secret. None given, nothing changes. `Env::spawner()` and `terminal_spawner()` hand out the raw spawner: a caller that starts a process through them passes the spec through `Env::given` first.
 
 A part is **declared** when the environment's description says so: `Exec` when it hands out a spawner, `Terminal` when that spawner can give a terminal, `Read`/`List` when its files part is available and offers `read`, `Write` when it offers `write`. A refusal names the missing capability (`environment X has no capability fs.write (it offers fs.read, exec)`), and the served `fs/*` and `terminal/*` answers map that phrase to JSON-RPC `-32601`. A path is in the environment's syntax; a relative one is taken from the environment's `cwd` (refused when it names none). `write` makes the folders above the file, writes beside it and renames over it (`files::write_replacing`), and a file is read whole into one buffer of at most `Limits::message_bytes`.
 

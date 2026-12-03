@@ -32,7 +32,7 @@ pub mod testing;
 pub mod ways;
 
 pub use agentic_host;
-pub use env::{Env, Limits, Part, briefing};
+pub use env::{Env, Limits, Part, ProcessVariables, briefing};
 pub use layer::EnvLayer;
 pub use link::{Link, Placement, Said, ToolHost};
 pub use policy::{Action, AllowAll, Call, CallPolicy, Decision};

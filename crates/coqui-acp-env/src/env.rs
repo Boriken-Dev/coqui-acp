@@ -137,11 +137,97 @@ setters!(
     max_prepared: u64,
 );
 
+/// ProcessVariables the host gives every process an environment starts for the agent: its served `terminal/create`, the `exec` and
+/// terminal tools, and the commands the take-over forwards. Resolved, in order (the last word on a name wins): `Some(value)` sets
+/// it, `None` takes it out of the spawner's own. A variable the start itself names, in its own environment, keeps that value.
+///
+/// Values may be secrets: `Debug` shows the names and never a value.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct ProcessVariables(Vec<(String, Option<String>)>);
+
+impl ProcessVariables {
+    /// None.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    /// Sets `name` to `value`.
+    #[must_use]
+    pub fn set(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.0.push((name.into(), Some(value.into())));
+        self
+    }
+
+    /// Takes `name` out of the spawner's own variables.
+    #[must_use]
+    pub fn remove(mut self, name: impl Into<String>) -> Self {
+        self.0.push((name.into(), None));
+        self
+    }
+
+    /// Whether there is nothing to give.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// `spec` with these below its own variables: the spec's own `environment` wins on a name, and a variable it sets is never
+    /// taken out.
+    fn below(&self, mut spec: SpawnSpec) -> SpawnSpec {
+        if self.0.is_empty() {
+            return spec;
+        }
+        let mut merged: Vec<(String, Option<String>)> = Vec::new();
+        for (name, value) in &self.0 {
+            match merged.iter_mut().find(|(held, _)| held == name) {
+                Some(held) => held.1.clone_from(value),
+                None => merged.push((name.clone(), value.clone())),
+            }
+        }
+        let mut variables = agentic_host::spawner::Environment::new();
+        for (name, value) in &merged {
+            match value {
+                Some(value) => {
+                    variables.insert(name.as_str(), value.as_str());
+                }
+                None => {
+                    if !spec.remove_environment.contains(name) {
+                        spec.remove_environment.push(name.clone());
+                    }
+                }
+            }
+        }
+        for (name, value) in spec.environment.expose().iter() {
+            variables.insert(name.as_str(), value.as_str());
+        }
+        spec.remove_environment
+            .retain(|name| spec.environment.expose().get(name).is_none());
+        spec.environment = agentic_host::guatiao::Secret::new(variables);
+        spec
+    }
+}
+
+impl core::fmt::Debug for ProcessVariables {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_list()
+            .entries(self.0.iter().map(|(name, value)| {
+                if value.is_some() {
+                    name.clone()
+                } else {
+                    format!("-{name}")
+                }
+            }))
+            .finish()
+    }
+}
+
 /// One environment as the host uses it.
 pub struct Env {
     name: String,
     provider: Arc<dyn Environment>,
     limits: Limits,
+    variables: Option<Arc<dyn Fn() -> ProcessVariables + Send + Sync>>,
 }
 
 impl core::fmt::Debug for Env {
@@ -160,6 +246,42 @@ impl Env {
             name: name.into(),
             provider,
             limits: Limits::default(),
+            variables: None,
+        }
+    }
+
+    /// The same, giving every process started in it `variables` below the variables of the start itself.
+    #[must_use]
+    pub fn with_variables(self, variables: ProcessVariables) -> Self {
+        self.with_variables_from(move || variables.clone())
+    }
+
+    /// The same, asking `source` for the variables at each start, so a value the host reads when the process starts (a secret, a
+    /// list another part of the host changes) is current.
+    #[must_use]
+    pub fn with_variables_from(
+        mut self,
+        source: impl Fn() -> ProcessVariables + Send + Sync + 'static,
+    ) -> Self {
+        self.variables = Some(Arc::new(source));
+        self
+    }
+
+    /// The variables every process started here is given now.
+    #[must_use]
+    pub fn variables(&self) -> ProcessVariables {
+        self.variables
+            .as_ref()
+            .map_or_else(ProcessVariables::new, |source| source())
+    }
+
+    /// `spec` with this environment's variables below its own: what to start a process with through [`Env::spawner`] or
+    /// [`Env::terminal_spawner`], which do not add them ([`Env::start`] does).
+    #[must_use]
+    pub fn given(&self, spec: SpawnSpec) -> SpawnSpec {
+        match &self.variables {
+            Some(source) => source().below(spec),
+            None => spec,
         }
     }
 
@@ -264,7 +386,7 @@ impl Env {
     pub fn start(&self, spec: SpawnSpec) -> Result<Object<dyn SpawnedProcess>, String> {
         let spawner = self.spawner()?;
         spawner
-            .spawn(spec)
+            .spawn(self.given(spec))
             .map_err(|error| format!("environment {}: {error}", self.name))
     }
 
@@ -591,4 +713,49 @@ pub fn briefing(attached: &[(Arc<Env>, Vec<String>)]) -> String {
         "Do not try what an environment lacks: the call is refused and names the missing capability.\n",
     );
     text
+}
+
+#[cfg(test)]
+mod variable_tests {
+    use super::ProcessVariables;
+    use agentic_host::SpawnSpec;
+    use agentic_host::spawner::Environment as Set;
+
+    #[test]
+    fn the_start_s_own_variables_win_and_a_removal_never_takes_one_it_sets() {
+        let mut own = Set::new();
+        own.insert("MINE", "own");
+        own.insert("KEPT", "own");
+        let given = ProcessVariables::new()
+            .set("MINE", "given")
+            .set("OTHER", "given")
+            .remove("GONE")
+            .remove("KEPT");
+        let spec = given.below(SpawnSpec::new("p").environment(own));
+        let held = spec.environment.expose();
+        assert_eq!(held.get("MINE"), Some("own"));
+        assert_eq!(held.get("OTHER"), Some("given"));
+        assert_eq!(spec.remove_environment, ["GONE"]);
+        let last = ProcessVariables::new()
+            .set("A", "1")
+            .remove("A")
+            .set("A", "2");
+        let spec = last.below(SpawnSpec::new("p"));
+        assert_eq!(spec.environment.expose().get("A"), Some("2"));
+        assert!(spec.remove_environment.is_empty());
+    }
+
+    #[test]
+    fn debug_names_variables_and_shows_no_value() {
+        let text = format!(
+            "{:?}",
+            ProcessVariables::new()
+                .set("TOKEN", "hunter2")
+                .remove("GONE")
+        );
+        assert!(
+            text.contains("TOKEN") && text.contains("-GONE") && !text.contains("hunter2"),
+            "{text}"
+        );
+    }
 }

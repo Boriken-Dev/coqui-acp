@@ -343,3 +343,32 @@ fn a_tools_schema_is_its_arguments_structs() {
     let wire = serde_json::to_value(&list).expect("a list");
     assert!(wire["tools"][0]["inputSchema"].is_object(), "{wire}");
 }
+
+#[test]
+fn the_exec_and_terminal_tools_start_processes_with_the_variables_the_host_gave() {
+    let memory = Arc::new(coqui_acp_env::testing::MemoryEnvironment::new());
+    let env = Arc::new(
+        coqui_acp_env::Env::new("box", memory)
+            .with_variables(coqui_acp_env::ProcessVariables::new().set("FROM_EXTENSION", "given")),
+    );
+    let access = Access::new(env);
+    let (error, out) = text(&access.call(
+        "exec",
+        &ExecArgs {
+            program: "printenv".to_owned(),
+            args: vec!["FROM_EXTENSION".to_owned()],
+            cwd: None,
+        },
+    ));
+    assert!(!error && out.contains("given"), "{out}");
+    let (_, id) = text(&access.call("terminal_open", &TerminalOpenArgs::default()));
+    text(&access.call("terminal_send", &sent(&id, "printenv FROM_EXTENSION\n")));
+    let (_, read) = text(&access.call(
+        "terminal_read",
+        &TerminalReadArgs {
+            id,
+            wait_ms: Some(100),
+        },
+    ));
+    assert_eq!(read, "given\n");
+}

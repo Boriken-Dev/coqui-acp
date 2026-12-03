@@ -236,3 +236,67 @@ fn the_hosts_policy_judges_every_served_call_and_a_refusal_reaches_the_agent_in_
         "a refused call never reached the environment"
     );
 }
+
+fn printed(served: &Served, name: &str, explicit: Option<(&str, &str)>) -> String {
+    let mut params = json!({"command": "sh", "args": ["-c", format!("printenv {name}")]});
+    if let Some((variable, value)) = explicit {
+        params["env"] = json!([{"name": variable, "value": value}]);
+    }
+    let created = call(served, "terminal/create", &params).expect("created");
+    let by = json!({"terminalId": created["terminalId"]});
+    call(served, "terminal/wait_for_exit", &by).expect("exited");
+    let output = call(served, "terminal/output", &by).expect("output");
+    output["output"].as_str().unwrap_or_default().to_owned()
+}
+
+#[test]
+fn a_served_process_gets_the_variables_the_host_gave_and_its_own_win() {
+    let memory = Arc::new(coqui_acp_env::testing::MemoryEnvironment::new());
+    let env = Arc::new(
+        coqui_acp_env::Env::new("box", memory).with_variables(
+            coqui_acp_env::ProcessVariables::new()
+                .set("FROM_EXTENSION", "given")
+                .set("SHARED", "extension"),
+        ),
+    );
+    let served = Served::new(env);
+    assert_eq!(printed(&served, "FROM_EXTENSION", None), "given\n");
+    assert_eq!(printed(&served, "SHARED", None), "extension\n");
+    assert_eq!(
+        printed(&served, "SHARED", Some(("SHARED", "caller"))),
+        "caller\n",
+        "a variable the call names keeps its value"
+    );
+    assert_eq!(
+        printed(&served, "FROM_EXTENSION", Some(("OTHER", "x"))),
+        "given\n"
+    );
+}
+
+#[test]
+fn a_source_of_variables_is_asked_at_each_start() {
+    let memory = Arc::new(coqui_acp_env::testing::MemoryEnvironment::new());
+    let turn = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = Arc::clone(&turn);
+    let env = Arc::new(
+        coqui_acp_env::Env::new("box", memory).with_variables_from(move || {
+            let now = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            coqui_acp_env::ProcessVariables::new().set("ROUND", now.to_string())
+        }),
+    );
+    let served = Served::new(env);
+    let first = printed(&served, "ROUND", None);
+    let second = printed(&served, "ROUND", None);
+    assert_ne!(first, second, "{first:?} {second:?}");
+}
+
+#[test]
+fn with_no_variables_given_a_served_process_is_unchanged() {
+    let (env, _) = environment("box", |e| e);
+    let served = Served::new(env);
+    assert_eq!(printed(&served, "FROM_EXTENSION", None), "");
+    assert_eq!(
+        printed(&served, "SHARED", Some(("SHARED", "caller"))),
+        "caller\n"
+    );
+}

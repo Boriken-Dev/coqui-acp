@@ -554,7 +554,7 @@ impl Access {
         let spawner = self.env.terminal_spawner()?;
         let process = Remote::new(
             spawner
-                .spawn(spec)
+                .spawn(self.env.given(spec))
                 .map_err(|error| format!("environment {}: {error}", self.env.name()))?,
         );
         let output = Arc::new(Mutex::new(Output::default()));
