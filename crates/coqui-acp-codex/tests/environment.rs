@@ -670,7 +670,7 @@ fn prompted_again(
             .insert("COQUI_ACP_CODEX_IGNORE_ENVIRONMENTS".into(), "1".into());
     }
     let (sender, _events) = std::sync::mpsc::channel();
-    let session = CodexSession::start(&launch, &PlainSpawn, CodexSettings::new(), move |event| {
+    let session = CodexSession::start(&launch, &PlainSpawn, unconfirmed(), move |event| {
         sender.send(event).is_ok()
     })
     .expect("a thread opened again with a Codex that takes environments on turns starts");
@@ -758,7 +758,14 @@ fn a_codex_that_ignores_the_turns_environments_is_refused_with_its_reason_and_th
 #[test]
 fn a_codex_before_environments_on_turns_refuses_the_resume_at_the_start() {
     let scratch = Scratch::new("env-old");
-    let refused = resumed_in(&scratch, Some(lab()), false).expect_err("0.164.0 cannot name it");
+    let mut launch = replaying(Some("resume"), &scratch.0);
+    launch.thread = ThreadStart::Resume(support::recorded_thread("resume"));
+    launch.environment = Some(lab());
+    let (sender, _events) = std::sync::mpsc::channel();
+    let refused = CodexSession::start(&launch, &PlainSpawn, unconfirmed(), move |event| {
+        sender.send(event).is_ok()
+    })
+    .expect_err("0.164.0 cannot name it, whatever the setting");
     let text = refused.to_string();
     assert!(
         matches!(refused, coqui_acp_codex::Error::Refused(_)),
@@ -829,7 +836,7 @@ fn asked_at_once(scratch: &Scratch, ignores: bool) -> (Vec<Value>, usize) {
         }
         seen
     });
-    let session = CodexSession::start(&launch, &PlainSpawn, CodexSettings::new(), move |event| {
+    let session = CodexSession::start(&launch, &PlainSpawn, unconfirmed(), move |event| {
         sender.send(event).is_ok()
     })
     .expect("starts");
@@ -908,5 +915,46 @@ fn a_command_the_first_turn_asks_to_run_is_refused_when_codex_ignored_the_enviro
     assert!(
         inputs.iter().all(|i| i["id"] != "ask-2"),
         "no second turn ran"
+    );
+}
+
+/// The settings with `resume_unconfirmed_environment` on, which the tests that resume into a remote environment need.
+fn unconfirmed() -> CodexSettings {
+    let mut settings = CodexSettings::new();
+    settings.resume_unconfirmed_environment = true;
+    settings
+}
+
+#[test]
+fn a_thread_opened_again_into_an_environment_is_refused_at_the_start_unless_the_setting_is_on() {
+    let scratch = Scratch::new("env-off");
+    let kept = scratch.0.join("inputs.jsonl");
+    let mut launch = replaying(Some("resume"), &scratch.0);
+    launch.thread = ThreadStart::Resume(support::recorded_thread("resume"));
+    launch.environment = Some(lab());
+    launch
+        .env
+        .insert("COQUI_ACP_CODEX_INPUTS".into(), kept.clone().into());
+    launch
+        .env
+        .insert("COQUI_ACP_CODEX_VERSION".into(), "0.166.0".into());
+    let (sender, _events) = std::sync::mpsc::channel();
+    let refused = CodexSession::start(&launch, &PlainSpawn, CodexSettings::new(), move |event| {
+        sender.send(event).is_ok()
+    })
+    .expect_err("off by default");
+    let text = refused.to_string();
+    assert!(
+        matches!(refused, coqui_acp_codex::Error::Refused(_)),
+        "{text}"
+    );
+    assert!(
+        text.contains("resume_unconfirmed_environment") && text.contains("`lab`"),
+        "{text}"
+    );
+    let written = std::fs::read_to_string(kept).unwrap_or_default();
+    assert!(
+        !written.contains("turn/start"),
+        "no turn was sent: {written}"
     );
 }

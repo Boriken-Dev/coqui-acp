@@ -56,6 +56,12 @@ pub struct CodexSettings {
     pub parser: ParserLimits,
     /// Whether to ask for the models when starting. Off, or when Codex does not answer, they are unknown. Default on.
     pub list_models: bool,
+    /// Whether a thread opened again with a host-given environment is accepted although Codex has not yet said it is in
+    /// that environment (`thread/resume` cannot name one). Default off: such a thread is refused when the session starts.
+    /// On, each turn names the environment and the first one is held back (the crate's header says how); Codex's
+    /// known-safe reads (`ls`, `cat`) may run where Codex is, for a few milliseconds of that first turn, before the
+    /// environment is confirmed.
+    pub resume_unconfirmed_environment: bool,
     /// How often Codex is asked whether it has exited while its output stays open. Default 100 ms.
     pub exit_poll: Duration,
     /// How long a close waits for it to have ended, as the caller may remove its directory next. Default 2 s.
@@ -98,6 +104,10 @@ impl fmt::Debug for CodexSettings {
             .field("max_history_turns", &self.max_history_turns)
             .field("parser", &self.parser)
             .field("list_models", &self.list_models)
+            .field(
+                "resume_unconfirmed_environment",
+                &self.resume_unconfirmed_environment,
+            )
             .field("exit_poll", &self.exit_poll)
             .field("close_wait", &self.close_wait)
             .field("max_queued_writes", &self.max_queued_writes)
@@ -128,6 +138,7 @@ impl CodexSettings {
             max_history_turns: 1000,
             parser: ParserLimits::new(),
             list_models: true,
+            resume_unconfirmed_environment: false,
             exit_poll: Duration::from_millis(100),
             close_wait: Duration::from_secs(2),
             max_queued_writes: 1024,
@@ -771,7 +782,14 @@ impl CodexSession {
             // turn's thread is read back before the thread is trusted.
             turn_environments = match environment.check_resumed(&opened) {
                 Ok(()) => TurnEnvironments::Confirmed(environment.clone()),
-                Err(_) => {
+                Err(reason) => {
+                    if !self.settings.resume_unconfirmed_environment {
+                        return Err(Error::Refused(format!(
+                            "{reason}; or turn on the setting `resume_unconfirmed_environment`, which lets this thread run \
+                             in that environment while its first turn is held back, at the price that Codex's known-safe \
+                             reads (`ls`, `cat`) may run where Codex is for a few milliseconds of that turn"
+                        )));
+                    }
                     environment
                         .check_version(self.version.as_deref())
                         .map_err(Error::Refused)?;

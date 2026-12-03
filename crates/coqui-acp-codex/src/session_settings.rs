@@ -19,6 +19,13 @@ pub struct SessionSettings {
     pub max_history_turns: Option<u64>,
     /// Whether to ask for the models when starting. Off, or when Codex does not answer, they are unknown. Default on.
     pub list_models: Option<bool>,
+    /// Whether a thread opened again (resumed, loaded or imported) that is to run in a host-given environment is accepted
+    /// before Codex has confirmed it is in that environment. `thread/resume` cannot name an environment, so by default such
+    /// a thread is refused when the session starts and nothing of it runs on the machine Codex is on. On, each turn names
+    /// the environment and the first turn is held back: its commands and file changes wait until the environment is read
+    /// back (and are refused if it is not), but Codex's known-safe reads such as `ls` or `cat` may run where Codex is, for a
+    /// few milliseconds of that first turn, before it is confirmed. Default off.
+    pub resume_unconfirmed_environment: Option<bool>,
     /// The longest title made from a command or a query, in bytes. Default 256.
     pub max_tool_title_bytes: Option<u64>,
     /// The most of a command a question's description tells, or of a subagent's task or result, in bytes. Default
@@ -56,6 +63,9 @@ impl SessionSettings {
         if let Some(list) = self.list_models {
             settings.list_models = list;
         }
+        if let Some(resume) = self.resume_unconfirmed_environment {
+            settings.resume_unconfirmed_environment = resume;
+        }
         SessionLimits::count(
             self.max_tool_title_bytes,
             &mut settings.parser.max_title_bytes,
@@ -83,11 +93,16 @@ mod tests {
         assert_eq!(none.max_history_turns, defaults.max_history_turns);
         assert_eq!(none.parser, defaults.parser);
         assert!(none.list_models);
+        assert!(
+            !none.resume_unconfirmed_environment,
+            "off until a host turns it on"
+        );
         let mut given = SessionSettings::default();
         given.limits.initialize_timeout_ms = Some(7);
         given.limits.request_timeout_ms = Some(8);
         given.max_history_turns = Some(9);
         given.list_models = Some(false);
+        given.resume_unconfirmed_environment = Some(true);
         given.max_told_bytes = Some(10);
         given.limits.warm_ahead = Some(2);
         given.limits.warm_idle_ms = Some(11);
@@ -99,6 +114,7 @@ mod tests {
         assert_eq!(settings.request_timeout, Duration::from_millis(8));
         assert_eq!(settings.max_history_turns, 9);
         assert!(!settings.list_models);
+        assert!(settings.resume_unconfirmed_environment);
         assert_eq!(settings.parser.max_told_bytes, 10);
         assert_eq!(settings.parser.max_streamed, defaults.parser.max_streamed);
     }
