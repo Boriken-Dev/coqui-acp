@@ -480,7 +480,9 @@ fn now_ms() -> u64 {
 ///
 /// A file named `fake-refresh` in the configuration directory scripts what a refresh does: `refuse-blank` blanks both
 /// tokens and `refuse-delete` deletes the file, as a refused refresh does; `fake-login` holding `refuse` refuses a
-/// code and holding `claude.ai` prints the `claude.ai` authorize page. Standard input is read for the code and never echoed or logged.
+/// code, holding `claude.ai` prints the `claude.ai` authorize page, and holding `callback` finishes the sign-in on its
+/// own once the page is printed, as the browser's redirect to the command's local server does, reading no code.
+/// Standard input is read for the code and never echoed or logged.
 fn auth(args: &[String], config: &Path) -> i32 {
     let credentials = config.join(".credentials.json");
     match args.get(1).map(String::as_str) {
@@ -500,8 +502,15 @@ fn auth(args: &[String], config: &Path) -> i32 {
             );
             print!("Paste code here if prompted > ");
             let _ = std::io::stdout().flush();
+            let by_redirect = std::fs::read_to_string(config.join("fake-login"))
+                .is_ok_and(|s| s.trim() == "callback");
             let mut code = String::new();
-            let _ = std::io::stdin().read_line(&mut code);
+            if by_redirect {
+                code.push_str("redirected");
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            } else {
+                let _ = std::io::stdin().read_line(&mut code);
+            }
             let refused = std::fs::read_to_string(config.join("fake-login"))
                 .is_ok_and(|s| s.trim() == "refuse");
             if code.trim().is_empty() || refused {

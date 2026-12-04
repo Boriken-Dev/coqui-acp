@@ -9,6 +9,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::time::Duration;
 use std::ffi::OsString;
+use std::sync::mpsc;
 
 use coqui_acp_api::guatiao::library::{Object, ProviderError};
 use coqui_acp_api::guatiao::{Status, Wipe};
@@ -21,7 +22,7 @@ use coqui_acp_harness::account::{Accounts, Files, SecretText, rfc3339_ms};
 use coqui_acp_harness::cli::{Cli, Next, address_in, host_of, run};
 use coqui_acp_harness::login::{Job, asked, gone, reason, supervise};
 use coqui_acp_harness::process::Launch;
-use coqui_acp_harness::provider::settings_as;
+use coqui_acp_harness::provider::{settings_as, track};
 use serde_json::Value;
 
 use crate::accounts::{
@@ -204,7 +205,7 @@ pub(crate) fn login(
 fn work(
     plan: &Plan,
     spawner: &Arc<Object<dyn ProcessSpawner>>,
-    prompter: &Object<dyn LoginPrompter>,
+    prompter: &Arc<Object<dyn LoginPrompter>>,
     job: &Job,
 ) -> Result<LoginOutcome, ProviderError> {
     let files = Files::new(Arc::clone(spawner));
@@ -246,7 +247,7 @@ fn web(
     plan: &Plan,
     files: &Files,
     spawn: &ThroughSpawner,
-    prompter: &Object<dyn LoginPrompter>,
+    prompter: &Arc<Object<dyn LoginPrompter>>,
     job: &Job,
     cli: &Arc<Cli>,
     produces: &str,
@@ -286,48 +287,89 @@ fn web(
     let url = url.unwrap_or_default();
     asked(prompter.open_url(OpenUrl::new(url)))?;
     job.check()?;
-    let form = LoginForm::secret("Paste the code the page shows", "code");
-    let answer = asked(prompter.ask(form))?;
-    job.check()?;
-    let code = SecretText::new(
-        answer
-            .secrets
-            .expose()
-            .get("code")
-            .unwrap_or_default()
-            .trim()
-            .to_string(),
-    );
-    if code.is_empty() {
-        return Err(failure(
-            Status::GUATIAO_ERR_BAD_VALUE,
-            "login refused: no code was given",
-        ));
-    }
-    let mut line = format!("{}\n", &*code);
-    let written = cli.write(line.as_bytes());
-    line.wipe();
-    written.map_err(|_| internal("Claude Code stopped reading before the code was given"))?;
-    cli.close_input();
     let mut printed = String::new();
+    let mut remember = |piece: &[u8]| {
+        printed.push_str(&text_of(piece));
+        if printed.len() > OUTPUT {
+            printed.drain(..printed.len() - OUTPUT);
+        }
+    };
+    // Claude Code also listens on this machine for the browser's redirect, and then signs in and ends without a code:
+    // the form is asked on a thread of its own, so that the command's end is watched while the person has it open.
+    let (sender, receiver) = mpsc::channel();
+    {
+        let prompter = Arc::clone(prompter);
+        let form = LoginForm::secret("Paste the code the page shows", "code");
+        track(
+            std::thread::Builder::new()
+                .name("coqui-acp-login-ask".into())
+                .spawn(move || {
+                    let _ = sender.send(asked(prompter.ask(form)));
+                })
+                .map_err(|_| internal("no thread to ask on"))?,
+        );
+    }
+    let mut code = None;
     loop {
-        match cli.next(Duration::from_millis(100)) {
-            Next::Piece(piece) => {
-                printed.push_str(&text_of(&piece.bytes));
-                if printed.len() > OUTPUT {
-                    printed.drain(..printed.len() - OUTPUT);
-                }
+        match receiver.try_recv() {
+            Ok(answer) => {
+                job.check()?;
+                let answer = answer?;
+                code = Some(SecretText::new(
+                    answer
+                        .secrets
+                        .expose()
+                        .get("code")
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string(),
+                ));
+                break;
             }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                return Err(internal("the form was dropped without an answer"));
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+        match cli.next(Duration::from_millis(100)) {
+            Next::Piece(piece) => remember(&piece.bytes),
             Next::Idle => job.check()?,
             Next::Ended => break,
         }
     }
     job.check()?;
+    let secrets: Vec<&str> = code.iter().map(|code| &**code).collect();
+    if let Some(code) = &code {
+        if code.is_empty() {
+            return Err(failure(
+                Status::GUATIAO_ERR_BAD_VALUE,
+                "login refused: no code was given",
+            ));
+        }
+        let mut line = format!("{}\n", &**code);
+        let written = cli.write(line.as_bytes());
+        line.wipe();
+        // A command that signed in by the redirect while the code was typed has stopped reading: its exit says how it went.
+        if written.is_err() && cli.wait(Duration::from_secs(5)).is_none() {
+            return Err(internal(
+                "Claude Code stopped reading before the code was given",
+            ));
+        }
+        cli.close_input();
+        loop {
+            match cli.next(Duration::from_millis(100)) {
+                Next::Piece(piece) => remember(&piece.bytes),
+                Next::Idle => job.check()?,
+                Next::Ended => break,
+            }
+        }
+        job.check()?;
+    }
     let exit = cli.wait(Duration::from_secs(5));
     if exit.is_none_or(|exit| exit.code != Some(0)) {
         return Err(failure(
             Status::GUATIAO_ERR_BAD_VALUE,
-            &format!("login refused: {}", reason(&printed, &[&*code])),
+            &format!("login refused: {}", reason(&printed, &secrets)),
         ));
     }
     let text = files

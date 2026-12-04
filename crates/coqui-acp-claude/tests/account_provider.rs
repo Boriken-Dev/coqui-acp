@@ -179,6 +179,32 @@ impl LoginPrompter for Person {
     }
 }
 
+/// A person who has opened the page and has no code to paste: the form stays unanswered until the sign-in is over.
+#[derive(Clone)]
+struct Browsing(Person);
+
+impl LoginPrompter for Browsing {
+    fn say(&self, text: &str) -> Result<(), ProviderError> {
+        self.0.say(text)
+    }
+
+    fn open_url(&self, open: OpenUrl) -> Result<(), ProviderError> {
+        self.0.open_url(open)
+    }
+
+    fn ask(&self, _form: LoginForm) -> Result<LoginAnswer, ProviderError> {
+        std::thread::sleep(Duration::from_secs(20));
+        Err(ProviderError::new(
+            Status::GUATIAO_ERR_GONE,
+            "login cancelled",
+        ))
+    }
+
+    fn cancelled(&self) -> Result<bool, ProviderError> {
+        Ok(false)
+    }
+}
+
 fn near_expiry() -> String {
     let soon = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -328,6 +354,25 @@ fn a_subscription_sign_in_relays_the_page_and_the_code_and_reads_the_login_it_wr
     assert!(!error.message().contains(CANARY) && !error.message().contains("://"));
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&refusing);
+}
+
+#[test]
+fn a_subscription_sign_in_the_browser_finishes_needs_no_code() {
+    let dir = scratch("signin-redirect");
+    std::fs::write(dir.join("fake-login"), "callback").unwrap();
+    let person = Person::new(CANARY);
+    let started = std::time::Instant::now();
+    let outcome = provider()
+        .login(
+            LoginRequest::new("subscription", dir.to_string_lossy()).timeout_ms(300_000),
+            spawner(&dir),
+            Browsing(person.clone()).into_object(),
+        )
+        .expect("signed in by the browser's redirect, with no code");
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(outcome.kind, "claude-login");
+    assert!(outcome.checked && outcome.expires_at.is_some());
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
