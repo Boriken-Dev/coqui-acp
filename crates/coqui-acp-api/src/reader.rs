@@ -8,9 +8,13 @@
 use core::fmt;
 use core::time::Duration;
 use std::io::Read;
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
+
+/// The HTTP client library the readers use, so a host's [`AgentFactory`] names the same version.
+pub use ureq;
 
 /// The most of an answer that is read, in bytes.
 pub const MAX_BODY_BYTES: u64 = 1 << 20;
@@ -66,6 +70,41 @@ impl Exchange {
     }
 }
 
+/// What a host installs to build the HTTP client every read here (and the readers of the harness crates) uses: it takes the
+/// configuration the reader wants (redirects, status handling, timeouts) and returns the client to send it with. A host
+/// that routes an account's traffic (a proxy, client certificates, its own certificate verifier) builds the client from
+/// that configuration there.
+///
+/// It runs on the thread that makes the read, once for each read, so a host that keeps the account in force in a
+/// thread-local sees it. An `Err` ends the read as [`ReadError::Unreachable`]; the text is not shown, since a read's errors
+/// name nothing of its request.
+pub type AgentFactory = fn(ureq::config::Config) -> Result<ureq::Agent, String>;
+
+static FACTORY: OnceLock<AgentFactory> = OnceLock::new();
+
+/// Installs the factory every read builds its client with, for the whole process. A host does it once, at start; nothing
+/// installed, a read uses the plain client, which applies the environment's proxy settings.
+///
+/// # Errors
+///
+/// The factory given, when one is already installed: it is never replaced.
+pub fn install_agent(factory: AgentFactory) -> Result<(), AgentFactory> {
+    FACTORY.set(factory)
+}
+
+/// The client for `config`: the installed factory's, else a plain `ureq` client. The one place a reader of this
+/// workspace builds a client for an address the person's account reaches.
+///
+/// # Errors
+///
+/// [`ReadError::Unreachable`] when the installed factory refused.
+pub fn agent(config: ureq::config::Config) -> Result<ureq::Agent, ReadError> {
+    match FACTORY.get() {
+        Some(factory) => factory(config).map_err(|_| ReadError::Unreachable),
+        None => Ok(ureq::Agent::new_with_config(config)),
+    }
+}
+
 /// `GET`s `url` carrying `headers`, within `timeout` as a whole, and returns whatever status answered, with its headers:
 /// a refusal (a 429 for one) carries the figures a reader wants. Redirects are not followed. The proxy settings of the
 /// environment apply, as they do to the program the account belongs to.
@@ -88,7 +127,7 @@ pub fn get_exchange(
         .max_redirects_will_error(false)
         .timeout_global(Some(timeout))
         .build();
-    let agent = ureq::Agent::new_with_config(config);
+    let agent = agent(config)?;
     let mut request = agent.get(url).header("Accept", "application/json");
     for (name, value) in headers {
         request = request.header(*name, *value);

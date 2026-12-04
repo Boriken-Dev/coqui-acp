@@ -22,6 +22,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 # `antigravity`: Antigravity's (`agy`) account and quota, from its stored login and Google's service or from its own loopback
 # port, as usage buckets.
 antigravity = [
+    "coqui-acp-api/reader",
     "dep:serde",
     "dep:time",
     "dep:ureq",

@@ -333,11 +333,17 @@ What a vendor's plan-limit reader shares; nothing in it knows a harness, a sessi
 pub const MAX_BODY_BYTES: u64 = 1 << 20;
 pub enum ReadError { BadAddress, Unreachable, Status(u16), Malformed }   // #[non_exhaustive], Display names nothing of the request
 pub fn get_json(url: &str, headers: &[(&str, &str)], timeout: Duration) -> Result<serde_json::Value, ReadError>
+pub type AgentFactory = fn(ureq::config::Config) -> Result<ureq::Agent, String>;
+pub fn install_agent(factory: AgentFactory) -> Result<(), AgentFactory>   // process-wide, once; Err hands back the factory when one is installed
+pub fn agent(config: ureq::config::Config) -> Result<ureq::Agent, ReadError>   // the installed factory's client, else a plain ureq one
+pub use ureq;
 pub fn now_seconds() -> i64
 pub fn rfc3339_seconds(text: &str) -> Option<i64>   // `Z` or an offset, a fraction dropped
 ```
 
 `get_json` is a `GET` of a plain `http(s)` address, redirects never followed (a credential in `headers` goes nowhere else), the environment's proxy settings applied, at most `MAX_BODY_BYTES` read; a status other than 200 is `Status`.
+
+**The client is the host's to supply.** Every read, and the Antigravity login reader of `coqui-acp-harness` (feature `antigravity`), builds its client with `agent(config)`. A host that routes an account's traffic (proxy, PAC, client certificates, its own verifier) calls `install_agent` once at start with a function that builds the client from the config it is given; the function runs on the reading thread at each read, so a host that keeps the account in force in a thread-local needs nothing else (the installation is process-wide because the account is per call). An `Err` ends the read as `Unreachable`. Nothing installed, a read uses `ureq::Agent::new_with_config`, which applies the environment's proxy settings. Antigravity's read of its own language server on loopback never goes through it: that address is never routed.
 
 ## Accounts (`coqui_acp_api::account`)
 

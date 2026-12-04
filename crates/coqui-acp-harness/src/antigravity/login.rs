@@ -531,7 +531,7 @@ impl AgyLogin {
         Ok(LoginReading::SignedIn(SignedIn { account, usage }))
     }
 
-    fn agent(&self) -> ureq::Agent {
+    fn agent(&self) -> Result<ureq::Agent, LoginError> {
         let config = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .max_redirects(0)
@@ -539,7 +539,10 @@ impl AgyLogin {
             .timeout_global(Some(self.settings.timeout))
             .user_agent(self.settings.user_agent.as_str())
             .build();
-        ureq::Agent::new_with_config(config)
+        coqui_acp_api::reader::agent(config).map_err(|_| LoginError {
+            step: Step::Refresh,
+            cause: Cause::Io(io::ErrorKind::Other),
+        })
     }
 
     fn usage(
@@ -549,7 +552,7 @@ impl AgyLogin {
         models: &[AcpModel],
         now: i64,
     ) -> Result<Vec<Bucket>, LoginError> {
-        let agent = self.agent();
+        let agent = self.agent()?;
         let (mut token, mut fresh) = self.token(&agent, login, now)?;
         // A stored token the service refuses before its expiry is refreshed once and the call asked again.
         let mut authorized = |this: &mut Self, call: &Call<'_>| -> Result<Vec<u8>, LoginError> {
