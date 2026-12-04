@@ -15,11 +15,10 @@ publish = false
 
 [dependencies]
 coqui-acp-api = { workspace = true, features = ["service"] }
-coqui-acp-harness.workspace = true
+coqui-acp-harness = { workspace = true, features = ["kind"] }
 
 [dev-dependencies]
 coqui-acp-api = { workspace = true, features = ["contract"] }
-coqui-acp-harness = { workspace = true, features = ["kind"] }
 guatiao-serde.workspace = true
 serde_json.workspace = true
 
