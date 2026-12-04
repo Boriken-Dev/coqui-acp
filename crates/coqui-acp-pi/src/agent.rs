@@ -33,6 +33,7 @@ pub struct PiAgent {
     settings: PiSettings,
     version: Arc<OnceLock<Option<String>>>,
     client_access: bool,
+    client_plugins: bool,
 }
 
 impl core::fmt::Debug for PiAgent {
@@ -60,7 +61,17 @@ impl PiAgent {
             settings: PiSettings::new(),
             version: Arc::new(OnceLock::new()),
             client_access: false,
+            client_plugins: false,
         }
+    }
+
+    /// Whether a client may give a session an extension through `_meta.pi.folder` (an absolute folder whose `extension.ts` is
+    /// loaded with `-e` after the permission gate). An extension is code Pi runs unasked, which can change a call after the gate approved
+    /// it, so the host that serves the client decides. Default false: a session that names some is refused.
+    #[must_use]
+    pub const fn client_plugins(mut self, allowed: bool) -> Self {
+        self.client_plugins = allowed;
+        self
     }
 
     /// Whether a client may give a session its own access through `_meta` ([`coqui_acp_harness::ACCESS_META`]), which
@@ -161,8 +172,39 @@ impl PiAgent {
         {
             launch.access = Some(access);
         }
+        if let Some(given) = request.meta.get(META_KEY) {
+            if !self.client_plugins {
+                return Err(HarnessError::Refused(
+                    "this agent takes no extensions from a client".into(),
+                ));
+            }
+            let extension = read_extension(given).map_err(HarnessError::Refused)?;
+            launch.extra_args.push("-e".into());
+            launch.extra_args.push(extension.into_os_string());
+        }
         Ok(launch)
     }
+}
+
+/// The key of a session request's `_meta` that holds the extension to load.
+pub const META_KEY: &str = "pi";
+
+/// The file of the folder `_meta.pi.folder` names that Pi loads.
+pub const META_FILE: &str = "extension.ts";
+
+/// The extension `_meta.pi` names: `{"folder": absolute path}` and nothing else, and the folder's `extension.ts` is the file.
+fn read_extension(given: &serde_json::Value) -> Result<std::path::PathBuf, String> {
+    let object = given
+        .as_object()
+        .filter(|object| object.len() == 1)
+        .ok_or("_meta.pi holds more than `folder`")?;
+    object
+        .get("folder")
+        .and_then(serde_json::Value::as_str)
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .map(|path| path.join(META_FILE))
+        .ok_or_else(|| "_meta.pi.folder is not an absolute path".to_owned())
 }
 
 impl Harness for PiAgent {
@@ -314,5 +356,51 @@ impl Conversation for PiConversation {
 
     fn close(&self) {
         self.session.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(meta: serde_json::Value) -> OpenRequest {
+        let mut request = OpenRequest::new(".");
+        request.meta = meta.as_object().cloned().unwrap_or_default();
+        request
+    }
+
+    #[test]
+    fn a_clients_extension_is_loaded_as_dash_e_only_where_the_host_allows_it() {
+        let folder = std::env::temp_dir();
+        let given = serde_json::json!({META_KEY: {"folder": folder}});
+        let refused = PiAgent::new().launch_for(&request(given.clone()));
+        assert!(matches!(refused, Err(HarnessError::Refused(_))));
+        let launch = PiAgent::new()
+            .client_plugins(true)
+            .launch_for(&request(given))
+            .unwrap();
+        assert_eq!(
+            launch.extra_args,
+            [
+                std::ffi::OsString::from("-e"),
+                folder.join(META_FILE).into_os_string()
+            ]
+        );
+        for bad in [
+            serde_json::json!({META_KEY: {"folder": "rel"}}),
+            serde_json::json!({META_KEY: {"folder": folder, "env": {}}}),
+            serde_json::json!({META_KEY: {"extensions": []}}),
+            serde_json::json!({META_KEY: {}}),
+        ] {
+            let result = PiAgent::new()
+                .client_plugins(true)
+                .launch_for(&request(bad));
+            assert!(matches!(result, Err(HarnessError::Refused(_))));
+        }
+        assert!(
+            PiAgent::new()
+                .launch_for(&request(serde_json::json!({})))
+                .is_ok()
+        );
     }
 }

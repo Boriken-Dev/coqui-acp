@@ -63,6 +63,16 @@ pub struct ProviderSettings {
     /// call runs after the gate approved it.
     #[map(default = false)]
     pub isolated: bool,
+    /// More extensions Pi loads, each an absolute path to a file, given as `-e` after the permission gate's own, so a call has
+    /// been approved before an extension sees it. An extension that rewrites a call's input changes what runs after the gate
+    /// approved it: a host loads one only to take a tool over, and one that is not the host's is for `isolated` to keep out.
+    /// A relative path is refused: Pi would look for it from the session's working directory.
+    #[map(default = Vec::new())]
+    pub extensions: Vec<String>,
+    /// Whether a client may give a session an extension through `_meta.pi.folder`, the folder's `extension.ts` loaded as `extensions` are. A host that takes
+    /// the agent's tools over to an environment sets it; off, a session that names some is refused.
+    #[map(default = false)]
+    pub allow_client_plugins: bool,
     /// The protected paths, in gitignore syntax (`!` allows, a later line wins, `~/` is the home directory): what the model
     /// may not read or change without leave. Absent takes this crate's recommendations (`coqui_acp_pi::protect::RECOMMENDED`);
     /// a list written here replaces them, so copy the ones to keep.
@@ -88,6 +98,8 @@ impl Default for ProviderSettings {
             connection: ConnectionSettings::default(),
             ask_for_reads: false,
             isolated: false,
+            extensions: Vec::new(),
+            allow_client_plugins: false,
             protected: None,
             allow_credential_roots: false,
             session: SessionSettings::default(),
@@ -154,6 +166,22 @@ impl PiProvider {
         Self::new(ProviderSettings::default())
     }
 
+    /// The reason for the first of `extensions` that is not an absolute path.
+    fn extensions_ok(&self) -> Result<(), ProviderError> {
+        match self
+            .settings
+            .extensions
+            .iter()
+            .find(|extension| !std::path::Path::new(extension).is_absolute())
+        {
+            Some(extension) => Err(ProviderError::new(
+                Status::GUATIAO_ERR_BAD_VALUE,
+                &format!("the extension `{extension}` is not an absolute path"),
+            )),
+            None => Ok(()),
+        }
+    }
+
     /// What a session starts with: the settings and the host's environment.
     fn launch(&self, environment: &Environment) -> PiLaunch {
         let mut launch = PiLaunch::new(".");
@@ -170,6 +198,10 @@ impl PiProvider {
         launch.isolated = self.settings.isolated;
         launch.allow_credential_roots = self.settings.allow_credential_roots;
         launch.protected.clone_from(&self.settings.protected);
+        for extension in &self.settings.extensions {
+            launch.extra_args.push("-e".into());
+            launch.extra_args.push(extension.into());
+        }
         for (name, value) in environment.iter() {
             launch.env.insert(name.into(), value.into());
         }
@@ -297,6 +329,7 @@ impl AcpHarness for PiProvider {
             return Err(unsupported(&why));
         }
         Self::local(&spawner)?;
+        self.extensions_ok()?;
         let mut launch = self.launch(request.environment.expose());
         let spawner = Arc::new(spawner);
         let hold = self.apply(request.account.as_ref(), &spawner, &mut launch)?;
@@ -312,12 +345,14 @@ impl AcpHarness for PiProvider {
             serving = serving.ending(move || hold.finish());
         }
         let client_access = self.settings.connection.allow_client_access;
+        let client_plugins = self.settings.allow_client_plugins;
         let session = self.settings.session.settings();
         serving.open_shared(spawner, sink, move |spawn| {
             Ok(shared(
                 PiAgent::new()
                     .settings(session)
                     .client_access(client_access)
+                    .client_plugins(client_plugins)
                     .defaults(launch)
                     .spawn(spawn),
             ))
@@ -333,6 +368,7 @@ impl AcpHarness for PiProvider {
         if let Some(why) = narrow(&requirements)? {
             return Ok(Some(why));
         }
+        self.extensions_ok()?;
         if let Some(account) = &account {
             known(&DEF, account)?;
         }
@@ -388,5 +424,40 @@ impl AcpHarness for PiProvider {
                 "this provider does not export a Pi session yet",
             ))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn extensions_follow_the_gate_as_dash_e_and_a_relative_one_is_refused() {
+        let root = std::env::temp_dir();
+        let ext = root.join("hook.ts").to_string_lossy().into_owned();
+        let provider = PiProvider::new(ProviderSettings {
+            extensions: vec![ext.clone()],
+            ..ProviderSettings::default()
+        });
+        provider.extensions_ok().unwrap();
+        let mut launch = provider.launch(&Environment::default());
+        launch.executable = std::env::current_exe().unwrap().into();
+        assert_eq!(
+            launch.extra_args,
+            [OsString::from("-e"), OsString::from(&ext)]
+        );
+        // `extra_args` come after the gate's own `-e`.
+        let args = launch
+            .launch(Some(Path::new("/g/gate.ts")), None)
+            .unwrap()
+            .args;
+        let at = |needle: &OsString| args.iter().position(|a| a == needle).unwrap();
+        assert!(at(&OsString::from("/g/gate.ts")) < at(&OsString::from(&ext)));
+        let relative = PiProvider::new(ProviderSettings {
+            extensions: vec!["hook.ts".into()],
+            ..ProviderSettings::default()
+        });
+        assert!(relative.extensions_ok().is_err());
     }
 }

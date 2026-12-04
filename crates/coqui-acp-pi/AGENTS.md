@@ -216,6 +216,8 @@ pub struct ProviderSettings {                                        // ToValue,
     #[flatten] pub connection: ConnectionSettings,   // coqui_acp_harness: `access` (None), `allow_client_access` (false: a session's `_meta` access is ignored unless true), `allow_bypass` (false), `modes` (None; here `manual`, `accept_edits`, `plan` and `bypass` are offered, never `auto`), `max_acp_version` (2), `max_sessions` (8), `max_requests` (32), `max_message_bytes` (64 MiB) and the optional limits listed under `coqui_acp_harness` "Settings"; every key is written flat, beside this struct's own
     pub ask_for_reads: bool,             // false
     pub isolated: bool,                  // false: Pi loads only the gate (--no-extensions --no-mcp)
+    pub extensions: Vec<String>,         // empty: absolute paths, each loaded as `-e` after the gate (before the caller's `extra_args`); a relative one is BAD_VALUE
+    pub allow_client_plugins: bool,      // false: a session `_meta.pi` (`{"folder": absolute path}`, nothing else) is refused; true loads the folder's `extension.ts` as `extensions` are
     pub protected: Option<Vec<String>>,  // None: the recommended list; a list replaces it
     pub allow_credential_roots: bool,    // false: a working directory that holds the places credentials are kept in is refused
     #[flatten] pub session: SessionSettings,   // how each session reads Pi's output, waits for it and ends it
