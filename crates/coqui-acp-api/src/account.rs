@@ -432,6 +432,9 @@ pub struct AccountKindInfo {
     /// can be used as. Empty: only this harness takes it.
     #[map(default)]
     pub provides: Vec<String>,
+    /// The account is an API key or auth token, read by its key's rate-limit headers, not a sign-in.
+    #[map(default)]
+    pub key: bool,
 }
 
 impl AccountKindInfo {
@@ -451,7 +454,16 @@ impl AccountKindInfo {
             renews: false,
             notices: Vec::new(),
             provides: Vec::new(),
+            key: false,
         }
+    }
+
+    /// The same kind, marked (or not) as an API key or auth token, read by its key's rate-limit headers and not a
+    /// sign-in.
+    #[must_use]
+    pub fn key(mut self, key: bool) -> Self {
+        self.key = key;
+        self
     }
 
     /// The same kind, providing these standards.

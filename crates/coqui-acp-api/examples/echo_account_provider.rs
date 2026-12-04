@@ -178,6 +178,7 @@ fn offer(settings: &EchoSettings) -> AccountOffer {
     file.renews = true;
     file.notices = vec!["the login file can be read by what the agent runs".into()];
     let mut key = AccountKindInfo::new(KEY_KIND, "Echo key").provides(["echo-api"]);
+    key.key = true;
     key.description = "A key the echo takes in a variable.".into();
     key.settings = schema(&json!({
         "type": "object",

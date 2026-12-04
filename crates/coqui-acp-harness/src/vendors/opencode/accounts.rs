@@ -153,6 +153,7 @@ pub static DEF: HarnessDef = HarnessDef {
             home_variable: Some("XDG_DATA_HOME"),
             file: Some((AUTH_FILE, "auth_json")),
             renew_unsupported: "OpenCode refreshes a sign-in itself when it needs one; it has no command that does so without a model turn",
+            key: false,
         },
         KindDef {
             id: API_KEY,
@@ -189,6 +190,7 @@ pub static DEF: HarnessDef = HarnessDef {
             home_variable: Some("XDG_DATA_HOME"),
             file: None,
             renew_unsupported: "a key is not renewed",
+            key: true,
         },
         KindDef {
             id: PROVIDER_KEY,
@@ -223,6 +225,7 @@ pub static DEF: HarnessDef = HarnessDef {
             home_variable: Some("XDG_DATA_HOME"),
             file: None,
             renew_unsupported: "a key is not renewed",
+            key: true,
         },
     ],
     own_standard: Some(standard::OPENCODE),

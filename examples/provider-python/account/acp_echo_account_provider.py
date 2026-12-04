@@ -95,6 +95,7 @@ def _offer(logins: bool, usage: bool) -> Dict[str, Any]:
             "renews": False,
             "notices": [],
             "provides": ["echo-api"],
+            "key": True,
         },
     ]
     methods: List[Dict[str, Any]] = []

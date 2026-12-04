@@ -236,6 +236,7 @@ fn environment(
     }
     kind.endpoints = vec![slot];
     kind.history_portable = true;
+    kind.key = matches!(id, API_KEY | AUTH_TOKEN);
     kind.notices = vec![
         "the credential is in the environment of every program the agent runs".to_string(),
         "the person's own user settings (apiKeyHelper, an env block) are not loaded, as a stored login in their configuration directory could outrank the credential; the entry's setting_sources says otherwise".to_string(),
@@ -756,6 +757,17 @@ mod tests {
             .iter()
             .find(|(n, _)| n == name)
             .map(|(_, v)| v.clone())
+    }
+
+    #[test]
+    fn only_the_key_and_the_gateway_token_say_they_are_keys() {
+        let catalog = catalog();
+        for id in [LOGIN, CONSOLE, OAUTH_TOKEN, HARNESS_LOGIN] {
+            assert!(!catalog.kind(id).expect(id).key, "{id}");
+        }
+        for id in [API_KEY, AUTH_TOKEN] {
+            assert!(catalog.kind(id).expect(id).key, "{id}");
+        }
     }
 
     #[test]

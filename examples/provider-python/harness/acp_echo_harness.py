@@ -836,6 +836,7 @@ def _catalog() -> Dict[str, Any]:
             "renews": False,
             "notices": [],
             "provides": ["echo-api"],
+            "key": True,
         },
     ]
     return {"kinds": kinds, "logins": [], "credential_variables": list(VARIABLES), "accepts": ACCEPTS}

@@ -216,6 +216,7 @@ fn full() -> AccountCatalog {
         "A key saved by `codex login --with-api-key` in `auth.json` of Codex's home directory.",
         schema_of::<ApiKeySettings>(),
     );
+    key.key = true;
     key.endpoints = vec![
         EndpointSlot::new(MODEL_API)
             .key("openai_base_url")
@@ -840,6 +841,15 @@ mod tests {
 
     fn settings(json: &Value) -> GValue {
         coqui_acp_harness::provider::schema(json)
+    }
+
+    #[test]
+    fn only_the_api_key_says_it_is_a_key() {
+        let catalog = catalog();
+        assert!(catalog.kind(API_KEY).expect("key").key);
+        for id in [CHATGPT, ACCESS_TOKEN, HARNESS_LOGIN] {
+            assert!(!catalog.kind(id).expect(id).key, "{id}");
+        }
     }
 
     #[test]

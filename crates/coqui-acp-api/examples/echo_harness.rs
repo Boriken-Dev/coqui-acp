@@ -1200,6 +1200,7 @@ fn catalog() -> AccountCatalog {
     file.renews = true;
     file.notices = vec!["the login file can be read by what the agent runs".into()];
     let mut key = AccountKindInfo::new(KEY_KIND, "Echo key");
+    key.key = true;
     key.description = "A key the echo takes in a variable.".into();
     key.settings = schema(&json!({
         "type": "object",

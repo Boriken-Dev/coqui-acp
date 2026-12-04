@@ -151,6 +151,8 @@ pub struct KindDef {
     pub file: Option<(&'static str, &'static str)>,
     /// Why it cannot be renewed with no model turn, when `renews` is false.
     pub renew_unsupported: &'static str,
+    /// Whether it is an API key or auth token (see [`AccountKindInfo::key`]).
+    pub key: bool,
 }
 
 /// One harness: how it starts and what accounts it takes.
@@ -268,6 +270,7 @@ impl KindDef {
         info.history_portable = self.history_portable;
         info.state_dir = self.state_dir;
         info.renews = self.renews;
+        info.key = self.key;
         info.notices = self.notices.iter().map(|n| (*n).to_string()).collect();
         info.provides = self.provides.iter().map(|s| (*s).to_string()).collect();
         info

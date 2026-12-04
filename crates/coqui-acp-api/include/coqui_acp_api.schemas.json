@@ -3039,6 +3039,11 @@
               },
               "description": "The standards an account of this kind provides, each an id of [`crate::standard`]: what it can be used as. Empty: only this harness takes it.",
               "default": []
+            },
+            "key": {
+              "type": "boolean",
+              "description": "The account is an API key or auth token, read by its key's rate-limit headers, not a sign-in.",
+              "default": false
             }
           },
           "additionalProperties": false,
@@ -3433,6 +3438,11 @@
         },
         "description": "The standards an account of this kind provides, each an id of [`crate::standard`]: what it can be used as. Empty: only this harness takes it.",
         "default": []
+      },
+      "key": {
+        "type": "boolean",
+        "description": "The account is an API key or auth token, read by its key's rate-limit headers, not a sign-in.",
+        "default": false
       }
     },
     "additionalProperties": false,
@@ -3942,6 +3952,11 @@
               },
               "description": "The standards an account of this kind provides, each an id of [`crate::standard`]: what it can be used as. Empty: only this harness takes it.",
               "default": []
+            },
+            "key": {
+              "type": "boolean",
+              "description": "The account is an API key or auth token, read by its key's rate-limit headers, not a sign-in.",
+              "default": false
             }
           },
           "additionalProperties": false,

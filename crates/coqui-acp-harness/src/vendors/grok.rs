@@ -180,6 +180,7 @@ pub static DEF: HarnessDef = HarnessDef {
             home_variable: Some("GROK_HOME"),
             file: Some((AUTH_FILE, "auth_json")),
             renew_unsupported: "",
+            key: false,
         },
         KindDef {
             id: API_KEY,
@@ -206,6 +207,7 @@ pub static DEF: HarnessDef = HarnessDef {
             home_variable: Some("GROK_HOME"),
             file: None,
             renew_unsupported: "a key is not renewed",
+            key: true,
         },
         KindDef {
             id: OIDC,
@@ -233,6 +235,7 @@ pub static DEF: HarnessDef = HarnessDef {
             home_variable: Some("GROK_HOME"),
             file: Some((AUTH_FILE, "auth_json")),
             renew_unsupported: "",
+            key: false,
         },
     ],
     own_standard: Some(standard::GROK),

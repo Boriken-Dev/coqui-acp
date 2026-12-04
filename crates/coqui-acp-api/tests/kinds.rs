@@ -481,6 +481,7 @@ fn every_models_keys_are_pinned() {
                 "endpoints",
                 "history_portable",
                 "id",
+                "key",
                 "notices",
                 "provides",
                 "renews",
@@ -877,4 +878,20 @@ fn the_requirement_names_are_pinned() {
             "AGENTS.md lacks {name}"
         );
     }
+}
+
+#[test]
+fn a_kind_description_without_key_reads_as_not_a_key_and_the_builder_sets_it() {
+    let mut older = Map::new();
+    older.set("id", "a-login");
+    older.set("title", "A login");
+    let read =
+        AccountKindInfo::from_value(&Value::from(older)).expect("an older description reads");
+    assert!(!read.key);
+    assert!(!AccountKindInfo::new("a", "A").key);
+    let key = AccountKindInfo::new("k", "K").key(true);
+    assert!(key.key);
+    let written = coqui_acp_api::guatiao::ToValue::to_value(&key).expect("it writes");
+    let again = AccountKindInfo::from_value(&written).expect("it reads back");
+    assert!(again.key);
 }

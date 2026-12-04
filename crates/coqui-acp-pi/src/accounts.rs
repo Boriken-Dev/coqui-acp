@@ -195,6 +195,7 @@ pub static DEF: HarnessDef = HarnessDef {
             home_variable: Some("PI_CODING_AGENT_DIR"),
             file: None,
             renew_unsupported: "a key is not renewed",
+            key: true,
         },
         KindDef {
             id: OAUTH,
@@ -218,6 +219,7 @@ pub static DEF: HarnessDef = HarnessDef {
             home_variable: Some("PI_CODING_AGENT_DIR"),
             file: Some(("auth.json", "auth_json")),
             renew_unsupported: "Pi refreshes a sign-in itself, under a lock, when it needs one; it has no command that does so without a model turn",
+            key: false,
         },
     ],
     own_standard: Some(standard::PI),
@@ -313,6 +315,8 @@ mod tests {
             [standard::PI]
         );
         assert!(catalog.kind(API_KEY).expect("key").provides.is_empty());
+        assert!(catalog.kind(API_KEY).expect("key").key);
+        assert!(!catalog.kind(OAUTH).expect("sign-in").key);
         assert!(DEF.kinds.iter().all(KindDef::provides_some));
         for slot in catalog.accepts.iter().flat_map(|a| &a.slots) {
             assert!(catalog.kind(&slot.kind).is_some());
