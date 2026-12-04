@@ -1,0 +1,8 @@
+{
+  "token": {
+    "access_token": "fixture-access-token",
+    "refresh_token": "fixture-refresh-token"
+  },
+  "id_token_email": "person@example.test",
+  "auth_method": "consumer"
+}

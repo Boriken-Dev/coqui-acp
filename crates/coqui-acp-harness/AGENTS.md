@@ -183,19 +183,19 @@ Accounts (each harness's `DEF` is data; the catalog, the schemas and the checks 
 | grok | `grok-login` | `auth_json` | `GROK_HOME` = state_dir, `auth.json`; settings `proxy_base_url`, `xai_api_base_url` | yes | yes | `grok models` |
 | grok | `xai-api-key` | `api_key` | `XAI_API_KEY`; `GROK_HOME` = state_dir, which holds no `auth.json` or `config.toml` to override the key or its endpoints | yes | no | no |
 | grok | `grok-oidc` | `auth_json` (optional) | `GROK_OIDC_ISSUER`, `GROK_OIDC_CLIENT_ID`, `GROK_HOME`, `auth.json`; settings `issuer`, `client_id`, `proxy_base_url` | yes | yes | `grok models` |
-| antigravity | none beyond `harness-login` (signed in by the method `start`) | | | | | |
+| antigravity | none beyond `harness-login` (signed in by `sign_in` with feature `antigravity`) | | | | | |
 
 The harness lists no login method and no kind renews (`accounts::catalog`); it has no `login`, `renew`, `models` or `usage` and takes no keeper. The account provider (below) lists the methods.
 
-Login methods (Grok only): `device` (`grok login`, steps `open_url` with the code, remote), `browser` (`grok login --oauth`, loopback so not remote), `api-key` (asks for the key, checks it with `grok models`, `checked`). A sign-in runs the CLI in the login's directory on a thread of its own, so a cancel or the timeout answers `GUATIAO_ERR_GONE` (`login cancelled`, `login timed out`) within two seconds with the program killed; a key the CLI did not accept is `GUATIAO_ERR_BAD_VALUE` `login refused: ...` with no word of the CLI's output; the key is never in an argument. Antigravity's one method, `start` (`vendors::antigravity::START`, "Start Antigravity to sign in", makes `harness-login`), starts `agy acp` in the sign-in's directory, sends `initialize` and `session/new` and ends it: an answer to both is a signed-in login (`checked`), and an error or no answer is asked of the person as a form that says to start Antigravity, sign in there and continue, then tried again until it opens or the person cancels or the timeout passes; no credential is read or kept, and `agy acp --login`'s prompts, token location and Credential Manager use were not measured. Every other `login` is `GUATIAO_ERR_UNSUPPORTED`: Grok's identity-provider sign-in, which needs a provider to answer. `grok-external` (`GROK_AUTH_PROVIDER_COMMAND`, a program named in settings) is not a kind until the owner decides.
+Login methods (Grok only): `device` (`grok login`, steps `open_url` with the code, remote), `browser` (`grok login --oauth`, loopback so not remote), `api-key` (asks for the key, checks it with `grok models`, `checked`). A sign-in runs the CLI in the login's directory on a thread of its own, so a cancel or the timeout answers `GUATIAO_ERR_GONE` (`login cancelled`, `login timed out`) within two seconds with the program killed; a key the CLI did not accept is `GUATIAO_ERR_BAD_VALUE` `login refused: ...` with no word of the CLI's output; the key is never in an argument. Every other `login` is `GUATIAO_ERR_UNSUPPORTED`: Grok's identity-provider sign-in, which needs a provider to answer. `grok-external` (`GROK_AUTH_PROVIDER_COMMAND`, a program named in settings) is not a kind until the owner decides.
 
 ### Account provider (`StdioAccounts`; Grok's is `GrokAccounts`, id `grok_accounts`)
 
 Offered by the same library file as the harnesses (`examples/stdio_provider.rs`); `AccountContract` holds it to the kind for each Grok kind (`tests/stdio.rs`, with `.program(true)` so the suite starts `fake_stdio_cli`). It runs no agent. `accounts::Keeping` is what it does with a `HarnessDef`, which `coqui-acp-pi`'s account provider uses too.
 
-- `offers`: the kinds of the harness's table that provide a standard (Grok's three; Antigravity none, and its `login` takes only the method `start`), the login methods above, the automatic `local` account (the harness's own login: `offers().local`), and no usage kind: its accounts report no plan usage, so `usage` answers `AccountUsage::unsupported`, and the agent lists its models in its session, so `models` answers unknown with that reason (`Keeping::models`). Every call refuses `BAD_VALUE` an id that is not one and a kind it does not list, **including a kind of another provider that provides the same standard**.
+- `offers`: the kinds of the harness's table that provide a standard (Grok's three), the login methods above, the automatic `local` account (the harness's own login: `offers().local`), and no usage kind: its accounts report no plan usage, so `usage` answers `AccountUsage::unsupported`, and the stdio default leaves the agent to list its models in its session, so `models` answers unknown with that reason (`Keeping::models`). Every call refuses `BAD_VALUE` an id that is not one and a kind it does not list, **including a kind of another provider that provides the same standard**.
 - `renew`: runs the harness's renewal program (`grok models`) on the account's directory, then looks at the file: a changed file is the new credentials, an unchanged one `not_renewed_because`, a missing, blank or another account's one `GUATIAO_ERR_GONE`. The directory is **looked at, never filled from the grant**, so a host that wants the grant's copy there lets a harness start on the account first. A renewal that leaves the login of another account in `auth.json` is refused `BAD_VALUE` and the grant's copy put back.
-- `signed_in`: whether the harness's own login exists, from its `StdioDef::signed_in`, with nothing started, no network and no secret in the answer; `StdioAccountSettings::signed_in_timeout_ms` bounds a keyring. Grok: `XAI_API_KEY` or `GROK_CODE_XAI_API_KEY` set and not empty, or `auth.json` in `GROK_HOME` holding something (`GROK_HOME` unset: `.grok` below the home is assumed, not measured, so a missing file there is `unknown`). OpenCode: a provider-key variable (`opencode::accounts::KEY_VARIABLES`) or `OPENCODE_AUTH_CONTENT` set and not empty, or `opencode/auth.json` in `XDG_DATA_HOME` (else `.local/share` below the home) holding something. Antigravity (feature `antigravity`): a whole sign-in in the keyring entry `gemini`/`antigravity` or in a file under `.gemini` below the home, as `AgyLogin` reads them, with no refresh and no request; a keyring that does not answer in time, and no file with the login, is `unknown`; without the feature it answers `unknown`.
+- `signed_in`: whether the harness's own login exists, from its `StdioDef::signed_in`, with nothing started, no network and no secret in the answer; `StdioAccountSettings::signed_in_timeout_ms` bounds a keyring. Grok: `XAI_API_KEY` or `GROK_CODE_XAI_API_KEY` set and not empty, or `auth.json` in `GROK_HOME` holding something (`GROK_HOME` unset: `.grok` below the home is assumed, not measured, so a missing file there is `unknown`). OpenCode: a provider-key variable (`opencode::accounts::KEY_VARIABLES`) or `OPENCODE_AUTH_CONTENT` set and not empty, or `opencode/auth.json` in `XDG_DATA_HOME` (else `.local/share` below the home) holding something.
 - `watch`: for a kind that rotates and keeps a file, looks at `auth.json` every `renew_poll_ms` through the spawner and tells the keeper `renewed` or `lost`, once each; a half-written file is neither. An account that holds no login yet (`grok-oidc` without `auth_json`) is `UNSUPPORTED`.
 
 ## Stream (`coqui_acp_harness::stream`)
@@ -370,6 +370,29 @@ pub fn custom_option(label: &str, offered: &[Mode]) -> ConfigOption     // a sta
 ```
 
 How much a harness asks, named once so a client shows one control over every translator. A translator offers only the modes its tool has, and a mode in use is always listed. Each translator's table of what a mode sets is in its own header: `coqui-acp-claude` (`permissionMode`) and `coqui-acp-codex` (approval policy, sandbox, reviewer, collaboration mode).
+
+## Antigravity account provider (`coqui_acp_harness::vendors::antigravity`)
+
+```rust
+pub const SIGN_IN: &str = "sign_in";  // "Sign in to Antigravity", produces harness-login
+pub struct AntigravityAccounts;      // AccountProvider, id antigravity_accounts
+impl AntigravityAccounts { pub fn new(settings: AgySettings) -> Self; }
+pub struct AgySettings { pub executable: Option<String>, pub search_path: Option<String>,
+    pub renew_poll_ms: u64, pub command_timeout_ms: u64, pub login_args: Vec<String>,
+    pub login_poll_ms: u64, pub login_hosts: Vec<String>, pub home: Option<String>,
+    pub gemini_dir: Option<String>, pub keyring: bool, pub keyring_timeout_ms: u64,
+    pub client_program: Option<String>, pub token_url: String, pub userinfo_url: String,
+    pub service: Option<String>, pub consumer_service: String, pub gcp_service: String,
+    pub user_agent: String, pub timeout_ms: u64, pub max_answer_bytes: u64 }
+impl AgySettings { pub fn read_login(&self, models: &[AcpModel]) -> Result<LoginReading, LoginError>; }
+```
+
+Enable `kind` and `antigravity` for the account provider's `AgySettings` configuration and sign-in. With `kind` alone, the provider offers the automatic account and reports its sign-in state as unknown. `AntigravityProvider` links to it and shares `executable`.
+
+- `login` reads the stored login and labels the automatic `local` account with the available email or name. If none is readable, it runs `agy acp --login` through the host's spawner, opens a page on `login_hosts` (`accounts.google.com` by default) and relays the requested authorization code through a secret form and the child's stdin. The process ends once the login is stored. An exit with no stored login is `BAD_VALUE`. The account's credentials are kept by Antigravity.
+- `signed_in` checks the keyring (enabled by default, bounded by `keyring_timeout_ms`, 5000) and the login files under `gemini_dir` or the `.gemini` folder under `home` (default from the query environment), without a process, a refresh or an HTTP request.
+- `models` runs `agy models` for `harness-login` and caches a successful listing for ten minutes; an absent program is `not_installed`. `executable` wins, followed by `agy` on the host's `search_path`, followed by the bare program name. A watch polls every `renew_poll_ms` (30000), a command is bounded by `command_timeout_ms` (60000), and a sign-in checks for the stored login every `login_poll_ms` (1000).
+- `AgySettings::read_login` reads through an `AgyLogin` shared by callers with matching reader settings. `client_program` overrides the OAuth client source. Address and HTTP defaults follow `LoginSettings` below (15000 ms and 4194304 bytes per request).
 
 ## Antigravity (`coqui_acp_harness::antigravity`, feature `antigravity`)
 

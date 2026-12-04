@@ -12,13 +12,14 @@ use std::process::Command;
 use std::sync::mpsc;
 use std::time::Duration;
 
+#[cfg(feature = "antigravity")]
+use coqui_acp_api::LoginPrompter;
 use coqui_acp_api::contract::{AccountContract, Contract};
 use coqui_acp_api::guatiao::library::{Object, ProviderError, Registry};
-use coqui_acp_api::guatiao::{Map, Value};
+use coqui_acp_api::guatiao::{List, Map, Value};
 use coqui_acp_api::{
     AccountGrant, AccountKeeper, AccountLoss, AccountProvider, AccountRenewal, AcpHarness,
-    ChannelSink, Credentials, Environment, LoginPrompter, ProcessSpawner, StartRequest,
-    WatchRequest,
+    ChannelSink, Credentials, Environment, ProcessSpawner, StartRequest, WatchRequest,
 };
 use coqui_acp_harness::LocalSpawner;
 use coqui_acp_harness::stdio::StdioDef;
@@ -78,6 +79,7 @@ fn run_suite(side: &str, harness: &str, kind: &str, logins: bool) -> String {
         .env("USERPROFILE", &dir)
         .env("ACP_HARNESS_CHECK_HOME", &dir)
         .env("COQUI_ACP_FAKE_STDIO_LOG", &log)
+        .env("NO_PROXY", "127.0.0.1")
         .env("STDIO_CASE_SIDE", side)
         .env("STDIO_CASE_HARNESS", harness)
         .env("STDIO_CASE_KIND", kind)
@@ -138,6 +140,13 @@ fn antigravity_keeps_every_rule_of_the_kind() {
     run_suite("harness", "antigravity", "harness-login", false);
 }
 
+#[cfg(feature = "antigravity")]
+#[test]
+fn antigravity_accounts_keep_every_rule_of_the_account_kind() {
+    let logged = run_suite("accounts", "antigravity", "harness-login", true);
+    assert!(logged.contains("models"), "{logged}");
+}
+
 #[test]
 fn grok_accounts_keep_every_rule_of_the_account_kind_for_each_kind_and_login() {
     for kind in ["grok-login", "xai-api-key", "grok-oidc"] {
@@ -164,17 +173,34 @@ fn the_suite_inside() {
     settings.set("executable", Value::from(fake().as_str()));
     let outcome = if side == "accounts" {
         settings.set("renew_poll_ms", 100);
+        if harness == "antigravity" {
+            let home = PathBuf::from(std::env::var_os("ACP_HARNESS_CHECK_HOME").expect("a home"));
+            let gemini = home.join(".gemini");
+            std::fs::create_dir_all(&gemini).expect("a login directory");
+            let login = gemini.join("jetski-standalone-oauth-token");
+            settings.set("home", Value::from(home.to_str().expect("a UTF-8 path")));
+            settings.set("keyring", false);
+            settings.set("login_poll_ms", 50);
+            let args = ["acp", "--login", login.to_str().expect("a UTF-8 path")];
+            settings.set("login_args", args.into_iter().collect::<List>());
+            settings.set("userinfo_url", "http://127.0.0.1:9/userinfo");
+            settings.set("service", "http://127.0.0.1:9");
+        }
         let provider = registry
             .offer::<dyn AccountProvider>(accounts_id)
             .expect("the library offers it")
             .expect("its table is this kind")
             .instantiate(&Value::from(settings))
             .expect("the settings are taken");
-        let outcome = AccountContract::new(format!("stdio accounts {harness} {kind}"))
+        let contract = AccountContract::new(format!("stdio accounts {harness} {kind}"))
             .logins(logins)
-            .account(kind)
-            .program(true)
-            .run(&provider);
+            .program(true);
+        let contract = if harness == "antigravity" {
+            contract
+        } else {
+            contract.account(kind)
+        };
+        let outcome = contract.run(&provider);
         drop(provider);
         outcome
     } else {
@@ -500,8 +526,10 @@ fn a_half_written_login_is_never_reported_as_a_renewal() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[cfg(feature = "antigravity")]
 struct NoPrompter;
 
+#[cfg(feature = "antigravity")]
 impl LoginPrompter for NoPrompter {
     fn say(&self, _text: &str) -> Result<(), ProviderError> {
         Ok(())
@@ -535,9 +563,10 @@ fn the_harness_lists_no_login_and_no_renewal() {
     assert!(catalog.kinds.iter().all(|kind| !kind.renews));
 }
 
+#[cfg(feature = "antigravity")]
 #[test]
-fn antigravity_keeps_no_account_file_and_signs_in_only_by_starting_the_program() {
-    let accounts = accounts_of(&antigravity::STDIO);
+fn antigravity_offers_its_own_sign_in_method() {
+    let accounts = antigravity::AntigravityAccounts::new(Default::default());
     let offer = accounts.offers().expect("offers");
     assert!(
         offer.kinds.is_empty(),
@@ -545,13 +574,13 @@ fn antigravity_keeps_no_account_file_and_signs_in_only_by_starting_the_program()
         offer.kinds
     );
     assert_eq!(offer.logins.len(), 1, "{:?}", offer.logins);
-    assert_eq!(offer.logins[0].id, "start");
-    assert_eq!(offer.logins[0].title, "Start Antigravity to sign in");
+    assert_eq!(offer.logins[0].id, "sign_in");
+    assert_eq!(offer.logins[0].title, "Sign in to Antigravity");
     assert_eq!(offer.logins[0].produces, coqui_acp_api::HARNESS_LOGIN);
     let dir = scratch("agy");
     let error = accounts
         .login(
-            coqui_acp_api::LoginRequest::new("device", dir.to_str().expect("text")),
+            coqui_acp_api::LoginRequest::new("start", dir.to_str().expect("text")),
             LocalSpawner::new().files(&dir).into_object(),
             NoPrompter.into_object(),
         )

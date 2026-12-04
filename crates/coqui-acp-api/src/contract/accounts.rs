@@ -336,9 +336,9 @@ pub(super) fn provided_by(info: &AccountKindInfo, settings: &Value) -> Vec<Strin
 }
 
 /// What every login method is held to.
-pub(super) fn login_rules(kinds: &[AccountKindInfo], logins: &[LoginMethodInfo]) -> Outcome {
+pub(super) fn login_rules(offer: &crate::AccountOffer) -> Outcome {
     let mut methods = Vec::new();
-    for login in logins {
+    for login in &offer.logins {
         ensure!(!login.id.is_empty(), "a login method has no id");
         ensure!(
             !methods.contains(&&login.id),
@@ -347,7 +347,7 @@ pub(super) fn login_rules(kinds: &[AccountKindInfo], logins: &[LoginMethodInfo])
         );
         methods.push(&login.id);
         ensure!(
-            kinds.iter().any(|kind| kind.id == login.produces),
+            offer.takes(&login.produces),
             "{} produces {}, which no listed kind is",
             login.id,
             login.produces
@@ -814,6 +814,8 @@ pub(super) type LoginCall<'a> = dyn Fn(
 pub(super) struct SignIn<'a> {
     /// Whether the provider offers any login method; when not, `login` must refuse.
     pub offers: bool,
+    /// Whether this provider offers the program's automatic account.
+    pub local: bool,
     /// The methods it lists.
     pub methods: &'a [LoginMethodInfo],
     /// Checks the methods that produce this kind alone.
@@ -874,20 +876,26 @@ pub(super) fn sign_in(place: &Place, held: &SignIn<'_>) -> Outcome {
                 .timeout_ms(timeout_ms))
         };
 
-        // It completes, and what it made is held to the provider's own rules.
-        let dir = place.scratch()?;
-        let (watch, spawner, prompter) = host::login_in(&dir, Script::default());
-        let outcome = (held.login)(request(&dir, 300_000)?, spawner, prompter)
-            .map_err(|e| format!("{label}: login: {}", why(&e)))?;
-        ensure!(
-            watch.spawner_destroyed() && watch.prompter_destroyed(),
-            "{label}: login answered with an object it was handed alive"
-        );
-        ensure!(
-            !watch.said().contains(CANARY),
-            "{label}: a secret the person typed was shown back to them"
-        );
-        (held.made)(method, &outcome, &watch)?;
+        let completes = || -> Outcome {
+            let dir = place.scratch()?;
+            let (watch, spawner, prompter) = host::login_in(&dir, Script::default());
+            let outcome = (held.login)(request(&dir, 300_000)?, spawner, prompter)
+                .map_err(|e| format!("{label}: login: {}", why(&e)))?;
+            ensure!(
+                watch.spawner_destroyed() && watch.prompter_destroyed(),
+                "{label}: login answered with an object it was handed alive"
+            );
+            ensure!(
+                !watch.said().contains(CANARY),
+                "{label}: a secret the person typed was shown back to them"
+            );
+            (held.made)(method, &outcome, &watch)?;
+            Ok(())
+        };
+        let shared_login = held.local && method.produces == HARNESS_LOGIN;
+        if !shared_login {
+            completes()?;
+        }
 
         // The person cancels at the first thing shown.
         let dir = place.scratch()?;
@@ -1005,6 +1013,10 @@ pub(super) fn sign_in(place: &Place, held: &SignIn<'_>) -> Outcome {
                     "{label}: a login that ran out of time never let go of what it was handed"
                 );
             }
+        }
+        // Completing a local sign-in would give the cancellation probes a stored login.
+        if shared_login {
+            completes()?;
         }
     }
     ensure!(

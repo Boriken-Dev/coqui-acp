@@ -174,7 +174,7 @@ fn offers(contract: &AccountContract, provider: &dyn AccountProvider) -> Outcome
         "offers() answered differently on a second call"
     );
     ensure!(
-        !offer.kinds.is_empty(),
+        offer.local || !offer.kinds.is_empty(),
         "the provider offers no kind of account"
     );
     kind_rules(&offer.kinds)?;
@@ -185,7 +185,7 @@ fn offers(contract: &AccountContract, provider: &dyn AccountProvider) -> Outcome
             info.id
         );
     }
-    login_rules(&offer.kinds, &offer.logins)?;
+    login_rules(&offer)?;
     let mut listed = Vec::new();
     for id in &offer.usage {
         ensure!(
@@ -235,7 +235,7 @@ fn signs_in(contract: &AccountContract, provider: &dyn AccountProvider, place: &
             "{label}: the sign-in's program was handed a secret the person typed on its command line"
         );
         ensure!(
-            offer.kind(&outcome.kind).is_some(),
+            offer.takes(&outcome.kind),
             "{label}: it made a kind the provider does not list"
         );
         ensure!(
@@ -244,10 +244,17 @@ fn signs_in(contract: &AccountContract, provider: &dyn AccountProvider, place: &
             method.produces,
             outcome.kind
         );
-        ensure!(
-            !outcome.credentials.expose().is_empty(),
-            "{label}: it made an account with no credentials"
-        );
+        if outcome.kind == HARNESS_LOGIN && offer.local {
+            ensure!(
+                outcome.credentials.expose().is_empty(),
+                "{label}: a local login returned credentials"
+            );
+        } else {
+            ensure!(
+                !outcome.credentials.expose().is_empty(),
+                "{label}: it made an account with no credentials"
+            );
+        }
         let shown = format!(
             "{} {:?}",
             super::json::to_json(&outcome.settings),
@@ -263,6 +270,7 @@ fn signs_in(contract: &AccountContract, provider: &dyn AccountProvider, place: &
         place,
         &SignIn {
             offers: contract.logins,
+            local: offer.local,
             methods: &offer.logins,
             only: contract.kind.as_deref(),
             login: &login,

@@ -518,6 +518,19 @@ fn models() -> ! {
     exit(0)
 }
 
+fn agy_login(path: &str) -> ! {
+    println!("https://accounts.google.com/o/oauth2/auth?client_id=fixture");
+    println!("Paste the authorization code shown in your browser:");
+    let mut code = String::new();
+    if std::io::stdin().read_line(&mut code).is_err() || code.trim().is_empty() {
+        exit(1);
+    }
+    std::thread::sleep(Duration::from_millis(650));
+    let login = include_str!("../tests/fixtures/antigravity_login.json");
+    std::fs::write(path, login).expect("store the fixture login");
+    exit(0)
+}
+
 fn text_of(prompt: &Value) -> String {
     prompt
         .as_array()
@@ -687,6 +700,7 @@ fn main() {
     match words.as_slice() {
         ["login", rest @ ..] => login(rest),
         ["models"] => models(),
+        ["acp", "--login", path] => agy_login(path),
         ["agent", "stdio"] | ["acp"] => agent(),
         ["auth", "list"] => auth_list(),
         ["auth", "login", rest @ ..] => auth_login(rest),

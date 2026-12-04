@@ -382,7 +382,7 @@ pub trait AccountKeeper: Send + Sync {
 pub trait LoginPrompter: Send + Sync {
     fn say(&self, text: &str) -> Result<(), ProviderError>;
     fn open_url(&self, open: OpenUrl) -> Result<(), ProviderError>;            // OpenUrl { url, user_code: Option<String>, expires_ms: Option<u64> }
-    fn ask(&self, form: LoginForm) -> Result<LoginAnswer, ProviderError>;      // LoginForm { title, schema } (LoginForm::secret(title, key): one required sensitive text); LoginAnswer { values: Value, secrets: Secret<Credentials> }
+    fn ask(&self, form: LoginForm) -> Result<LoginAnswer, ProviderError>;      // LoginForm { title, schema } (LoginForm::secret(title, key) or LoginForm::secret_described(title, key, label, description): one required sensitive text answered under key); LoginAnswer { values: Value, secrets: Secret<Credentials> }
     fn cancelled(&self) -> Result<bool, ProviderError>;
 }
 ```
@@ -413,7 +413,7 @@ pub trait LoginPrompter: Send + Sync {
 
 An account provider owns accounts. It is not an ACP harness and runs no agent: it signs a person in, renews and watches the credentials it made, reports how much of the account's plan is used, and lists the models the account may use. A harness **accepts** standards (`AccountCatalog::accepts`); an account provider **provides** them (`AccountKindInfo::provides`), and a host lists an account for a harness exactly when the two lists meet. The host owns which accounts exist, their secrets at rest and who holds one. Every method is required (a provider with nothing to say answers so: `usage` "not offered", `models` unknown with its reason, `signed_in` unknown with its reason); the harness kind has none of them.
 
-**The automatic `local` account.** A provider whose program has a login of its own (the `harness-login` kind, `HARNESS_LOGIN`) says so with `offers().local`, and a host lists an account named `LOCAL_ACCOUNT` (`local`) of that kind for the harness without anyone adding it. It is not one of `offers().kinds` (the provider cannot sign in to it); `usage` and `models` accept a grant of that kind, and answer for the program run on the configuration as it stands with nothing applied. A provider that offers none refuses such a grant as a kind it does not list.
+**The automatic `local` account.** A provider whose program has a login of its own (the `harness-login` kind, `HARNESS_LOGIN`) says so with `offers().local`, and a host lists an account named `LOCAL_ACCOUNT` (`local`) of that kind for the harness without anyone adding it. Its kind is represented by `offers().local`. A provider may offer a sign-in that returns `harness-login` with empty credentials. `usage` and `models` accept a grant of that kind, and answer for the program run on the configuration as it stands with nothing applied. A provider that offers none refuses such a grant as a kind it does not list.
 
 ```rust
 #[guatiao::kind(name = "account_provider")]

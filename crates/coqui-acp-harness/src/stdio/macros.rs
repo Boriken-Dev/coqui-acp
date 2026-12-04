@@ -28,6 +28,27 @@ macro_rules! stdio_vendor {
         def: $def:expr,
         settings: $settings:ty, account_settings: $account_settings:ty $(,)?
     ) => {
+        $crate::stdio_vendor! {
+            @harness
+            $(#[$harness_meta])*
+            harness: $harness, id: $harness_id,
+            accounts_id: $accounts_id,
+            def: $def, settings: $settings,
+        }
+        $crate::stdio_vendor! {
+            @accounts
+            $(#[$accounts_meta])*
+            accounts: $accounts, id: $accounts_id,
+            def: $def, account_settings: $account_settings,
+        }
+    };
+    (
+        @harness
+        $(#[$harness_meta:meta])*
+        harness: $harness:ident, id: $harness_id:literal,
+        accounts_id: $accounts_id:literal,
+        def: $def:expr, settings: $settings:ty $(,)?
+    ) => {
         $(#[$harness_meta])*
         #[derive($crate::__private::api::guatiao::Provider, ::core::fmt::Debug)]
         #[provider(
@@ -152,6 +173,13 @@ macro_rules! stdio_vendor {
             }
         }
 
+    };
+    (
+        @accounts
+        $(#[$accounts_meta:meta])*
+        accounts: $accounts:ident, id: $accounts_id:literal,
+        def: $def:expr, account_settings: $account_settings:ty $(,)?
+    ) => {
         $(#[$accounts_meta])*
         #[derive($crate::__private::api::guatiao::Provider, ::core::fmt::Debug)]
         #[provider(
