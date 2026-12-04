@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `coqui-acp-anthropic` offers `anthropic_accounts` for `anthropic-api-key` with model listings, rate limits and gateway budgets.
 - `coqui-acp-api` adds the `service` feature for API-key forms, endpoint checks, model listings and bounded JSON requests that use the host's HTTP client factory.
 - `coqui-acp-harness`: `antigravity_accounts` reads the stored login without starting `agy`, or runs its `sign_in` flow and relays the page and authorization code. It checks `signed_in` locally and caches the models from `agy models`. `AgySettings` lets the host supply a search path and configure the stored-login reader. `coqui-acp-api` adds `LoginForm::secret_described` for a required secret field with a label and description.
 - `coqui-acp-api`: `AccountKindInfo::key` (`.key(true)`; `false` when a description lacks it): the account is an API key or auth token, read by its key's rate-limit headers, not a sign-in. `coqui-acp-claude` sets it for the Anthropic API key and the gateway token, `coqui-acp-codex` for the OpenAI API key, `coqui-acp-pi` for its API key, and the Grok and OpenCode providers of `coqui-acp-harness` for theirs (`KindDef::key`).

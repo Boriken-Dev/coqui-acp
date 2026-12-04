@@ -1,0 +1,27 @@
+[package]
+name = "coqui-acp-anthropic"
+description = "Anthropic API-key accounts, model listings and usage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["acp", "agent", "anthropic"]
+categories = ["development-tools"]
+exclude = [".*", "*.local.*"]
+publish = false
+
+[dependencies]
+coqui-acp-api = { workspace = true, features = ["service"] }
+coqui-acp-harness.workspace = true
+
+[dev-dependencies]
+coqui-acp-api = { workspace = true, features = ["contract"] }
+coqui-acp-harness = { workspace = true, features = ["kind"] }
+guatiao-serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

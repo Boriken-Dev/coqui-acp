@@ -615,6 +615,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "coqui-acp-anthropic"
+version = "0.0.0-alpha.0"
+dependencies = [
+ "coqui-acp-api",
+ "coqui-acp-harness",
+ "guatiao-serde",
+ "serde_json",
+]
+
+[[package]]
 name = "coqui-acp-api"
 version = "0.0.0-alpha.0"
 dependencies = [

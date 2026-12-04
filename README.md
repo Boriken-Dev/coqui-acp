@@ -10,6 +10,7 @@
 | --- | --- |
 | `crates/coqui-acp` | the Rust library |
 | `crates/coqui-acp-api` | the Guatiao kinds: an agent driver (`acp_harness`), its accounts, usage and the spawner its programs start through |
+| `crates/coqui-acp-anthropic` | Anthropic API-key accounts with model listings and usage |
 | `crates/coqui-acp-claude` | [Claude Code as an ACP agent](docs/harnesses.md), over its stream-json protocol, and a command of the same name |
 | `crates/coqui-acp-codex` | [Codex as an ACP agent](docs/harnesses.md), over its app server, and a command of the same name |
 | `crates/coqui-acp-pi` | [Pi as an ACP agent](docs/harnesses.md), over its RPC mode, and a command of the same name |
