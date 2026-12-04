@@ -624,6 +624,7 @@ dependencies = [
  "guatiao",
  "guatiao-channel",
  "guatiao-serde",
+ "percent-encoding",
  "rustix",
  "serde",
  "serde_json",

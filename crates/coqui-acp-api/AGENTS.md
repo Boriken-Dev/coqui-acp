@@ -551,3 +551,32 @@ pub struct ToolResult { pub content: Vec<ToolContent>, pub is_error: bool }     
 `examples/echo_harness.rs` is the contract agent in Rust, built by `cargo test` into a `cdylib` the tests load, with settings (`title`, `max_message_bytes`, `imports`, `usage` of `none` (the default) or `scripted`) a host builds instances from. It takes accounts of `echo-login` (a file credential in the account's directory, `auth_file`) and `echo-key` (`api_key` in `ECHO_API_KEY`), besides `harness-login`, and lists no login method. `examples/provider-python/harness/acp_echo_harness.py` in the repository is the same in Python.
 
 `examples/echo_account_provider.rs` is the echo account provider in Rust (a `cdylib`; settings `title`, `logins`, `usage`, `poll_ms`): kinds `echo-login` (a file `auth.json`; provides `echo-login`; rotates, renews, watched, reports two buckets) and `echo-key` (provides `echo-api`; lists `echo` and `echo-large`, where the others list `echo`), the automatic `local` account, methods `scripted`, `waiting` and `api-key`. `examples/provider-python/account/acp_echo_account_provider.py` is the same in Python. `tests/account_provider.rs` holds the Rust echo to the suite and names each rule a provider that breaks one fails; the Python echo has the same in `examples/provider-python/tests/account_provider.rs`.
+
+## Service accounts (feature `service`)
+
+```rust
+pub const CREDENTIAL: &str = "api_key";
+pub fn secret_form(title: &str, name: &str, label: &str, what: &str) -> LoginForm;
+pub fn key_form(title: &str, what: &str) -> LoginForm;
+pub fn key_of(answer: &LoginAnswer) -> Result<String, ProviderError>;
+pub fn check_address(url: &str) -> Result<(), AddressError>;
+pub fn models_url(base: &str) -> String;
+pub fn openai_models(base: &str, key: &str) -> ModelListing;
+pub fn anthropic_models(base: &str, key: &str, bearer: bool) -> ModelListing;
+
+pub mod http {
+    pub const WAIT: Duration; // 30 seconds
+    pub struct Reply { pub status: u16, pub body: serde_json::Value }
+    pub fn agent() -> Result<ureq::Agent, Error>;
+    pub fn get_json_with(url: &str, headers: &[(&str, &str)]) -> Result<Reply, Error>;
+    pub fn get_json(url: &str, bearer: Option<&str>) -> Result<Reply, Error>;
+    pub fn post_json(url: &str, body: &serde_json::Value) -> Result<Reply, Error>;
+    pub fn post_form(url: &str, fields: &[(&str, &str)]) -> Result<Reply, Error>;
+}
+```
+
+`check_address` rejects missing authorities, credentials in the authority, whitespace and control characters.
+`key_of` trims the secret and refuses a missing or blank key. Model listings report failures as unknown.
+Anthropic follows pagination and sends `x-api-key` by default or bearer authorization when requested.
+HTTP uses the host's `reader::agent` factory, disables redirects, returns any HTTP status and reads up to 8 MiB.
+An empty or non-JSON body is `null`.

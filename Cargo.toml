@@ -41,6 +41,7 @@ guatiao-serde = { git = "https://github.com/Boriken-Dev/guatiao", rev = "b672601
 # The event types' JSON shape.
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 serde_json = "1"
+percent-encoding = "2"
 # Diagnostics from a library: events with fields, for whoever installs a subscriber.
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 # Session and tool call identifiers no client can guess.

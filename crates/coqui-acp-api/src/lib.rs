@@ -32,6 +32,9 @@ mod models;
 pub mod reader;
 mod requirement;
 mod roots;
+#[cfg(feature = "service")]
+#[cfg_attr(docsrs, doc(cfg(feature = "service")))]
+pub mod service;
 mod spawner;
 pub mod usage;
 
