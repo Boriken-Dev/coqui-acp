@@ -1,0 +1,26 @@
+[package]
+name = "coqui-acp-openwebui"
+description = "Open WebUI accounts: an API key, or an email and password or LDAP sign-in that makes one, with model listings and token totals"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["acp", "agent", "openwebui"]
+categories = ["development-tools"]
+exclude = [".*", "*.local.*"]
+publish = false
+
+[dependencies]
+coqui-acp-api = { workspace = true, features = ["service"] }
+coqui-acp-harness = { workspace = true, features = ["kind"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+coqui-acp-api = { workspace = true, features = ["contract"] }
+guatiao-serde.workspace = true
+
+[lints]
+workspace = true
