@@ -6,7 +6,7 @@ Anthropic Messages APIs at the server's `/api` to Claude Code and to every other
 A person makes the account with a key from Open WebUI, or by signing in with an email and password or through LDAP, which reads (or, when
 the account has none, makes) the account's key and keeps that instead of the password. The account lists the models the person may use and
 reports the token totals the server keeps for them.
-Register `library` to offer it to a host. Every export is listed in [`AGENTS.md`](AGENTS.md).
+Register `library` to offer it to a host. Enable `standin` to use the loopback Open WebUI in a host's tests. Every export is listed in [`AGENTS.md`](AGENTS.md).
 
 ## Development
 

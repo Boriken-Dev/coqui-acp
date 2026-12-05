@@ -13,6 +13,9 @@ categories = ["development-tools"]
 exclude = [".*", "*.local.*"]
 publish = false
 
+[features]
+standin = []
+
 [dependencies]
 coqui-acp-api = { workspace = true, features = ["service"] }
 coqui-acp-harness = { workspace = true, features = ["kind"] }
@@ -21,6 +24,10 @@ serde_json.workspace = true
 [dev-dependencies]
 coqui-acp-api = { workspace = true, features = ["contract"] }
 guatiao-serde.workspace = true
+
+[[test]]
+name = "openwebui"
+required-features = ["standin"]
 
 [lints]
 workspace = true

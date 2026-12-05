@@ -12,6 +12,8 @@ extern crate alloc;
 pub mod account;
 mod client;
 mod provider;
+#[cfg(feature = "standin")]
+pub mod standin;
 
 pub use provider::{OpenWebUiAccounts, library};
 

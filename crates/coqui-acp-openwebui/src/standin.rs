@@ -1,9 +1,11 @@
 //! A stand-in Open WebUI on loopback: the routes the provider calls, with a switch for each state a real server can be in. It is
 //! written from Open WebUI's source and has not been compared with a running server.
+//!
+//! Available to hosts through the `standin` feature.
 #![allow(
     clippy::std_instead_of_core,
     clippy::std_instead_of_alloc,
-    reason = "tests name what they use from std, and a server is std's"
+    reason = "a loopback server uses std"
 )]
 
 use std::io::{Read, Write};
@@ -18,6 +20,7 @@ pub const KEY: &str = "sk-0123456789abcdef0123456789abcdef";
 pub const JWT: &str = "eyJhbGciOiJIUzI1NiJ9.eyJpZCI6InVzZXIifQ.signature";
 /// The email and password the stand-in accepts.
 pub const EMAIL: &str = "person@example.com";
+/// The password the stand-in accepts, for the email and for the LDAP user `ldapuser`.
 pub const PASSWORD: &str = "correct horse battery";
 
 /// What a sign-in answers.
@@ -49,9 +52,13 @@ pub enum Keys {
 /// The switches.
 #[derive(Debug, Clone)]
 pub struct Switches {
+    /// Whether the server's configuration offers the email and password form.
     pub login_form: bool,
+    /// Whether the server's configuration offers LDAP.
     pub ldap: bool,
+    /// What a sign-in answers.
     pub signin: Signin,
+    /// What the account's key route answers.
     pub keys: Keys,
     /// Whether `/api/v1/users/usage` exists (a server before 0.12 has none).
     pub usage: bool,
@@ -75,24 +82,32 @@ impl Default for Switches {
 /// One request the stand-in saw.
 #[derive(Debug, Clone)]
 pub struct Seen {
+    /// The HTTP method.
     pub method: String,
+    /// The request path.
     pub path: String,
+    /// The `Authorization` header, empty when none was sent.
     pub authorization: String,
+    /// The request body.
     pub body: String,
 }
 
+#[derive(Debug)]
 struct State {
     switches: Switches,
     seen: Vec<Seen>,
 }
 
 /// The stand-in server.
+#[derive(Debug)]
 pub struct OpenWebUi {
+    /// The server's root address, `http://127.0.0.1:<port>`.
     pub address: String,
     state: Arc<Mutex<State>>,
 }
 
 impl OpenWebUi {
+    /// Starts a server on an ephemeral loopback port with these switches.
     pub fn start(switches: Switches) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let address = format!("http://{}", listener.local_addr().expect("an address"));
@@ -113,6 +128,7 @@ impl OpenWebUi {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Every request so far, oldest first.
     pub fn seen(&self) -> Vec<Seen> {
         self.lock().seen.clone()
     }
@@ -125,6 +141,7 @@ impl OpenWebUi {
             .collect()
     }
 
+    /// Changes the switches while the server runs.
     pub fn set(&self, change: impl FnOnce(&mut Switches)) {
         change(&mut self.lock().switches);
     }

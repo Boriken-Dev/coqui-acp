@@ -2,7 +2,7 @@
 
 Header-file-style reference for `coqui-acp-openwebui`: the account kind of an Open WebUI server and the provider that signs a person in and reads the account, so it can be used without reading its source. It ships inside the package and is self-contained. Development documentation lives with the source at <https://github.com/Boriken-Dev/coqui-acp>.
 
-MSRV Rust 1.89. Version `0.0.0-alpha.0`, not published (`publish = false`). `#![forbid(unsafe_code)]`. Depends on `coqui-acp-api` with feature `service` and on `coqui-acp-harness` with feature `kind`. No Cargo features.
+MSRV Rust 1.89. Version `0.0.0-alpha.0`, not published (`publish = false`). `#![forbid(unsafe_code)]`. Depends on `coqui-acp-api` with feature `service` and on `coqui-acp-harness` with feature `kind`. The `standin` feature exposes a loopback Open WebUI for tests.
 
 What a host loads is `library` (below); the host names none of it: it joins the kind and its sign-in methods to the listing of every harness that accepts the `openai-api` or `anthropic-api` standard, and asks this library, whichever harness the account names, for the account's usage and models.
 
@@ -27,6 +27,10 @@ pub mod account {
     pub fn offer() -> AccountOffer;   // the kind (endpoints `model_api` and `auth` at `base_url`, history portable), three sign-in methods, and `usage` for the kind
 }
 ```
+
+## Test server
+
+With feature `standin`, `standin::OpenWebUi::start(Switches::default())` starts a server on an ephemeral loopback port and answers `/api/config`, `/api/v1/auths/signin`, `/api/v1/auths/ldap`, `/api/v1/auths/api_key`, `/api/models` and `/api/v1/users/usage`. Its `address` is the account's `base_url`; sign in with `standin::EMAIL` and `standin::PASSWORD` (LDAP user `ldapuser`), or use `standin::KEY`. `seen` and `calls(method, path)` report the requests, and `set` changes `Switches` (`login_form`, `ldap`, `signin: Signin`, `keys: Keys`, `usage`, `redirect_models`) while it runs. It is written from Open WebUI's source and has not been compared with a running server.
 
 ## The account
 

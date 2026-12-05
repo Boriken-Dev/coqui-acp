@@ -8,8 +8,6 @@
     reason = "tests name what they use from std"
 )]
 
-mod support;
-
 use std::sync::{Mutex, PoisonError};
 
 use coqui_acp_api::guatiao::Status;
@@ -22,9 +20,11 @@ use coqui_acp_api::{
 };
 use coqui_acp_harness::LocalSpawner;
 use coqui_acp_openwebui::account::{API_KEY, KIND, LDAP, PASSWORD, SET_KEY};
+use coqui_acp_openwebui::standin::{
+    EMAIL, JWT, KEY, Keys, OpenWebUi, PASSWORD as SECRET, Signin, Switches,
+};
 use coqui_acp_openwebui::{LIBRARY, OpenWebUiAccounts};
 use serde_json::{Value, json};
-use support::{EMAIL, JWT, KEY, Keys, OpenWebUi, PASSWORD as SECRET, Signin, Switches};
 
 fn value(json: &serde_json::Value) -> coqui_acp_api::guatiao::Value {
     guatiao_serde::from_serde(json.clone()).expect("JSON is a value")
