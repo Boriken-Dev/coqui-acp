@@ -818,6 +818,8 @@ pub(super) struct SignIn<'a> {
     pub local: bool,
     /// The methods it lists.
     pub methods: &'a [LoginMethodInfo],
+    /// Plays the browser for successful sign-ins.
+    pub browser: Option<host::Browser>,
     /// Checks the methods that produce this kind alone.
     pub only: Option<&'a str>,
     /// Calls `login`.
@@ -878,7 +880,13 @@ pub(super) fn sign_in(place: &Place, held: &SignIn<'_>) -> Outcome {
 
         let completes = || -> Outcome {
             let dir = place.scratch()?;
-            let (watch, spawner, prompter) = host::login_in(&dir, Script::default());
+            let (watch, spawner, prompter) = host::login_in(
+                &dir,
+                Script {
+                    browser: held.browser,
+                    ..Script::default()
+                },
+            );
             let outcome = (held.login)(request(&dir, 300_000)?, spawner, prompter)
                 .map_err(|e| format!("{label}: login: {}", why(&e)))?;
             ensure!(

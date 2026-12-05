@@ -1,0 +1,43 @@
+[package]
+name = "coqui-acp-litellm"
+description = "LiteLLM proxy accounts, SSO, model listings and usage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["acp", "agent", "litellm"]
+categories = ["development-tools"]
+exclude = [".*", "*.local.*"]
+publish = false
+
+[features]
+standin = []
+
+[dependencies]
+coqui-acp-api = { workspace = true, features = ["service"] }
+coqui-acp-harness = { workspace = true, features = ["kind"] }
+getrandom.workspace = true
+percent-encoding.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+data-encoding.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+coqui-acp-api = { workspace = true, features = ["contract"] }
+guatiao-serde.workspace = true
+time = { workspace = true, features = ["std"] }
+
+[[test]]
+name = "litellm"
+required-features = ["standin"]
+
+[[test]]
+name = "contract"
+required-features = ["standin"]
+
+[lints]
+workspace = true

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `coqui-acp-litellm` offers `litellm_accounts` for LiteLLM virtual keys, with browser SSO, refresh-token renewal, model listings and key budgets and limits. The `standin` feature offers a loopback proxy for host tests.
 - `coqui-acp-openai` offers `openai_accounts` for `openai-api-key` with model listings, rate limits and gateway budgets.
 - `coqui-acp-anthropic` offers `anthropic_accounts` for `anthropic-api-key` with model listings, rate limits and gateway budgets.
 - `coqui-acp-openwebui` offers `openwebui_accounts` for `openwebui`: an Open WebUI server as the `openai-api` and `anthropic-api` standards at its `/api`, signed in with a key, an email and password or LDAP (the account's key is read, or made when it has none, and kept instead of the password), with the models the person may use and the token totals the server keeps for them (no limit is invented).

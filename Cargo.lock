@@ -747,6 +747,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "coqui-acp-litellm"
+version = "0.0.0-alpha.0"
+dependencies = [
+ "coqui-acp-api",
+ "coqui-acp-harness",
+ "data-encoding",
+ "getrandom 0.4.3",
+ "guatiao-serde",
+ "percent-encoding",
+ "serde_json",
+ "sha2 0.11.1",
+ "time",
+]
+
+[[package]]
 name = "coqui-acp-openai"
 version = "0.0.0-alpha.0"
 dependencies = [

@@ -28,8 +28,8 @@ use crate::usage::Refill;
 use crate::{
     AccountGrant, AccountKindInfo, AccountLoss, AccountModelsQuery, AccountOffer, AccountProvider,
     AccountRenewal, AccountUsageQuery, AccountWatch, Credentials, Environment, HARNESS_LOGIN,
-    LoginMethodInfo, LoginOutcome, LoginRequest, PROVIDES_BY_VALUE, RenewRequest, SignedInCheck,
-    SignedInQuery, SignedInState, WatchRequest,
+    LoginMethodInfo, LoginOutcome, LoginRequest, OpenUrl, PROVIDES_BY_VALUE, RenewRequest,
+    SignedInCheck, SignedInQuery, SignedInState, WatchRequest,
 };
 
 macro_rules! ensure {
@@ -48,6 +48,7 @@ pub struct AccountContract {
     logins: bool,
     kind: Option<String>,
     program: bool,
+    browser: Option<host::Browser>,
 }
 
 impl AccountContract {
@@ -58,6 +59,7 @@ impl AccountContract {
             logins: true,
             kind: None,
             program: false,
+            browser: None,
         }
     }
 
@@ -80,6 +82,12 @@ impl AccountContract {
     /// name a stand-in for the program that behaves as the account's own does for the commands the provider runs.
     pub const fn program(mut self, program: bool) -> Self {
         self.program = program;
+        self
+    }
+
+    /// Plays the browser for completed sign-ins. Cancellation and timeout probes leave the URL unopened.
+    pub const fn browser(mut self, open: fn(&OpenUrl) -> Result<(), ProviderError>) -> Self {
+        self.browser = Some(open);
         self
     }
 
@@ -272,6 +280,7 @@ fn signs_in(contract: &AccountContract, provider: &dyn AccountProvider, place: &
             offers: contract.logins,
             local: offer.local,
             methods: &offer.logins,
+            browser: contract.browser,
             only: contract.kind.as_deref(),
             login: &login,
             made: &made,
@@ -342,6 +351,7 @@ fn holding(
 
 /// A new account of `info`.
 fn make(
+    contract: &AccountContract,
     provider: &dyn AccountProvider,
     offer: &AccountOffer,
     info: &AccountKindInfo,
@@ -358,7 +368,13 @@ fn make(
             by_login: false,
         });
     };
-    let (watch, spawner, prompter) = host::login_in(&dir, Script::default());
+    let (watch, spawner, prompter) = host::login_in(
+        &dir,
+        Script {
+            browser: contract.browser,
+            ..Script::default()
+        },
+    );
     let outcome = provider
         .login(
             LoginRequest::new(&method.id, text(&dir)).inputs(inputs_for(method)?),
@@ -433,7 +449,7 @@ fn refused_as_bad(label: &str, watch: &host::Watch, answer: Result<(), ProviderE
 fn renews(contract: &AccountContract, provider: &dyn AccountProvider, place: &Place) -> Outcome {
     let offer = offer_of(provider)?;
     for info in kinds_of(contract, &offer)? {
-        let account = make(provider, &offer, &info, place)?;
+        let account = make(contract, provider, &offer, &info, place)?;
         let grant = &account.grant;
         let renew = |grant: &AccountGrant| {
             let (watch, spawner, keeper) = host::spawner_in(Some(&account.dir));
@@ -597,7 +613,7 @@ fn watches(contract: &AccountContract, provider: &dyn AccountProvider, place: &P
     let offer = offer_of(provider)?;
     for info in kinds_of(contract, &offer)? {
         let watchable = info.rotates && info.state_dir;
-        let account = make(provider, &offer, &info, place)?;
+        let account = make(contract, provider, &offer, &info, place)?;
         for (what, bad) in bad_grants(&account.grant) {
             let label = format!("{}: watch of {what}", info.id);
             let (seen, spawner, keeper) = host::spawner_in(Some(&account.dir));
@@ -653,7 +669,7 @@ fn watches(contract: &AccountContract, provider: &dyn AccountProvider, place: &P
             "gone before the watch",
         ] {
             let label = format!("{} ({scenario})", info.id);
-            let account = make(provider, &offer, &info, place)?;
+            let account = make(contract, provider, &offer, &info, place)?;
             let path = account.file.clone().ok_or_else(|| {
                 format!("{label}: the sign-in left no file holding its credential")
             })?;
@@ -865,7 +881,7 @@ fn usage(contract: &AccountContract, provider: &dyn AccountProvider, place: &Pla
         }
     }
     for info in kinds_of(contract, &offer)? {
-        let account = make(provider, &offer, &info, place)?;
+        let account = make(contract, provider, &offer, &info, place)?;
         let ask = |grant: &AccountGrant| {
             let (watch, spawner, keeper) = host::spawner_in(Some(&account.dir));
             let mut environment = Environment::new();
@@ -986,7 +1002,7 @@ fn models(contract: &AccountContract, provider: &dyn AccountProvider, place: &Pl
     let offer = offer_of(provider)?;
     let mut accounts = Vec::new();
     for info in kinds_of(contract, &offer)? {
-        let account = make(provider, &offer, &info, place)?;
+        let account = make(contract, provider, &offer, &info, place)?;
         accounts.push((info.id, account.grant, account.dir));
     }
     if contract.kind.is_none() {
@@ -1063,7 +1079,7 @@ fn models(contract: &AccountContract, provider: &dyn AccountProvider, place: &Pl
 fn provides(contract: &AccountContract, provider: &dyn AccountProvider, place: &Place) -> Outcome {
     let offer = offer_of(provider)?;
     for info in kinds_of(contract, &offer)? {
-        let account = make(provider, &offer, &info, place)?;
+        let account = make(contract, provider, &offer, &info, place)?;
         let kind = &info.id;
         let reference = |grant: &AccountGrant| {
             let mut reference = grant.reference();

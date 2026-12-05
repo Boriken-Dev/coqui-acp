@@ -467,6 +467,8 @@ AccountUsage::new(); ::unsupported(reason); ::from_report(UsageReport) /* the wi
 
 `AccountContract::program(true)` starts the account's own program (a CLI the provider signs in with) for real in a home of the suite's, and finds the file a sign-in's program wrote by reading the account's directory. A secret the person typed may be a variable of the program that checks it, never an argument.
 
+`AccountContract::browser(open)` calls the supplied function with the authorization URL to complete browser sign-ins. The cancellation and timeout probes leave the URL unopened.
+
 The suite is `contract::AccountContract` (below); `check::run_account` runs it on a library or source file.
 
 ## Starting a program in a folder on a share (`coqui_acp_api::batch`)
@@ -506,7 +508,7 @@ It makes and removes a directory under the system's temporary one, with a link (
 
 ```rust
 pub struct contract::AccountContract;   // #[must_use]
-AccountContract::new(name) .logins(bool /* true */) .account(kind) .program(bool /* false */) .run(&dyn AccountProvider) -> Result<(), contract::Failures>
+AccountContract::new(name) .logins(bool /* true */) .account(kind) .program(bool /* false */) .browser(fn(&OpenUrl) -> Result<(), ProviderError>) .run(&dyn AccountProvider) -> Result<(), contract::Failures>
 ```
 
 It hands a provider the same virtual spawner, scripted prompter and recording keeper as the harness suite, and makes each account by signing in through the method that produces its kind (a kind no method makes gets a grant of canary credentials). It checks that `describe` and `offers` are well formed and repeat; that every kind provides a standard (listed on the kind, or picked by a setting's `x-provides-by-value`; an account a sign-in makes is given what its settings pick), every method produces a listed kind and every usage id is a kind; each sign-in (completes, never shows a typed secret back, cancels at the first prompt and while waiting, times out, kills what it started, destroys what it was handed); `renew` as each kind says, `GONE` for a blank or missing login, `UNSUPPORTED` otherwise; `watch` (one rotation told once to every live watch with one sequence, a second one later, a blank file a loss, a deleted file a loss, a login gone before the watch began told at once, a stopped watch silent with its objects destroyed, a dropped watch the same); `usage` (supported only for the kinds listed, buckets well formed, never a value of the environment); and `models` (every listed kind and the `local` account asked with a secret in the environment that must not come back, no model listed twice or without an id, an unknown listing with its reason and no model, `local` refused as a kind it does not list when `offers().local` is false). Every call that takes an account is refused `BAD_VALUE` for a kind not listed and a bad id, with the handed objects destroyed. A kind that rotates and keeps a directory with no method that makes it is held only to starting and stopping a watch. `check::AccountCheck` takes `--library` or `--source`/`--source-config`, `--provider`, `--settings`, `--no-logins` and `--account`.

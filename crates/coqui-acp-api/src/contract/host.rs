@@ -379,6 +379,8 @@ impl Drop for Keeper {
     }
 }
 
+pub(super) type Browser = fn(&OpenUrl) -> Result<(), ProviderError>;
+
 /// How the person at a prompter behaves.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Script {
@@ -389,6 +391,8 @@ pub(super) struct Script {
     pub cancel_after: Option<Duration>,
     /// How long an `ask` takes the person to answer.
     pub ask_delay: Duration,
+    /// Plays the browser during a successful sign-in.
+    pub browser: Option<Browser>,
 }
 
 /// A prompter that answers every form with canary secrets, records what it was shown, and says when
@@ -439,7 +443,11 @@ impl LoginPrompter for Prompter {
     }
 
     fn open_url(&self, open: OpenUrl) -> Result<(), ProviderError> {
-        self.call(format!("{} {:?}", open.url, open.user_code))
+        self.call(format!("{} {:?}", open.url, open.user_code))?;
+        if let Some(browser) = self.script.browser {
+            browser(&open)?;
+        }
+        Ok(())
     }
 
     fn ask(&self, form: LoginForm) -> Result<LoginAnswer, ProviderError> {
