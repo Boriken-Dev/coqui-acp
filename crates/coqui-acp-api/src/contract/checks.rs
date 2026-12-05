@@ -1206,6 +1206,20 @@ fn same_figures(a: &UsageReport, b: &UsageReport) -> bool {
     plain(a) == plain(b)
 }
 
+/// Whether two reports say the same apart from when they were read: a notification and the report asked after it may fall in
+/// different seconds.
+fn same_but_when(a: &UsageReport, b: &UsageReport) -> bool {
+    let timeless = |report: &UsageReport| {
+        let mut report = report.clone();
+        report.observed_at = 0;
+        for bucket in &mut report.buckets {
+            bucket.observed_at = 0;
+        }
+        report
+    };
+    timeless(a) == timeless(b)
+}
+
 /// Asks `_coqui_acp/usage` and reads the report.
 fn usage_report(conn: &mut Conn, id: u64, session: Option<&str>) -> Result<UsageReport, String> {
     let params = session.map_or_else(|| json!({}), |session| json!({"sessionId": session}));
@@ -1405,7 +1419,7 @@ fn usage(contract: &Contract, harness: &dyn AcpHarness, place: &Place) -> Outcom
     ensure!(
         last["sessionId"] == json!(session)
             && serde_json::from_value::<UsageReport>(last["report"].clone())
-                .is_ok_and(|told| told == with_session),
+                .is_ok_and(|told| same_but_when(&told, &with_session)),
         "the last notification {last} is not the report {with_session:?}"
     );
 
