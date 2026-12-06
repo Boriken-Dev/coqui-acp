@@ -100,6 +100,12 @@ pub trait Frontend: Send + Sync {
         Vec::new()
     }
 
+    /// What the form calls the [`KEEP_FIELD`] question, in the person's language: the host words it, since the form's text is
+    /// what the person is shown and what a sealed request covers. Default `Keep it`.
+    fn keep_title(&self) -> String {
+        "Keep it".to_owned()
+    }
+
     /// A secret the person typed, with the id of the [`Keep`] they chose. Not called when the form offered none. A failure is the
     /// frontend's to report: the value is already the session's.
     fn remember(&self, _field: &str, _value: &[u8], _keep: &str) {}
@@ -308,4 +314,38 @@ pub enum Event {
         /// How many secrets it held.
         cleared: usize,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A frontend that words nothing: only what the trait cannot default is stated.
+    struct Bare;
+
+    impl Frontend for Bare {
+        fn identity(&self) -> IdentityId {
+            unreachable!()
+        }
+        fn capability(&self) -> Capability {
+            unreachable!()
+        }
+        fn request(&self, _: &RequestParams) -> Result<RequestReply, Error> {
+            unreachable!()
+        }
+        fn show_open(&self, _: &ShowOpen) -> Result<ShowOpened, Error> {
+            unreachable!()
+        }
+        fn show_deliver(&self, _: &ShowDeliver) -> Result<ShowDone, Error> {
+            unreachable!()
+        }
+        fn approve(&self, _: &Approval) -> Result<Decision, Error> {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn the_keep_question_is_called_keep_it_unless_the_host_words_it() {
+        assert_eq!(Bare.keep_title(), "Keep it");
+    }
 }

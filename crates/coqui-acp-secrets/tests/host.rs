@@ -132,6 +132,8 @@ struct Person {
     /// The ways to keep a typed secret the form offers, and what the frontend was told to keep: field, value, way.
     keeps: Mutex<Vec<Keep>>,
     kept: Mutex<Vec<(String, String, String)>>,
+    /// How the frontend words the keep question; none leaves the default.
+    keep_title: Mutex<Option<String>>,
     /// Whether the person is away from the screen, and the longest the frontend states it waits.
     away: std::sync::atomic::AtomicBool,
     longest: Mutex<Option<Duration>>,
@@ -183,6 +185,7 @@ impl Person {
             held: Mutex::default(),
             keeps: Mutex::default(),
             kept: Mutex::default(),
+            keep_title: Mutex::default(),
             away: std::sync::atomic::AtomicBool::new(false),
             longest: Mutex::new(None),
             waited: Mutex::default(),
@@ -352,6 +355,14 @@ impl Frontend for Person {
 
     fn keeps(&self) -> Vec<Keep> {
         self.keeps.lock().unwrap().clone()
+    }
+
+    fn keep_title(&self) -> String {
+        self.keep_title
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(|| "Keep it".to_owned())
     }
 
     fn remember(&self, field: &str, value: &[u8], keep: &str) {
@@ -2487,4 +2498,33 @@ fn a_question_nobody_answers_in_time_says_so_and_the_next_one_is_asked_afresh() 
         &json!({"message": "m", "schema": schema()}),
     );
     assert_eq!(result["status"], "accepted", "{result}");
+}
+
+#[test]
+fn the_keep_question_carries_the_title_the_host_words() {
+    let default = setup("keep_title_default");
+    *default.person.keeps.lock().unwrap() = vec![Keep::new("once", "This once")];
+    default.person.will_type("{}", &[("token", PASSWORD)]);
+    let (result, error) = call(
+        &default.tools,
+        "secret_request",
+        &json!({"message": "m", "schema": token_schema()}),
+    );
+    assert!(!error, "{result}");
+    let wire = default.person.wire.lock().unwrap().join("\n");
+    assert!(wire.contains(r#"\"title\":\"Keep it\""#), "{wire}");
+
+    let setup = setup("keep_title_words");
+    *setup.person.keeps.lock().unwrap() = vec![Keep::new("once", "Solo esta vez")];
+    *setup.person.keep_title.lock().unwrap() = Some("Guardarlo".to_owned());
+    setup.person.will_type("{}", &[("token", PASSWORD)]);
+    let (result, error) = call(
+        &setup.tools,
+        "secret_request",
+        &json!({"message": "m", "schema": token_schema()}),
+    );
+    assert!(!error, "{result}");
+    let wire = setup.person.wire.lock().unwrap().join("\n");
+    assert!(wire.contains(r#"\"title\":\"Guardarlo\""#), "{wire}");
+    assert!(!wire.contains("Keep it"), "{wire}");
 }

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `coqui-acp-secrets`: `Frontend::keep_title` words the title of the `_keep` question a form carries when the frontend offers `keeps`. A host that speaks the person's language words it with the form it seals; the default is `Keep it`, so a frontend that sets none changes nothing.
 - `coqui-acp-litellm` offers `litellm_accounts` for LiteLLM virtual keys, with browser SSO, refresh-token renewal, model listings and key budgets and limits. The `standin` feature offers a loopback proxy for host tests.
 - `coqui-acp-openai` offers `openai_accounts` for `openai-api-key` with model listings, rate limits and gateway budgets.
 - `coqui-acp-anthropic` offers `anthropic_accounts` for `anthropic-api-key` with model listings, rate limits and gateway budgets.

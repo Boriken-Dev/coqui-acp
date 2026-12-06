@@ -63,8 +63,8 @@ impl fmt::Debug for SessionTools {
     }
 }
 
-/// `schema` with the question that offers `keeps` added, answered by default with the first.
-fn with_keep(schema: &str, keeps: &[Keep]) -> Result<String, Error> {
+/// `schema` with the question that offers `keeps` added, titled `title` and answered by default with the first.
+fn with_keep(schema: &str, keeps: &[Keep], title: &str) -> Result<String, Error> {
     let mut value: Value =
         serde_json::from_str(schema).map_err(|_| Error::Arguments("the schema is not JSON"))?;
     let root = value
@@ -83,7 +83,7 @@ fn with_keep(schema: &str, keeps: &[Keep]) -> Result<String, Error> {
         .ok_or(Error::Arguments("the schema has no properties"))?
         .insert(
             KEEP_FIELD.to_owned(),
-            json!({"type": "string", "title": "Keep it", "oneOf": options, "default": first}),
+            json!({"type": "string", "title": title, "oneOf": options, "default": first}),
         );
     Ok(value.to_string())
 }
@@ -289,7 +289,7 @@ impl SessionTools {
                     "the name _keep is the host's own question: ask it under another name",
                 ));
             }
-            ask.schema = with_keep(&ask.schema, &keeps)?;
+            ask.schema = with_keep(&ask.schema, &keeps, &self.core.frontend.keep_title())?;
         }
         let request_id = Uuid::new_v4().to_string();
         let context = Context {
