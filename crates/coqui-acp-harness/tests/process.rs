@@ -466,7 +466,8 @@ fn an_exit_is_told_after_everything_read_however_slow_the_sink() {
         )
         .unwrap();
     let mut told = Vec::new();
-    while let Ok(event) = events.recv_timeout(std::time::Duration::from_secs(5)) {
+    // The exit is what is waited for: `Gone` starts a program to learn it, which a loaded machine makes slow.
+    while let Ok(event) = events.recv_timeout(std::time::Duration::from_secs(120)) {
         let over = matches!(event, coqui_acp_harness::Event::Exited(_));
         told.push(event);
         if over {

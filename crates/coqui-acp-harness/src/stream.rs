@@ -80,6 +80,23 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A harness's output that says whether its reader is blocked waiting for more of it.
+struct PipeWatch {
+    inner: Box<dyn Read + Send>,
+    waiting: Arc<AtomicBool>,
+    reads: Arc<AtomicU64>,
+}
+
+impl Read for PipeWatch {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.waiting.store(true, Ordering::SeqCst);
+        let read = self.inner.read(buf);
+        self.waiting.store(false, Ordering::SeqCst);
+        read
+    }
+}
+
 /// The reader of one harness's output.
 #[derive(Clone)]
 #[non_exhaustive]
@@ -164,6 +181,15 @@ impl Stream {
         // Lines started, and whether one is being told: a slow client holds the reader back, and that is not an end.
         let progress = Arc::new(AtomicU64::new(0));
         let telling = Arc::new(AtomicBool::new(false));
+        // Whether the reader waits in the pipe, and how many times it has gone to wait: a reader that is not waiting has
+        // something to read or tell, only not yet scheduled, and that is not an end either.
+        let waiting_in_pipe = Arc::new(AtomicBool::new(false));
+        let pipe_reads = Arc::new(AtomicU64::new(0));
+        let stdout = PipeWatch {
+            inner: stdout,
+            waiting: Arc::clone(&waiting_in_pipe),
+            reads: Arc::clone(&pipe_reads),
+        };
         let ending = Arc::new({
             let stream = self.clone();
             let open = Arc::clone(&open);
@@ -192,6 +218,8 @@ impl Stream {
             let ending = Arc::clone(&ending);
             let progress = Arc::clone(&progress);
             let telling = Arc::clone(&telling);
+            let waiting_in_pipe = Arc::clone(&waiting_in_pipe);
+            let pipe_reads = Arc::clone(&pipe_reads);
             let quiet = self.exit_wait.max(Duration::from_millis(1));
             watch_exit(
                 Arc::clone(&self.process),
@@ -200,10 +228,19 @@ impl Stream {
                 Arc::clone(&done),
                 move || {
                     loop {
-                        let before = progress.load(Ordering::SeqCst);
+                        let before = (
+                            progress.load(Ordering::SeqCst),
+                            pipe_reads.load(Ordering::SeqCst),
+                        );
+                        let was_waiting = waiting_in_pipe.load(Ordering::SeqCst);
                         thread::sleep(quiet);
-                        if !telling.load(Ordering::SeqCst)
-                            && progress.load(Ordering::SeqCst) == before
+                        if was_waiting
+                            && waiting_in_pipe.load(Ordering::SeqCst)
+                            && !telling.load(Ordering::SeqCst)
+                            && (
+                                progress.load(Ordering::SeqCst),
+                                pipe_reads.load(Ordering::SeqCst),
+                            ) == before
                         {
                             break;
                         }
