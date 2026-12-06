@@ -151,7 +151,9 @@ pub trait Warmed: Send + 'static {
 /// Starts one warm process, or says why it could not be started. It runs on a thread of the pool's, and starts the process
 /// through the spawner the host gave. A pool that cannot start one tries again, with the maker that started the process last
 /// taken and with the maker of the latest [`fill`](WarmPool::fill), unless every maker failed because the program is not
-/// there ([`io::ErrorKind::NotFound`]): that cannot change by waiting, and the next `fill` tries once more.
+/// there ([`io::ErrorKind::NotFound`]) or its spawner is gone ([`io::ErrorKind::BrokenPipe`], a connection that ended): that
+/// cannot change by waiting, so the start ends at once, the slot is free, and the next `fill` tries once more. A maker that
+/// failed with `BrokenPipe` is not tried again for this start and the slot forgets it.
 pub type Maker<T> = Arc<dyn Fn() -> io::Result<T> + Send + Sync>;
 
 struct Slot<T> {
@@ -429,6 +431,8 @@ fn start<T: Warmed>(
     first: &Maker<T>,
 ) -> Option<(T, Maker<T>)> {
     let mut wait = RETRY_FIRST;
+    // Makers whose spawner is gone (the connection ended): never tried again, and forgotten by the slot.
+    let mut gone: Vec<Maker<T>> = Vec::new();
     for attempt in 1..=TRIES {
         let makers: Vec<Maker<T>> = {
             let state = locked(&shared.state);
@@ -449,28 +453,40 @@ fn start<T: Warmed>(
             .into_iter()
             .flatten()
             {
-                if !makers.iter().any(|known| Arc::ptr_eq(known, make)) {
+                if !makers.iter().any(|known| Arc::ptr_eq(known, make))
+                    && !gone.iter().any(|known| Arc::ptr_eq(known, make))
+                {
                     makers.push(Arc::clone(make));
                 }
             }
             makers
         };
+        if makers.is_empty() {
+            return None;
+        }
         let mut absent = true;
         let mut last = None;
         for make in makers {
             match make() {
                 Ok(item) => return Some((item, make)),
                 Err(error) => {
-                    absent &= error.kind() == io::ErrorKind::NotFound;
+                    let ended = error.kind() == io::ErrorKind::BrokenPipe;
+                    absent &= ended || error.kind() == io::ErrorKind::NotFound;
+                    if ended {
+                        gone.push(make);
+                    }
                     last = Some(error);
                 }
             }
+        }
+        if !gone.is_empty() {
+            forget(shared, key, generation, &gone);
         }
         if absent && last.is_some() {
             tracing::debug!(
                 error = ?last,
                 ?key,
-                "a warm process is not started: its program is not there"
+                "a warm process is not started: its program is not there, or the connection it would start through has ended"
             );
             return None;
         }
@@ -487,6 +503,24 @@ fn start<T: Warmed>(
         }
     }
     None
+}
+
+/// Lets the slot of `key` go of makers whose spawner has gone, so that neither a retry nor a later start tries them first.
+fn forget<T: Warmed>(shared: &Shared<T>, key: &WarmKey, generation: u64, gone: &[Maker<T>]) {
+    let mut state = locked(&shared.state);
+    if state.generation != generation {
+        return;
+    }
+    if let Some(slot) = state.slots.get_mut(key) {
+        for kept in [&mut slot.home, &mut slot.latest] {
+            if kept
+                .as_ref()
+                .is_some_and(|known| gone.iter().any(|dead| Arc::ptr_eq(known, dead)))
+            {
+                *kept = None;
+            }
+        }
+    }
 }
 
 /// Stops what has waited past its idle time or has exited, until nothing is kept or started.

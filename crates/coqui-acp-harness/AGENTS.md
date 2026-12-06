@@ -518,7 +518,7 @@ pub struct WarmKey /* Clone, PartialEq, Eq, Hash; Debug names the program and th
 pub fn WarmKey::new(policy: &WarmPolicy, launch: &Launch) -> Self      // scope, program, args, cwd, env, remove_env, clear_env
 pub fn without_cwd(self) -> Self;  pub fn part(self, bytes: impl Into<Vec<u8>>) -> Self   // drop the directory; add what else fixes the process
 pub trait Warmed: Send + 'static { fn ready(&self) -> bool; fn stop(&self); }   // ready: false once exited or spoilt; stop ends the process tree
-pub type Maker<T> = Arc<dyn Fn() -> io::Result<T> + Send + Sync>;       // starts one warm process, through the host's spawner; a start that fails is logged with its error and retried with backoff, but not when every maker's error is `NotFound` (the program is not there)
+pub type Maker<T> = Arc<dyn Fn() -> io::Result<T> + Send + Sync>;       // starts one warm process, through the host's spawner; a start that fails is logged with its error and retried with backoff, but not when every maker's error is `NotFound` (the program is not there) or `BrokenPipe` (its spawner's connection ended: the start ends at once, the slot is free for the next `fill`, and the slot forgets that maker)
 pub struct WarmPool<T: Warmed> /* Debug, Default */;
 pub fn WarmPool::new() -> Self                                         // registered, so `drop_all` reaches it
 pub fn take(&self, key: &WarmKey, policy: &WarmPolicy) -> Option<T>    // a ready one, the oldest; None with `ahead` 0; starts nothing
