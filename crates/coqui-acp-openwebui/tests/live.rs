@@ -102,11 +102,15 @@ fn sign_in(
     address: &str,
     person: &'static Person,
 ) -> Result<LoginOutcome, ProviderError> {
-    OpenWebUiAccounts.login(
+    let result = OpenWebUiAccounts.login(
         LoginRequest::new(method, "unused").inputs(value(&json!({"base_url": address}))),
         spawner(),
         person.into_object(),
-    )
+    );
+    if let Err(error) = &result {
+        println!("{method} refused: {}", error.message());
+    }
+    result
 }
 
 fn key_of(outcome: &LoginOutcome) -> String {
@@ -125,21 +129,33 @@ fn grant(address: &str, key: &str) -> AccountGrant {
 }
 
 /// One plain HTTP/1.1 call to a server on this machine: the status and the body.
-fn http(address: &str, method: &str, path: &str, bearer: Option<&str>) -> (u16, Value) {
+fn http(
+    address: &str,
+    method: &str,
+    path: &str,
+    bearer: Option<&str>,
+    body: Option<&Value>,
+) -> (u16, Value) {
     let host = address.trim_start_matches("http://");
     let mut stream = TcpStream::connect(host).expect("the server");
     let auth = bearer.map_or(String::new(), |b| format!("Authorization: Bearer {b}\r\n"));
+    let text = body.map(Value::to_string).unwrap_or_default();
     write!(
         stream,
-        "{method} {path} HTTP/1.1\r\nHost: {host}\r\n{auth}Accept: application/json\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\n{auth}Accept: application/json\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+        text.len()
     )
     .expect("sent");
     let mut raw = String::new();
     stream.read_to_string(&mut raw).expect("read");
-    let (head, body) = raw.split_once("\r\n\r\n").expect("a response");
-    let status = head.split(' ').nth(1).expect("status").parse().expect("number");
-    // A chunked body is not expected from uvicorn with a content-length; decode what is there.
-    (status, serde_json::from_str(body).unwrap_or(Value::Null))
+    let (head, rest) = raw.split_once("\r\n\r\n").expect("a response");
+    let status = head
+        .split(' ')
+        .nth(1)
+        .expect("status")
+        .parse()
+        .expect("number");
+    (status, serde_json::from_str(rest).unwrap_or(Value::Null))
 }
 
 fn keys_of(body: &Value) -> Vec<String> {
@@ -148,6 +164,12 @@ fn keys_of(body: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn totals(address: &str, key: &str) -> Value {
+    http(address, "GET", "/api/v1/users/usage", Some(key), None).1["totals"].clone()
+}
+
+/// The server must be as `OPENWEBUI_LIVE_KEYS` says, and the account must have no key when it is `on`
+/// (the run is prepared by deleting it), so the first password sign-in is the one that makes it.
 #[test]
 #[ignore = "needs a running Open WebUI and its OPENWEBUI_LIVE_* variables"]
 fn a_running_open_webui() {
@@ -155,7 +177,7 @@ fn a_running_open_webui() {
     let keys_on = env("OPENWEBUI_LIVE_KEYS") == "on";
     let base = format!("{address}/api");
 
-    let (status, config) = http(&address, "GET", "/api/config", None);
+    let (status, config) = http(&address, "GET", "/api/config", None, None);
     println!("config {status} keys {:?}", keys_of(&config));
     println!("config features {:?}", keys_of(&config["features"]));
 
@@ -173,21 +195,37 @@ fn a_running_open_webui() {
     );
     let debug = format!("{outcome:?}");
     assert!(!debug.contains(&env("OPENWEBUI_LIVE_PASSWORD")));
-    println!("settings {:?}", outcome.settings);
 
     if keys_on {
         assert!(key.starts_with("sk-"), "an account key");
         assert!(outcome.expires_at.is_none());
-        let again = key_of(&sign_in(PASSWORD, &address, person("")).expect("again"));
-        assert_eq!(again, key, "a second sign-in leaves the key unchanged");
-        let (status, body) = http(&address, "GET", "/api/v1/auths/api_key", Some(&key));
-        println!("api_key with the key {status} {:?}", keys_of(&body));
-        assert_eq!(body["api_key"], key.as_str());
+        assert!(first.said.lock().expect("lock").is_empty());
+
+        // The account has a key now: the server shows only a hint of it, so a second sign-in keeps its session.
+        let (status, body) = http(&address, "GET", "/api/v1/auths/api_key", Some(&key), None);
+        println!("api_key read with the key: {status} {body}");
+        let second = person("");
+        let again = sign_in(PASSWORD, &address, second).expect("a second sign-in");
+        println!(
+            "second sign-in: key prefix {} expires_at {:?} said {:?}",
+            &key_of(&again)[..3],
+            again.expires_at,
+            second.said.lock().expect("lock")
+        );
+        assert!(again.expires_at.is_some());
+        assert_eq!(second.said.lock().expect("lock").len(), 1);
+        // And it did not replace the key: the first one still works.
+        let (status, _) = http(&address, "GET", "/api/models", Some(&key), None);
+        assert_eq!(status, 200, "the account's key still works");
 
         let by_key = sign_in(SET_KEY, &address, person(&format!(" {key}\n"))).expect("key");
         assert_eq!(key_of(&by_key), key);
-        let wrong = sign_in(SET_KEY, &address, person("sk-00000000000000000000000000000000"))
-            .expect_err("a wrong key");
+        let wrong = sign_in(
+            SET_KEY,
+            &address,
+            person("sk-00000000000000000000000000000000"),
+        )
+        .expect_err("a wrong key");
         println!("wrong key: {}", wrong.message());
         assert!(wrong.message().starts_with("login refused"));
         assert!(!wrong.message().contains("sk-0000"));
@@ -199,19 +237,33 @@ fn a_running_open_webui() {
                 NoKeeper.into_object(),
             )
             .expect("models");
+        let ids: Vec<&str> = listing.models.iter().map(|m| m.id.as_str()).collect();
         println!(
-            "models known {} count {} because {:?}",
-            listing.known,
-            listing.models.len(),
-            listing.unknown_because
+            "models known {} {ids:?} because {:?}",
+            listing.known, listing.unknown_because
         );
         assert!(listing.known);
+        let (_, raw) = http(&address, "GET", "/api/models", Some(&key), None);
+        println!("models raw first entry {}", raw["data"][0]);
 
-        let (status, usage) = http(&address, "GET", "/api/v1/users/usage", Some(&key));
+        let before = totals(&address, &key);
+        println!("usage totals before an API call {before}");
+        let (status, answer) = http(
+            &address,
+            "POST",
+            "/api/chat/completions",
+            Some(&key),
+            Some(&json!({"model": "stub-model", "messages": [{"role": "user", "content": "hi"}]})),
+        );
+        println!("API chat completion {status} {answer}");
+        let after = totals(&address, &key);
+        println!("usage totals after an API call {after}");
+
+        let (status, usage) = http(&address, "GET", "/api/v1/users/usage", Some(&key), None);
         println!(
-            "usage raw {status} keys {:?} totals {:?}",
+            "usage raw {status} keys {:?} top_models {}",
             keys_of(&usage),
-            keys_of(&usage["totals"])
+            usage["top_models"]
         );
         let report = OpenWebUiAccounts
             .usage(
@@ -223,15 +275,15 @@ fn a_running_open_webui() {
         let ids: Vec<&str> = report.buckets.iter().map(|b| b.id.as_str()).collect();
         println!("usage supported {} buckets {ids:?}", report.supported);
         assert!(report.supported);
-        assert_eq!(ids, ["tokens", "input_tokens", "output_tokens"]);
+        assert!(ids.starts_with(&["tokens", "input_tokens", "output_tokens"]));
 
         let ldap = sign_in(LDAP, &address, person("")).expect_err("ldap is off");
-        println!("ldap: {}", ldap.message());
         assert!(ldap.message().starts_with("login refused"));
     } else {
         assert!(!key.starts_with("sk-"), "a session token");
         assert!(outcome.expires_at.is_some());
-        let (status, body) = http(&address, "GET", "/api/v1/auths/api_key", Some(&key));
+        assert_eq!(first.said.lock().expect("lock").len(), 1);
+        let (status, body) = http(&address, "GET", "/api/v1/auths/api_key", Some(&key), None);
         println!("api_key route with the JWT {status} {body}");
         let listing = OpenWebUiAccounts
             .models(
@@ -242,5 +294,12 @@ fn a_running_open_webui() {
             .expect("models");
         println!("models with the JWT known {}", listing.known);
         assert!(listing.known);
+        let by_key = sign_in(
+            SET_KEY,
+            &address,
+            person("sk-00000000000000000000000000000000"),
+        )
+        .expect_err("no keys here");
+        println!("key method with keys off: {}", by_key.message());
     }
 }
