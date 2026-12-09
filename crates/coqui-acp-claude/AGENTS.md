@@ -34,6 +34,7 @@ pub struct ClaudeLaunch {
     pub modes: Option<Vec<Mode>>,          // those named widen the launch's mode and stricter ones (Bypass still needs allow_bypass)
     pub setting_sources: Option<Vec<String>>,   // None: Claude Code's default; Some(empty): none
     pub max_budget_micro_usd: Option<u64>,
+    pub auto_continue_at_usage_limit: Option<bool>,   // None: Claude Code's own; Some(false): `--settings` {"autoContinueAtUsageLimit": false} for this session, so a usage limit ends the turn
     pub partial_messages: bool,            // true
     pub env: BTreeMap<OsString, OsString>,
     pub clear_env: bool,
@@ -85,6 +86,23 @@ A resumed or chosen session stops with `Event::Exited` ("Claude Code reported se
 `ClaudeSettings` (`new()`, `Default`; set its fields): `max_line` (64 MiB; a longer output line ends the session), `tail_lines` (8) and `tail_line_bytes` (512) quoted by an exit, `initialize_timeout` (30 s), `control_timeout` (30 s), `exit_wait` (1 s for the exit status), `max_tools` (4096 tool calls kept for their results), `max_transcript_bytes` (64 MiB replayed). Also: `parser` (`ParserLimits`: `max_title_bytes` 256, `max_streamed` 64, `max_tasks` 1024), `exit_poll` (100 ms; an exit is noticed even with the output held open), `close_wait` (2 s), `max_queued_writes` (1024; past it a write fails rather than waits), `title_bytes` (80), `version_wait` (10 s; 0 does not ask), `version_bytes` (4096), `on_line: Option<LineHook>` (each line before anything reads it; `false` ends Claude Code), `warm: WarmPolicy` (`coqui_acp_harness`'s; default none ahead, 300 s idle, empty scope).
 
 `models_of` reads `models[]` of an `initialize` answer: `value` as the id, `displayName`, `description` as it stands, `resolvedModel` as `resolved` and its `version`, and `supportedEffortLevels` when `supportsEffort`. The answer's `account` is never read.
+
+## Hook plugin (`coqui_acp_claude::plugin`)
+
+Off unless `ClaudeSettings::hooks` is `Some(HookSettings)` (the provider's `hook_plugin: true`, with `hook_wait_ms` and `hook_max_body_bytes`). `ClaudeSession::start` then makes a plugin named `coqui-acp` in a new private directory of the temporary directory, removed with the session, passes it as `--plugin-dir`, and starts a loopback listener whose address the plugin's `http` hooks name (a hook's `url` takes no variable, so the file is per session) and whose secret reaches the hooks as the header `X-Coqui-Token` from `COQUI_ACP_HOOK_TOKEN` in Claude Code's environment, never in a file. Nothing is written to the person's settings. A process that runs elsewhere cannot reach the listener: no hook fires and the session behaves as without the plugin.
+
+```rust
+#[non_exhaustive] pub struct HookSettings { pub wait: Duration /* 500 ms: a failed turn's wait for its StopFailure */, pub max_body: usize /* 1 MiB */, pub read_timeout: Duration /* 5 s */, pub max_connections: usize /* 16 */ }
+pub fn HookReceiver::start(&HookSettings, impl Fn(HookEvent) + Send + Sync + 'static) -> io::Result<HookReceiver>   // .url(), .token(); 401 for a wrong secret, 400 not a JSON object, 413 over max_body, always replies {}
+pub fn HookEvent::from_json(&Value) -> HookEvent    // StopFailure(StopFailure), SubagentStart, SubagentStop, PreCompact, PostCompact, ModelSwitch (PostModelSwitch), Notification, Other
+pub fn StopFailure::limit(&self) -> Option<(LimitKind, bool)>   // rate_limit RateLimit; billing_error Credit; authentication_failed, oauth_org_not_allowed, account_on_hold, cloud_credential_error Unclassified (all continuable); invalid_request naming "prompt is too long" ContextWindow, not continuable; anything else None (server_error, max_output_tokens, model_not_found)
+pub fn refine(events: &mut Vec<Event>, failure: &StopFailure)    // before the TurnEnd: TurnMeta `claude:stop_error` {error, details}; a Failed turn the failure states a limit for becomes Limited; a Limited one keeps a UsageQuota the stream named
+pub fn plugin_manifest() -> Value;  pub fn hooks_config(url: &str) -> Value;  pub struct PluginDir /* ::write(url), .path(); removed on drop */
+```
+
+Turn facts (`Event::TurnMeta`, so `_meta` of the turn's answer, and the `acp:` tags of a `TurnRecord`): `claude:stop_error`, `claude:subagents` (a list of `{agent_id, agent_type, text}`), `claude:compactions` (`{trigger}`), `claude:model_switch` (`{from, to, source}`), `claude:quota_auto_resume` (the notification's type). Measured on Claude Code 2.1.330 against a loopback stand-in: `StopFailure` fires for 400, 429, 500 and 529 and not for 401 or 402; its post arrives some tens of milliseconds after the turn's `result` line, which is why the turn's end waits (only a failed or limited turn, and not one with status 401 or 402); `PostModelSwitch` and `Notification` fired in no run, so those facts appear only with a version that sends them; `--fallback-model` moves later requests to the fallback silently. A hook's reply is never read for a decision: the plugin cannot allow, deny or rewrite a call.
+
+Without the plugin an error `result` with `terminal_reason` `prompt_too_long` is a `ContextWindow` limit (not continuable) and one with `api_error_status` 402 a `Credit` limit, both `Reported`.
 
 ## Parser (`coqui_acp_claude::parse`)
 
