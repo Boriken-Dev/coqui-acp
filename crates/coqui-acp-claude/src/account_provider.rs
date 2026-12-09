@@ -129,19 +129,25 @@ impl ClaudeAccounts {
         Duration::from_millis(self.settings.command_timeout_ms)
     }
 
-    /// `usage` with the revision it is told at: one more than the last, when what it reads has changed.
+    /// `usage` with the revision it is told at: one more than the last, when what it reads has changed. The time a read was
+    /// made is not what it reads: two reads of the same windows in different seconds keep one revision.
     fn revised(&self, mut usage: AccountUsage) -> AccountUsage {
         let Some(id) = usage.account.clone() else {
             return usage;
         };
         usage.revision = 0;
+        let mut seen = usage.clone();
+        seen.observed_at = 0;
+        for bucket in &mut seen.buckets {
+            bucket.observed_at = 0;
+        }
         let mut reports = self.reports.lock().unwrap_or_else(PoisonError::into_inner);
         let revision = match reports.get(&id) {
-            Some((last, revision)) if *last == usage => *revision,
+            Some((last, revision)) if *last == seen => *revision,
             Some((_, revision)) => revision + 1,
             None => 1,
         };
-        reports.insert(id, (usage.clone(), revision));
+        reports.insert(id, (seen, revision));
         usage.revision = revision;
         usage
     }
@@ -559,4 +565,32 @@ fn login_file(path: &std::path::Path) -> Option<String> {
         .read_to_string(&mut text)
         .ok()?;
     (!text.is_empty() && text.len() as u64 <= LOGIN_FILE_LIMIT).then_some(text)
+}
+
+#[cfg(test)]
+mod revision_tests {
+    use super::*;
+
+    fn read(at: i64, used: u16) -> AccountUsage {
+        let mut usage = AccountUsage::new();
+        usage.supported = true;
+        usage.account = Some("acct".into());
+        usage.observed_at = at;
+        let mut bucket = coqui_acp_api::usage::Bucket::new("five_hour");
+        bucket.observed_at = at;
+        bucket.used = Some(u64::from(used));
+        usage.buckets.push(bucket);
+        usage
+    }
+
+    /// The clock of a read is no change: a second boundary between two reads must not move the revision.
+    #[test]
+    fn a_later_read_of_the_same_windows_keeps_its_revision_and_a_changed_one_moves_it() {
+        let accounts = ClaudeAccounts::new(AccountSettings::default());
+        assert_eq!(accounts.revised(read(100, 12)).revision, 1);
+        let again = accounts.revised(read(101, 12));
+        assert_eq!(again.revision, 1);
+        assert_eq!(again.observed_at, 101, "the read keeps its own time");
+        assert_eq!(accounts.revised(read(102, 13)).revision, 2);
+    }
 }
