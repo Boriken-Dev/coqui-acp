@@ -147,6 +147,22 @@ impl AccountProvider for Breaks {
         if self.breaking == "usage for an unlisted kind" {
             offer.usage.push("no-such-kind".into());
         }
+        if self.breaking == "ignores the account's standards" {
+            let kind = offer
+                .kinds
+                .iter_mut()
+                .find(|kind| kind.id == "echo-key")
+                .expect("key kind");
+            let mut schema =
+                serde_json::to_value(guatiao_serde::Serializable::from(&kind.settings))
+                    .expect("JSON schema");
+            schema["properties"]["standards"] = serde_json::json!({
+                "type": "array",
+                "items": {"type": "string"},
+                "x-provides": true
+            });
+            kind.settings = guatiao_serde::from_serde(schema).expect("Guatiao schema");
+        }
         Ok(offer)
     }
 
@@ -169,7 +185,16 @@ impl AccountProvider for Breaks {
         spawner: Object<dyn ProcessSpawner>,
         prompter: Object<dyn LoginPrompter>,
     ) -> Result<LoginOutcome, ProviderError> {
-        self.inner.login(request, spawner, prompter)
+        let mut outcome = self.inner.login(request, spawner, prompter)?;
+        if self.breaking == "ignores the account's standards" && outcome.kind == "echo-key" {
+            let mut settings = coqui_acp_api::guatiao::FromValue::from_value(&outcome.settings)
+                .unwrap_or_else(|_| Map::new());
+            let standards = guatiao_serde::from_serde(serde_json::json!(["gateway-api"]))
+                .expect("Guatiao list");
+            settings.set("standards", standards);
+            outcome.settings = Value::from(settings);
+        }
+        Ok(outcome)
     }
 
     fn renew(
@@ -358,6 +383,14 @@ fn a_provider_whose_provides_disagrees_with_its_kind_is_named() {
     );
     broken_by(
         "provides nothing for a kind that provides",
+        "says what its accounts provide",
+    );
+}
+
+#[test]
+fn a_provider_that_ignores_the_standards_named_by_the_account_is_named() {
+    broken_by(
+        "ignores the account's standards",
         "says what its accounts provide",
     );
 }

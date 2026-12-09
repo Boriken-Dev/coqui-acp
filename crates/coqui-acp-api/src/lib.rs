@@ -6,6 +6,7 @@ extern crate alloc;
 
 mod account;
 mod account_provider;
+mod account_standards;
 mod address;
 pub mod batch;
 #[cfg(feature = "contract")]
@@ -43,17 +44,18 @@ pub use guatiao_channel::{Channel, ChannelSink, ChannelSinkVtable, ChannelVtable
 
 pub use account::{
     ACCOUNT_ID_MAX, ASK, AUTH, Accepted, AcceptedSlot, AccountCatalog, AccountGrant, AccountKeeper,
-    AccountKeeperVtable, AccountKindInfo, AccountLoss, AccountRef, AccountRenewal, Credentials,
-    DEFAULT_LOGIN_TIMEOUT_MS, EndpointSlot, HARNESS_LOGIN, LOCAL_ACCOUNT, LoginAnswer, LoginForm,
-    LoginMethodInfo, LoginOutcome, LoginPrompter, LoginPrompterVtable, LoginRequest, MODEL_API,
-    OPEN_URL, OpenUrl, PASTE_CODE, PROVIDES_BY_VALUE, PROXY, RenewReport, RenewRequest, USER_CODE,
-    is_account_id,
+    AccountKeeperVtable, AccountKindInfo, AccountLoss, AccountRef, AccountRenewal, BY_STANDARD,
+    Credentials, DEFAULT_LOGIN_TIMEOUT_MS, EndpointSlot, HARNESS_LOGIN, LOCAL_ACCOUNT, LoginAnswer,
+    LoginForm, LoginMethodInfo, LoginOutcome, LoginPrompter, LoginPrompterVtable, LoginRequest,
+    MODEL_API, OPEN_URL, OpenUrl, PASTE_CODE, PROVIDES, PROVIDES_BY_VALUE, PROXY, RenewReport,
+    RenewRequest, USER_CODE, is_account_id,
 };
 pub use account_provider::{
     AccountModelsQuery, AccountOffer, AccountProvider, AccountProviderInfo, AccountProviderVtable,
     AccountUsage, AccountUsageQuery, AccountWatch, AccountWatchVtable, SignedInCheck,
     SignedInQuery, SignedInState, WatchRequest,
 };
+pub use account_standards::{AccountStandards, StandardSettings};
 pub use address::is_http_url;
 pub use environment::Environment;
 pub mod standard;

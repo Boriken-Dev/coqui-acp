@@ -29,6 +29,14 @@ pub const LOCAL_ACCOUNT: &str = "local";
 /// provides what [`AccountKindInfo::provides`] says.
 pub const PROVIDES_BY_VALUE: &str = "x-provides-by-value";
 
+/// The boolean annotation of a settings property whose array of standard ids is the account's
+/// `provides`. If the setting is absent, the kind's own `provides` applies.
+pub const PROVIDES: &str = "x-provides";
+
+/// The boolean annotation of a settings property keyed by standard id, with
+/// [`StandardSettings`](crate::StandardSettings) values.
+pub const BY_STANDARD: &str = "x-by-standard";
+
 /// The longest [`AccountGrant::id`], in bytes.
 pub const ACCOUNT_ID_MAX: usize = 128;
 

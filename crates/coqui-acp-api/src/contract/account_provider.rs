@@ -17,18 +17,18 @@ use std::time::Instant;
 
 use super::accounts::{
     BAD_VALUE, GONE, PROMPTLY, ROTATED, SECOND, SignIn, UNSUPPORTED, can_provide, distinct,
-    grant_of, inputs_for, kind_rules, login_rules, provided_by, sign_in, why,
+    grant_of, inputs_for, kind_rules, login_rules, sign_in, why,
 };
 use super::checks::{CANARY, Outcome, Place, text};
 use super::host::{self, GRACE, PATIENCE, Script, status};
-use super::json::{from_json, to_json};
 use super::{Failure, Failures};
 use crate::guatiao::library::{Object, ProviderError};
+use crate::guatiao::{Map, TryAsRef, Value};
 use crate::usage::Refill;
 use crate::{
     AccountGrant, AccountKindInfo, AccountLoss, AccountModelsQuery, AccountOffer, AccountProvider,
-    AccountRenewal, AccountUsageQuery, AccountWatch, Credentials, Environment, HARNESS_LOGIN,
-    LoginMethodInfo, LoginOutcome, LoginRequest, OpenUrl, PROVIDES_BY_VALUE, RenewRequest,
+    AccountRenewal, AccountStandards, AccountUsageQuery, AccountWatch, Credentials, Environment,
+    HARNESS_LOGIN, LoginMethodInfo, LoginOutcome, LoginRequest, OpenUrl, RenewRequest,
     SignedInCheck, SignedInQuery, SignedInState, WatchRequest,
 };
 
@@ -359,7 +359,9 @@ fn make(
 ) -> Result<Made, String> {
     let dir = place.scratch()?;
     let Some(method) = offer.logins.iter().find(|m| m.produces == info.id) else {
-        let grant = grant_of(info, Some(&dir), 1)?;
+        let mut grant = grant_of(info, Some(&dir), 1)?;
+        grant.provides =
+            AccountStandards::new(info).provided(TryAsRef::<Map>::try_as_ref(&grant.settings));
         return Ok(Made {
             info: info.clone(),
             grant,
@@ -392,7 +394,9 @@ fn make(
     let mut grant = AccountGrant::new("contract-signed-in", &info.id)
         .settings(outcome.settings.clone())
         .credentials(outcome.credentials.expose().clone())
-        .provides(provided_by(info, &super::json::to_json(&outcome.settings)))
+        .provides(
+            AccountStandards::new(info).provided(TryAsRef::<Map>::try_as_ref(&outcome.settings)),
+        )
         .revision(1);
     if info.state_dir {
         grant = grant.state_dir(text(&dir));
@@ -1073,8 +1077,8 @@ fn models(contract: &AccountContract, provider: &dyn AccountProvider, place: &Pl
 }
 
 /// What an account provides: each kind the provider lists, asked for a sample account, must answer what the kind declares
-/// (its `provides`, or what the setting marked [`PROVIDES_BY_VALUE`] picks for the value the account holds), once for each
-/// value such a setting lists. Every id is a standard, none twice; the automatic `local` account answers some, and an
+/// through [`AccountStandards`], including each choice of a by-value setting. Every id is a standard, none twice;
+/// the automatic `local` account answers some, and an
 /// account of a kind it does not list, or with a bad id, is refused as a bad value.
 fn provides(contract: &AccountContract, provider: &dyn AccountProvider, place: &Place) -> Outcome {
     let offer = offer_of(provider)?;
@@ -1088,21 +1092,17 @@ fn provides(contract: &AccountContract, provider: &dyn AccountProvider, place: &
             reference
         };
         let mut samples = vec![(String::from("its sample account"), account.grant.clone())];
-        for (name, property) in properties_of(&info) {
-            let Some(listed) = property
-                .get(PROVIDES_BY_VALUE)
-                .and_then(serde_json::Value::as_object)
-            else {
-                continue;
-            };
+        let standards = AccountStandards::new(&info);
+        if standards.list_key().is_none()
+            && let Some((name, listed)) = standards.by_value()
+        {
             for value in listed.keys() {
-                let mut settings = to_json(&account.grant.settings);
-                if !settings.is_object() {
-                    settings = serde_json::json!({});
-                }
-                settings[&name] = serde_json::Value::String(value.clone());
+                let mut settings = TryAsRef::<Map>::try_as_ref(&account.grant.settings)
+                    .cloned()
+                    .unwrap_or_default();
+                settings.set(name, value.as_str());
                 let mut grant = account.grant.clone();
-                grant.settings = from_json(&settings)?;
+                grant.settings = Value::from(settings);
                 samples.push((format!("{name} set to {value}"), grant));
             }
         }
@@ -1121,8 +1121,7 @@ fn provides(contract: &AccountContract, provider: &dyn AccountProvider, place: &
                     .all(|(at, id)| !answered[..at].contains(id)),
                 "{kind}: for {what} it provides a standard twice: {answered:?}"
             );
-            let mut expected = provided_by(&info, &to_json(&grant.settings));
-            expected.retain(|id| crate::standard::is_standard(id));
+            let mut expected = standards.provided(TryAsRef::<Map>::try_as_ref(&grant.settings));
             answered.sort();
             expected.sort();
             expected.dedup();
@@ -1161,20 +1160,6 @@ fn provides(contract: &AccountContract, provider: &dyn AccountProvider, place: &
         }
     }
     Ok(())
-}
-
-/// The properties of a kind's settings schema, by name.
-fn properties_of(info: &AccountKindInfo) -> Vec<(String, serde_json::Value)> {
-    to_json(&info.settings)
-        .get("properties")
-        .and_then(serde_json::Value::as_object)
-        .map(|properties| {
-            properties
-                .iter()
-                .map(|(name, property)| (name.clone(), property.clone()))
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 /// Whether the program's own login exists: asked of a provider that offers the automatic `local` account, which answers one
