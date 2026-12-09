@@ -30,7 +30,7 @@ pub mod account {
 
 ## Test server
 
-With feature `standin`, `standin::OpenWebUi::start(Switches::default())` starts a server on an ephemeral loopback port and answers `/api/config`, `/api/v1/auths/signin`, `/api/v1/auths/ldap`, `/api/v1/auths/api_key`, `/api/models` and `/api/v1/users/usage`. Its `address` is the account's `base_url`; sign in with `standin::EMAIL` and `standin::PASSWORD` (LDAP user `ldapuser`), or use `standin::KEY`. `seen` and `calls(method, path)` report the requests, and `set` changes `Switches` (`login_form`, `ldap`, `signin: Signin`, `keys: Keys`, `usage`, `redirect_models`) while it runs. It is written from Open WebUI's source and has not been compared with a running server.
+With feature `standin`, `standin::OpenWebUi::start(Switches::default())` starts a server on an ephemeral loopback port and answers `/api/config`, `/api/v1/auths/signin`, `/api/v1/auths/ldap`, `/api/v1/auths/api_key`, `/api/models` and `/api/v1/users/usage`. Its `address` is the account's `base_url`; sign in with `standin::EMAIL` and `standin::PASSWORD` (LDAP user `ldapuser`), or use `standin::KEY`. `seen` and `calls(method, path)` report the requests, and `set` changes `Switches` (`login_form`, `ldap`, `signin: Signin`, `keys: Keys`, `usage`, `redirect_models`) while it runs. It was compared with Open WebUI 0.14.0 (`tests/live.rs`, ignored without a server; its header names the variables).
 
 ## The account
 
@@ -39,7 +39,7 @@ Settings: `base_url` (required), the server's address, with no login in it, no q
 Three ways in, each producing the one kind:
 
 - `openwebui-key`: a key made in Open WebUI (Settings, Account, API keys) is asked in the form only the person's application reads; `GET /api/models` must accept it. The way in for a server that signs people in only through a browser, and for an account with two-factor sign-in.
-- `openwebui-password`: `GET /api/config` first (a server with its login form off is told before the person types), then the email and password (asked as a form, the password a secret) to `POST /api/v1/auths/signin`. The account's key is read with the session (`GET /api/v1/auths/api_key`) and kept; only when the account has none is one made (`POST`, which would otherwise replace the key every other program holds). The password and the session are not kept. Where the server gives no keys (403), the session is kept as the credential, with the end time the server gave as `expires_at`, and the person is told it ends.
+- `openwebui-password`: `GET /api/config` first (a server with its login form off is told before the person types), then the email and password (asked as a form, the password a secret) to `POST /api/v1/auths/signin`. The session asks for the account's key (`GET /api/v1/auths/api_key`): the server answers a hint of an existing key (`sk-…1e54`), never the key, so an account that has one keeps the session instead (`POST` would replace the key every other program holds), and only an account with none gets one made (`POST`, 404 first). The password is not kept. Where the server gives no keys (403), or the account already has one, the session is kept as the credential, with the end time the server gave as `expires_at` (four weeks by default), and the person is told it ends and, for an existing key, to use the key method.
 - `openwebui-ldap`: the same through `POST /api/v1/auths/ldap` with a user name, where `/api/config` says the server has LDAP.
 
 Two-factor (`next_step` `enroll`, `verify`, `recover`), an account awaiting approval (`pending`), a switched-off password sign-in (403), too many attempts (429) and a wrong password are refused in words (`login refused: ...`), never guessed through; no refusal carries a password, key or session.
@@ -54,4 +54,4 @@ Two-factor (`next_step` `enroll`, `verify`, `recover`), an account awaiting appr
 
 - The key is sent to the address of the account in the environment of every program that runs on it: use a server you trust. A redirect is never followed.
 - Open WebUI's `ENABLE_API_KEYS` is off by default; a server with it off, or with endpoint restrictions on keys (`API_KEYS_ALLOWED_ENDPOINTS`), refuses the key or part of its paths.
-- Written against Open WebUI's source and documentation and tried against a loopback stand-in; **not run against a real server** in this crate's tests.
+- Written against Open WebUI's source and documentation, tried against a loopback stand-in and, once, against Open WebUI 0.14.0 (`tests/live.rs`). `ENABLE_API_KEYS` is off by default there, so a sign-in on a stock server holds a session.

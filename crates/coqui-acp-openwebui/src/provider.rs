@@ -226,11 +226,20 @@ fn sign_in(base: &str, ldap: bool, user: &str, password: &str) -> Result<Session
     })
 }
 
-/// What a session gets for a program: the account's key, or the session itself where the server gives no keys.
+/// Why an account holds a session instead of a key.
+#[derive(Clone, Copy)]
+enum Why {
+    /// The server gives no keys, or not to this person.
+    NoKeys,
+    /// The account has a key, which the server shows only as a hint (`sk-…1e54`) and never again in full.
+    Hidden,
+}
+
+/// What a session gets for a program: the account's key, or the session itself where there is no key to hold.
 struct Held {
     key: String,
     expires_at: Option<i64>,
-    session_only: bool,
+    session_only: Option<Why>,
 }
 
 fn has_key(reply: &Reply) -> bool {
@@ -241,27 +250,43 @@ fn has_key(reply: &Reply) -> bool {
         .is_some_and(|key| !key.is_empty())
 }
 
-fn session_only(session: &Session) -> Held {
+fn session_only(session: &Session, why: Why) -> Held {
     Held {
         key: session.token.clone(),
         expires_at: session.expires_at,
-        session_only: true,
+        session_only: Some(why),
     }
 }
 
-/// Reads the account's key with `session`, making one only when it has none: making one replaces the one it has, which would
-/// end it for every program the person gave it to.
+/// Whether `key` is the hint Open WebUI shows of a key it keeps (`sk-…1e54`): a real key is plain ASCII.
+fn is_hint(key: &str) -> bool {
+    !key.is_ascii()
+}
+
+/// Finds the account's key with `session`, making one only when it has none: making one replaces the one it has, which would
+/// end it for every program the person gave it to. Open WebUI answers a read of an existing key with a hint, never the key, so
+/// an account that has one keeps the session instead.
 fn key_for(base: &str, session: &Session) -> Result<Held, ProviderError> {
     let url = format!("{base}/v1/auths/api_key");
     let bearer = Some(session.token.as_str());
     let existing = get(&url, bearer).map_err(|why| unreachable(&why))?;
     let reply = match existing.status {
-        200..=299 if has_key(&existing) => existing,
+        200..=299 if has_key(&existing) => {
+            let hint = existing
+                .body
+                .get("api_key")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if is_hint(hint) {
+                return Ok(session_only(session, Why::Hidden));
+            }
+            existing
+        }
         200..=299 | 404 => {
             let made = post(&url, bearer, None).map_err(|why| unreachable(&why))?;
             match made.status {
                 200..=299 if has_key(&made) => made,
-                403 => return Ok(session_only(session)),
+                403 => return Ok(session_only(session, Why::NoKeys)),
                 other => {
                     return Err(refused(format!(
                         "login refused: the server made no key (status {other})"
@@ -269,7 +294,7 @@ fn key_for(base: &str, session: &Session) -> Result<Held, ProviderError> {
                 }
             }
         }
-        403 => return Ok(session_only(session)),
+        403 => return Ok(session_only(session, Why::NoKeys)),
         other => {
             return Err(refused(format!(
                 "login refused: the server would not give the account's key (status {other})"
@@ -284,7 +309,7 @@ fn key_for(base: &str, session: &Session) -> Result<Held, ProviderError> {
     Ok(Held {
         key: key.to_owned(),
         expires_at: None,
-        session_only: false,
+        session_only: None,
     })
 }
 
@@ -351,7 +376,7 @@ impl AccountProvider for OpenWebUiAccounts {
                         Held {
                             key,
                             expires_at: None,
-                            session_only: false,
+                            session_only: None,
                         },
                         host_of(&base),
                     )
@@ -388,10 +413,18 @@ impl AccountProvider for OpenWebUiAccounts {
                     drop(password);
                     let held = key_for(&base, &session)?;
                     verify(&base, &held.key)?;
-                    if held.session_only {
-                        let _ = prompter.say(
-                            "This server gives no API keys, so the account holds the session the sign-in made, which ends at a time the server chose. Sign in again then.",
-                        );
+                    match held.session_only {
+                        Some(Why::NoKeys) => {
+                            let _ = prompter.say(
+                                "This server gives no API keys, so the account holds the session the sign-in made, which ends at a time the server chose. Sign in again then.",
+                            );
+                        }
+                        Some(Why::Hidden) => {
+                            let _ = prompter.say(
+                                "This Open WebUI account already has an API key, which the server never shows again, and making a new one would end the old one for every program that uses it. So the account holds the session the sign-in made, which ends at a time the server chose: sign in again then, or use the key method with the key from Settings, Account.",
+                            );
+                        }
+                        None => {}
                     }
                     (held, Some(user))
                 };

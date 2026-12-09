@@ -1,7 +1,7 @@
 //! An Open WebUI account against a loopback stand-in for the server: each way to sign in, what a server that will not let a program
 //! in says, the models and token totals it reports, and the key going only to the address of the account.
 //!
-//! The stand-in is written from Open WebUI's source; **it has not been compared with a running server**.
+//! The stand-in is written from Open WebUI's source and compared with a running 0.14.0 by `tests/live.rs`.
 #![allow(
     clippy::std_instead_of_core,
     clippy::std_instead_of_alloc,
@@ -275,15 +275,22 @@ fn a_password_sign_in_makes_the_accounts_key_and_keeps_neither_password_nor_sess
 }
 
 #[test]
-fn an_account_that_has_a_key_keeps_it_and_never_makes_another() {
+fn an_account_that_has_a_key_never_gets_another_and_keeps_the_session_it_signed_in_with() {
     let server = OpenWebUi::start(Switches {
         keys: Keys::Has(KEY.to_owned()),
         ..Switches::default()
     });
-    let outcome = sign_in(PASSWORD, &server, person(EMAIL)).expect("signed in");
-    assert_eq!(key_of(&outcome), KEY);
+    let who = person(EMAIL);
+    let outcome = sign_in(PASSWORD, &server, who).expect("signed in");
+    // The server answers a read of the key with a hint (`sk-…cdef`): not a key a program can send.
+    let held = key_of(&outcome);
+    assert_eq!(held, JWT);
+    assert!(outcome.expires_at.is_some() && outcome.checked);
     // A POST would have replaced the key every other program holds.
     assert!(server.calls("POST", "/api/v1/auths/api_key").is_empty());
+    let said = who.said.lock().unwrap_or_else(PoisonError::into_inner);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("already has an API key"), "{said:?}");
 }
 
 #[test]

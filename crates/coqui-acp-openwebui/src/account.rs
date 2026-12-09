@@ -1,7 +1,7 @@
 //! The account of an Open WebUI server: what the person names, and the kind and sign-in methods that say so to a host.
 //!
 //! The kind provides `openai-api` and `anthropic-api`, both at the account's address, which ends in `/api`. Its one credential is
-//! `api_key`: a key Open WebUI made, or, where the server hands out none, the session token a sign-in returned.
+//! `api_key`: a key Open WebUI made, or, where the server hands out none or the account already has one, the session token a sign-in returned.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -222,7 +222,7 @@ pub fn offer() -> AccountOffer {
         method(
             PASSWORD,
             "Sign in with email and password",
-            "Signs in once and keeps the account's API key, which the server makes when it has none; the password is not kept. Where the server gives no keys, the session it returns is kept until it ends.",
+            "Signs in once and keeps an API key, which the server makes when the account has none; the password is not kept. Where the server gives no keys, or the account already has one (the server never shows it again), the session it returns is kept until it ends.",
         ),
         method(
             LDAP,

@@ -1,5 +1,5 @@
 //! A stand-in Open WebUI on loopback: the routes the provider calls, with a switch for each state a real server can be in. It is
-//! written from Open WebUI's source and has not been compared with a running server.
+//! written from Open WebUI's source and compared with a running 0.14.0 (`tests/live.rs`).
 //!
 //! Available to hosts through the `standin` feature.
 #![allow(
@@ -266,7 +266,8 @@ fn answer(
             }
             match (&switches.keys, method) {
                 (Keys::Off, _) => forbidden("API key creation is not allowed"),
-                (Keys::Has(key), "GET") => ok(json!({"api_key": key})),
+                // A read answers a hint of the key (`sk-…` and its last four characters), never the key.
+                (Keys::Has(key), "GET") => ok(json!({"api_key": hint(key)})),
                 (Keys::None, "GET") => (
                     "404 Not Found",
                     String::new(),
@@ -321,6 +322,15 @@ fn answer(
             json!({"detail": "Not Found"}),
         ),
     }
+}
+
+/// What Open WebUI shows of a key it keeps.
+fn hint(key: &str) -> String {
+    let tail: String = key
+        .chars()
+        .skip(key.chars().count().saturating_sub(4))
+        .collect();
+    format!("{}…{tail}", key.chars().take(3).collect::<String>())
 }
 
 fn session(signin: &Signin) -> (&'static str, String, Value) {
