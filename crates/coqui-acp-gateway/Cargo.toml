@@ -1,0 +1,26 @@
+[package]
+name = "coqui-acp-gateway"
+description = "API gateway accounts and model listings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["acp", "agent", "gateway"]
+categories = ["development-tools"]
+exclude = [".*", "*.local.*"]
+publish = false
+
+[dependencies]
+coqui-acp-api = { workspace = true, features = ["service"] }
+coqui-acp-harness = { workspace = true, features = ["kind"] }
+
+[dev-dependencies]
+coqui-acp-api = { workspace = true, features = ["contract"] }
+guatiao-serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

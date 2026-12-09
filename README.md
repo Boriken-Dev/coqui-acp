@@ -14,6 +14,7 @@
 | `crates/coqui-acp-anthropic` | Anthropic API-key accounts with model listings and usage |
 | `crates/coqui-acp-openwebui` | Open WebUI accounts (a key, or an email and password or LDAP sign-in) with model listings and token totals |
 | `crates/coqui-acp-litellm` | LiteLLM proxy accounts with SSO, virtual keys, model listings and usage |
+| `crates/coqui-acp-gateway` | API gateway accounts with per-standard endpoints and credentials, and model listings |
 | `crates/coqui-acp-claude` | [Claude Code as an ACP agent](docs/harnesses.md), over its stream-json protocol, and a command of the same name |
 | `crates/coqui-acp-codex` | [Codex as an ACP agent](docs/harnesses.md), over its app server, and a command of the same name |
 | `crates/coqui-acp-pi` | [Pi as an ACP agent](docs/harnesses.md), over its RPC mode, and a command of the same name |
