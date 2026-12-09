@@ -195,7 +195,7 @@ pub fn check_credential(standard: &str, key: &str) -> Result<(), Error> {
 }
 
 /// Whether `url` is an address a key may be sent to: an `http` or `https` one with a host and no login in it. Plain `http` is the
-/// person's choice wherever it goes; [`crate::address::plain_http_note`] says what it costs.
+/// person's choice wherever it goes.
 ///
 /// # Errors
 ///
