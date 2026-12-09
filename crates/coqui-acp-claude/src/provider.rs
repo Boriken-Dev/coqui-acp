@@ -93,6 +93,10 @@ pub struct ProviderSettings {
     /// Whether a client may give a session MCP servers, which start programs.
     #[map(default = true)]
     pub client_mcp_servers: bool,
+    /// Whether Claude Code waits out a subscription's usage limit and goes on by itself, for each session (given with
+    /// `--settings`, never written to the person's files). `false` makes a turn end at the limit, so a host that moves work
+    /// between members sees it; Claude Code's own when absent.
+    pub auto_continue_at_usage_limit: Option<bool>,
     /// The Claude Code version an imported history's transcript names as its writer; the newest version this crate was
     /// tested with when absent.
     pub import_version: Option<String>,
@@ -113,6 +117,7 @@ impl Default for ProviderSettings {
             allow_client_plugins: false,
             client_mcp_servers: true,
             import_version: None,
+            auto_continue_at_usage_limit: None,
             session: SessionSettings::default(),
         }
     }
@@ -204,6 +209,7 @@ impl ClaudeProvider {
         launch
             .permission_mode
             .clone_from(&self.settings.permission_mode);
+        launch.auto_continue_at_usage_limit = self.settings.auto_continue_at_usage_limit;
         launch.access = self.settings.connection.access;
         launch.allow_bypass = self.settings.connection.allow_bypass;
         launch.modes.clone_from(&self.settings.connection.modes);

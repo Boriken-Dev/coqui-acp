@@ -5,7 +5,7 @@
 //! `rate_limit_event`, `control_request` `can_use_tool`, the control answers). A prompt's text decides the turn:
 //! `wait` ends only when it is interrupted; `die` exits with status 3; `ask` asks to use a tool, and says `echo: allowed`, `echo: refused` or, when
 //! the answer asks to interrupt, ends cancelled; `quota P` reports the five-hour window used P of 1000 beside its
-//! answer; `limit` hits the five-hour limit; any other text is answered `echo: TEXT`.
+//! answer; `limit` hits the five-hour limit; `fail 429|529|long|401|402 [nohook]` ends in that API error and, about 40 ms later, posts the `StopFailure` hook of the `--plugin-dir` plugin it was given (none for 401 and 402, as Claude Code sends none); any other text is answered `echo: TEXT`.
 //!
 //! Sessions are kept as Claude Code keeps them, in `projects/<directory>/<id>.jsonl` of `CLAUDE_CONFIG_DIR` or of
 //! `.claude` in the home `ACP_HARNESS_CHECK_HOME` names, one of which it requires so that it never writes in a real home: `--resume` of an id with no file there fails as Claude Code does.
@@ -318,6 +318,113 @@ fn main() {
     }
 }
 
+/// A turn that ends in an API error, as Claude Code does: the error text, an error `result`, and about forty milliseconds
+/// later the `StopFailure` hook of a plugin it was given, posted to the address that plugin names with the secret from the
+/// environment. `what` is `429`, `529`, `long` (a prompt past the window), `401` or `402`, then `nohook` for no post. Claude Code
+/// sends no `StopFailure` for a 401 or a 402.
+fn fail(fake: &Fake, what: &str) {
+    let mut words = what.split(' ');
+    let kind = words.next().unwrap_or_default();
+    let (status, terminal, text, error, details) = match kind {
+        "long" => (
+            400,
+            "prompt_too_long",
+            "Prompt is too long \u{b7} the request is ~250000 tokens (limit 200000)",
+            "invalid_request",
+            Some(
+                "400 {\"error\":{\"message\":\"prompt is too long: 250000 tokens > 200000 maximum\"}}",
+            ),
+        ),
+        "402" => (
+            402,
+            "api_error",
+            "Credit balance is too low",
+            "billing_error",
+            None,
+        ),
+        "401" => (
+            401,
+            "api_error",
+            "Invalid API key",
+            "authentication_failed",
+            None,
+        ),
+        "529" => (
+            529,
+            "api_error",
+            "API Error: 529 overloaded",
+            "server_error",
+            None,
+        ),
+        _ => (
+            429,
+            "api_error",
+            "API Error: Request rejected (429)",
+            "rate_limit",
+            None,
+        ),
+    };
+    emit(&fake.assistant(json!([{"type": "text", "text": text}])));
+    let mut result = fake.result(text, None);
+    result["is_error"] = json!(true);
+    result["stop_reason"] = json!("stop_sequence");
+    result["terminal_reason"] = json!(terminal);
+    result["api_error_status"] = json!(status);
+    emit(&result);
+    if words.next() == Some("nohook") || matches!(kind, "401" | "402") {
+        return;
+    }
+    let mut body = json!({"hook_event_name": "StopFailure", "error": error, "last_assistant_message": text,
+        "effort": {"level": "medium"}});
+    if let Some(details) = details {
+        body["error_details"] = json!(details);
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(40));
+        post_hook(&args, &body);
+    });
+}
+
+/// Posts `body` to the first http hook of the `--plugin-dir` plugin among `args`.
+fn post_hook(args: &[String], body: &Value) {
+    let Some(dir) = args
+        .iter()
+        .find_map(|arg| arg.strip_prefix("--plugin-dir="))
+    else {
+        return;
+    };
+    let Ok(text) = std::fs::read_to_string(Path::new(dir).join("hooks").join("hooks.json")) else {
+        return;
+    };
+    let Ok(config) = serde_json::from_str::<Value>(&text) else {
+        return;
+    };
+    let Some(url) = config
+        .pointer("/hooks/StopFailure/0/hooks/0/url")
+        .and_then(Value::as_str)
+    else {
+        return;
+    };
+    let Some(address) = url
+        .strip_prefix("http://")
+        .and_then(|rest| rest.split('/').next())
+    else {
+        return;
+    };
+    let token = std::env::var("COQUI_ACP_HOOK_TOKEN").unwrap_or_default();
+    let body = body.to_string();
+    if let Ok(mut stream) = std::net::TcpStream::connect(address) {
+        let _ = write!(
+            stream,
+            "POST /hook HTTP/1.1\r\nhost: {address}\r\nx-coqui-token: {token}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let mut answer = String::new();
+        let _ = std::io::Read::read_to_string(&mut stream, &mut answer);
+    }
+}
+
 fn control(fake: &mut Fake, message: &Value) {
     let id = message["request_id"].as_str().unwrap_or("");
     match message["request"]["subtype"].as_str() {
@@ -385,6 +492,7 @@ fn turn(fake: &mut Fake, message: &Value, lines: &mut impl Iterator<Item = Strin
             std::process::exit(0);
         }
         "ask" => ask(fake, lines),
+        failing if failing.starts_with("fail ") => fail(fake, failing.trim_start_matches("fail ")),
         "limit" => {
             emit(&fake.rate_limit(1.0, "rejected"));
             let said = "You've hit your 5-hour limit \u{b7} resets 5:43pm (UTC)";

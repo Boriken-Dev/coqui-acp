@@ -83,6 +83,10 @@ pub struct ClaudeLaunch {
     pub setting_sources: Option<Vec<String>>,
     /// A spending ceiling, in millionths of a US dollar (`--max-budget-usd`).
     pub max_budget_micro_usd: Option<u64>,
+    /// Whether Claude Code waits out a subscription's usage limit and goes on by itself (`autoContinueAtUsageLimit`, given with
+    /// `--settings` for this session only). `Some(false)` makes the turn end at the limit, so a host that moves the work to
+    /// another member sees it; `None` leaves Claude Code's own.
+    pub auto_continue_at_usage_limit: Option<bool>,
     /// Stream text and thinking as they arrive (`--include-partial-messages`). Default on.
     pub partial_messages: bool,
     /// Variables set for Claude Code over the inherited environment.
@@ -146,6 +150,7 @@ impl ClaudeLaunch {
             modes: None,
             setting_sources: None,
             max_budget_micro_usd: None,
+            auto_continue_at_usage_limit: None,
             partial_messages: true,
             env: BTreeMap::new(),
             remove_env: Vec::new(),
@@ -183,6 +188,20 @@ impl ClaudeLaunch {
     pub fn access_settings(&self) -> Option<Value> {
         let sandbox = self.access?.translate(&TARGET).json()?;
         Some(json!({ "sandbox": sandbox }))
+    }
+
+    /// Everything given with `--settings`: the access's sandbox settings and `autoContinueAtUsageLimit`; `None` when there is
+    /// nothing to give.
+    #[must_use]
+    pub fn session_settings(&self) -> Option<Value> {
+        let mut settings = self.access_settings().unwrap_or_else(|| json!({}));
+        if let Some(on) = self.auto_continue_at_usage_limit {
+            settings["autoContinueAtUsageLimit"] = json!(on);
+        }
+        settings
+            .as_object()
+            .is_some_and(|object| !object.is_empty())
+            .then_some(settings)
     }
 
     /// The command line and environment: stream-json both ways on standard input and output, the person's messages
@@ -232,7 +251,7 @@ impl ClaudeLaunch {
         if let Some(mode) = &permission_mode {
             flag(&mut args, "permission-mode", mode);
         }
-        if let Some(settings) = self.access_settings() {
+        if let Some(settings) = self.session_settings() {
             flag(&mut args, "settings", &settings.to_string());
         }
         if let Some(sources) = &self.setting_sources {
@@ -409,6 +428,24 @@ mod tests {
         let config = mcp_config(&launch.mcp_servers);
         assert_eq!(config["mcpServers"]["files"]["env"]["TOKEN"], "t");
         assert!(!format!("{launch:?}").contains("\"t\""));
+    }
+
+    /// Auto-continue is turned off for the session in its settings, beside the sandbox's when the access names one.
+    #[test]
+    fn auto_continue_is_given_as_a_session_setting() {
+        let mut launch = ClaudeLaunch::new("/w");
+        assert!(
+            !args(&launch)
+                .iter()
+                .any(|arg| arg.starts_with("--settings"))
+        );
+        launch.auto_continue_at_usage_limit = Some(false);
+        let settings = args(&launch)
+            .into_iter()
+            .find_map(|arg| arg.strip_prefix("--settings=").map(str::to_string))
+            .expect("--settings");
+        let value: Value = serde_json::from_str(&settings).unwrap();
+        assert_eq!(value, json!({"autoContinueAtUsageLimit": false}));
     }
 
     /// A spending ceiling in millionths of a dollar, as dollars with six decimals.

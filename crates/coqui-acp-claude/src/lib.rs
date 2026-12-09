@@ -17,6 +17,7 @@ pub mod history;
 mod launch;
 mod limits;
 pub mod parse;
+pub mod plugin;
 mod provider;
 #[cfg(feature = "history")]
 mod provider_history;
@@ -38,6 +39,7 @@ pub use coqui_acp_harness::{self as harness, Launch, PlainSpawn, Spawn, Spawned}
 pub use launch::{ClaudeLaunch, SessionStart, mcp_config, valid_session_id};
 pub use limits::limit_of_line;
 pub use parse::{ModeHook, ModePermit, Parser, ParserLimits};
+pub use plugin::{HookEvent, HookSettings};
 pub use provider::{ClaudeProvider, ProviderSettings, SettingSource};
 pub use replay::{config_dir, project_directory, replay, transcript};
 pub use session::{ClaudeSession, ClaudeSettings, Model, models_of, user_blocks, version_of};

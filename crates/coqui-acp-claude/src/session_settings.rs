@@ -3,6 +3,7 @@
 use coqui_acp_api::guatiao::{FromValue, Schema, ToValue};
 use coqui_acp_harness::SessionLimits;
 
+use crate::plugin::HookSettings;
 use crate::session::ClaudeSettings;
 
 /// How a Claude Code session reads its program's output, waits for it and ends it: [`SessionLimits`] and what only
@@ -23,6 +24,13 @@ pub struct SessionSettings {
     pub max_tasks: Option<u64>,
     /// The longest task or result text a subagent's report carries, in bytes. Default 16384.
     pub max_child_text_bytes: Option<u64>,
+    /// Whether each session loads the hook plugin (Claude Code's own events reported to the adapter over loopback). Default
+    /// off. Needs a Claude Code that runs on this machine.
+    pub hook_plugin: Option<bool>,
+    /// How long a failed turn waits for its `StopFailure` hook, in milliseconds. Default 500.
+    pub hook_wait_ms: Option<u64>,
+    /// The largest hook request the listener reads, in bytes. Default 1 MiB.
+    pub hook_max_body_bytes: Option<u64>,
 }
 
 impl SessionSettings {
@@ -65,6 +73,12 @@ impl SessionSettings {
             self.max_child_text_bytes,
             &mut settings.parser.max_child_text_bytes,
         );
+        if self.hook_plugin == Some(true) {
+            let mut hooks = HookSettings::new();
+            SessionLimits::millis(self.hook_wait_ms, &mut hooks.wait);
+            SessionLimits::count(self.hook_max_body_bytes, &mut hooks.max_body);
+            settings.hooks = Some(hooks);
+        }
         settings
     }
 }
@@ -100,5 +114,11 @@ mod tests {
         assert_eq!(settings.max_transcript_bytes, 9);
         assert_eq!(settings.parser.max_tasks, 10);
         assert_eq!(settings.parser.max_streamed, defaults.parser.max_streamed);
+        assert!(none.hooks.is_none(), "no plugin until the host asks");
+        given.hook_plugin = Some(true);
+        given.hook_wait_ms = Some(12);
+        let hooks = given.settings().hooks.expect("the plugin is on");
+        assert_eq!(hooks.wait, Duration::from_millis(12));
+        assert_eq!(hooks.max_body, HookSettings::new().max_body);
     }
 }

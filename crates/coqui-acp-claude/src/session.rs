@@ -12,7 +12,7 @@ use std::sync::mpsc;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 
-use coqui_acp_harness::event::{Content, Event, Severity, context_block};
+use coqui_acp_harness::event::{Content, Event, Severity, TurnEnd, context_block};
 use coqui_acp_harness::lines::{self, Tail};
 use coqui_acp_harness::stream::Waiting;
 use coqui_acp_harness::{
@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 
 use crate::launch::ClaudeLaunch;
 use crate::parse::{self, ModeHook, Parser, ParserLimits, Writer};
+use crate::plugin::{HookReceiver, HookSettings, HookState, PluginDir, TOKEN_VARIABLE, refine};
 use crate::{Error, TESTED_VERSIONS};
 
 /// The bounds and waits of a session. Every one is a setting with a default, and any value is taken.
@@ -64,6 +65,9 @@ pub struct ClaudeSettings {
     /// How many Claude Code processes to keep started ahead of `session/new`, and for how long. Default none. A process
     /// taken from those keeps the settings and the spawner of the agent that started it.
     pub warm: WarmPolicy,
+    /// The hook plugin: Claude Code's own events (the error that ended a turn, subagents, compactions) reported to the
+    /// adapter through a plugin made for the session. `None` (the default) runs no plugin.
+    pub hooks: Option<HookSettings>,
 }
 
 impl fmt::Debug for ClaudeSettings {
@@ -86,6 +90,7 @@ impl fmt::Debug for ClaudeSettings {
             .field("version_bytes", &self.version_bytes)
             .field("on_line", &self.on_line.is_some())
             .field("warm", &self.warm)
+            .field("hooks", &self.hooks)
             .finish()
     }
 }
@@ -112,6 +117,7 @@ impl ClaudeSettings {
             version_bytes: 4096,
             on_line: None,
             warm: WarmPolicy::new(0, Duration::from_secs(300)),
+            hooks: None,
         }
     }
 }
@@ -256,6 +262,15 @@ pub struct ClaudeSession {
     mcp_file: Option<PrivateFile>,
     /// The appended system prompt's file, removed with the session.
     prompt_file: Option<PrivateFile>,
+    /// What the hook plugin has said, with the listener and the plugin's files that live as long as the session.
+    hooks: Option<Hooks>,
+}
+
+/// A session's hook plugin: the state its events fold into, the listener and the plugin's directory.
+struct Hooks {
+    state: Arc<HookState>,
+    _receiver: HookReceiver,
+    _plugin: PluginDir,
 }
 
 /// The permission mode Claude Code is in as far as it has said, and who is told when that changes.
@@ -312,6 +327,26 @@ impl ClaudeSession {
             }
             _ => None,
         };
+        let hooks = settings.hooks.as_ref().and_then(|hook_settings| {
+            let state = Arc::new(HookState::default());
+            let (told, to) = (Arc::clone(&state), Arc::clone(&sink));
+            let receiver = HookReceiver::start(hook_settings, move |event| {
+                if let Some(event) = told.take(event) {
+                    to(event);
+                }
+            })
+            .ok()?;
+            let plugin = PluginDir::write(&receiver.url()).ok()?;
+            launch.plugin_dirs.push(plugin.path().to_path_buf());
+            launch
+                .env
+                .insert(TOKEN_VARIABLE.into(), receiver.token().into());
+            Some(Hooks {
+                state,
+                _receiver: receiver,
+                _plugin: plugin,
+            })
+        });
         let spawned = spawn.spawn(&launch.launch()).map_err(Error::Spawn)?;
         let writer: Writer = line_writer(
             spawned.stdin,
@@ -371,6 +406,10 @@ impl ClaudeSession {
             let reading = Arc::clone(&parser);
             let ending = Arc::clone(&parser);
             let watching = Arc::clone(&modes);
+            let waiting_for = hooks
+                .as_ref()
+                .zip(settings.hooks.as_ref())
+                .map(|(hooks, hook_settings)| (Arc::clone(&hooks.state), hook_settings.wait));
             let mut expected = launch.session_id().map(str::to_string);
             // Set by a `/clear` (`conversation_reset`), which gives the same process a new session id: the next id reported is
             // the session's, and any other change of id is still another session's.
@@ -385,6 +424,13 @@ impl ClaudeSession {
                             let mut parser = locked(&reading);
                             (parser.line(value), parser.answers())
                         };
+                        let mut events = events;
+                        if let Some((state, wait)) = &waiting_for
+                            && ends_in_error(value, &events)
+                            && let Some(failure) = state.failure(*wait)
+                        {
+                            refine(&mut events, &failure);
+                        }
                         let reported = {
                             let mut line = locked(&watching.line);
                             line.0 = false;
@@ -452,6 +498,7 @@ impl ClaudeSession {
             sink,
             mcp_file,
             prompt_file,
+            hooks,
         };
         session.answer = match session.control(
             json!({"subtype": "initialize"}),
@@ -567,6 +614,9 @@ impl ClaudeSession {
     /// [`Error::Refused`] for a resource Claude Code cannot read, [`Error::Harness`] when it could not be written.
     pub fn prompt(&self, content: &[Content]) -> Result<(), Error> {
         let blocks = user_blocks(content)?;
+        if let Some(hooks) = &self.hooks {
+            hooks.state.begin_turn();
+        }
         locked(&self.parser).prompting();
         (self.writer)(&json!({"type": "user", "message": {"role": "user", "content": blocks}}))
             .map_err(|error| {
@@ -683,6 +733,22 @@ impl Drop for ClaudeSession {
     fn drop(&mut self) {
         self.close();
     }
+}
+
+/// Whether `line` is the `result` of a turn that failed or hit a limit, and so has a `StopFailure` to wait for. Claude Code
+/// sends none for a 401 or a 402, and none for a turn the person stopped.
+fn ends_in_error(line: &Value, events: &[Event]) -> bool {
+    line.get("type").and_then(Value::as_str) == Some("result")
+        && !matches!(
+            line.get("api_error_status").and_then(Value::as_i64),
+            Some(401 | 402)
+        )
+        && events.iter().any(|event| {
+            matches!(
+                event,
+                Event::TurnEnd(TurnEnd::Failed(_) | TurnEnd::Limited(_))
+            )
+        })
 }
 
 /// A prompt as Claude Code's message content: text, base64 images, a link as a mention, and a text resource in a

@@ -62,6 +62,22 @@ pub(crate) fn limit(value: &Value) -> Option<LimitHit> {
         "result" if value.get("is_error").and_then(Value::as_bool) == Some(true) => {
             let text = value.get("result").and_then(Value::as_str)?;
             let lower = text.to_lowercase();
+            // Claude Code names these two itself, so they need no reading of words: a prompt over the model's window
+            // (`terminal_reason`) and a prepaid balance used up (HTTP 402).
+            let reported = if value.get("terminal_reason").and_then(Value::as_str)
+                == Some("prompt_too_long")
+            {
+                Some((LimitKind::ContextWindow, false))
+            } else if value.get("api_error_status").and_then(Value::as_i64) == Some(402) {
+                Some((LimitKind::Credit, true))
+            } else {
+                None
+            };
+            if let Some((kind, continuable)) = reported {
+                let mut limit = LimitHit::new(0).kind(kind).continuable(continuable);
+                limit.text = Some(text.to_string());
+                return Some(limit);
+            }
             let limited = value.get("api_error_status").and_then(Value::as_i64) == Some(429)
                 || infer_limit(text, LIMIT_PHRASES).is_some();
             if !limited {
