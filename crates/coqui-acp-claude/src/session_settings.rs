@@ -3,7 +3,7 @@
 use coqui_acp_api::guatiao::{FromValue, Schema, ToValue};
 use coqui_acp_harness::SessionLimits;
 
-use crate::plugin::HookSettings;
+use crate::plugin::{HookSettings, RoleAgent};
 use crate::session::ClaudeSettings;
 
 /// How a Claude Code session reads its program's output, waits for it and ends it: [`SessionLimits`] and what only
@@ -31,6 +31,26 @@ pub struct SessionSettings {
     pub hook_wait_ms: Option<u64>,
     /// The largest hook request the listener reads, in bytes. Default 1 MiB.
     pub hook_max_body_bytes: Option<u64>,
+    /// With the hook plugin: whether it carries the skill `coqui-acp:delegate`. Default off.
+    pub hook_delegate_skill: Option<bool>,
+    /// With the hook plugin: subagent definitions, run as `coqui-acp:<name>` on Claude models. Default none.
+    pub hook_roles: Option<Vec<HookRole>>,
+    /// With the hook plugin: text every compaction is told to keep in its summary. Default none.
+    pub hook_compact_instructions: Option<String>,
+}
+
+/// A subagent definition of the hook plugin.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+#[map(crate = ::coqui_acp_api::guatiao)]
+pub struct HookRole {
+    /// Its name: lower-case letters, digits and dashes, starting with a letter. A name that is not one is left out.
+    pub name: String,
+    /// When Claude Code should use it, one line.
+    pub description: String,
+    /// A model alias or id; Claude Code's own when absent.
+    pub model: Option<String>,
+    /// Its instructions.
+    pub instructions: String,
 }
 
 impl SessionSettings {
@@ -77,6 +97,16 @@ impl SessionSettings {
             let mut hooks = HookSettings::new();
             SessionLimits::millis(self.hook_wait_ms, &mut hooks.wait);
             SessionLimits::count(self.hook_max_body_bytes, &mut hooks.max_body);
+            hooks.content.delegate_skill = self.hook_delegate_skill == Some(true);
+            hooks
+                .content
+                .compact_instructions
+                .clone_from(&self.hook_compact_instructions);
+            for role in self.hook_roles.iter().flatten() {
+                let mut agent = RoleAgent::new(&role.name, &role.description, &role.instructions);
+                agent.model.clone_from(&role.model);
+                hooks.content.roles.push(agent);
+            }
             settings.hooks = Some(hooks);
         }
         settings
@@ -120,5 +150,21 @@ mod tests {
         let hooks = given.settings().hooks.expect("the plugin is on");
         assert_eq!(hooks.wait, Duration::from_millis(12));
         assert_eq!(hooks.max_body, HookSettings::new().max_body);
+        assert!(!hooks.content.delegate_skill && hooks.content.roles.is_empty());
+        given.hook_delegate_skill = Some(true);
+        given.hook_compact_instructions = Some("Keep the role.".into());
+        given.hook_roles = Some(vec![HookRole {
+            name: "planner".into(),
+            description: "Plans".into(),
+            model: Some("haiku".into()),
+            instructions: "Plan.".into(),
+        }]);
+        let content = given.settings().hooks.unwrap().content;
+        assert!(content.delegate_skill);
+        assert_eq!(
+            content.compact_instructions.as_deref(),
+            Some("Keep the role.")
+        );
+        assert_eq!(content.roles[0].model.as_deref(), Some("haiku"));
     }
 }

@@ -336,7 +336,7 @@ impl ClaudeSession {
                 }
             })
             .ok()?;
-            let plugin = PluginDir::write(&receiver.url()).ok()?;
+            let plugin = PluginDir::write(&receiver.url(), &hook_settings.content).ok()?;
             launch.plugin_dirs.push(plugin.path().to_path_buf());
             launch
                 .env

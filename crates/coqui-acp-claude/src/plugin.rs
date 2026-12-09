@@ -70,7 +70,97 @@ pub struct HookSettings {
     pub read_timeout: Duration,
     /// The connections the listener serves at once; another is closed unanswered. Default 16.
     pub max_connections: usize,
+    /// What else the plugin carries besides its hooks. Default nothing.
+    pub content: PluginContent,
 }
+
+/// A subagent definition the plugin carries, run by Claude Code as `coqui-acp:<name>` on a Claude model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RoleAgent {
+    /// Its name: lower-case letters, digits and dashes, the file's name.
+    pub name: String,
+    /// When Claude Code should use it, one line.
+    pub description: String,
+    /// A model alias or id (`haiku`, `sonnet`, `opus`); Claude Code's own when absent.
+    pub model: Option<String>,
+    /// Its instructions.
+    pub instructions: String,
+}
+
+impl RoleAgent {
+    /// A definition with no model of its own.
+    #[must_use]
+    pub fn new(
+        name: impl Into<String>,
+        description: impl Into<String>,
+        instructions: impl Into<String>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            description: description.into(),
+            model: None,
+            instructions: instructions.into(),
+        }
+    }
+
+    /// Whether the name can be a file's name and an agent's: letters, digits and dashes, 1 to 64, starting with a letter.
+    #[must_use]
+    pub fn valid_name(name: &str) -> bool {
+        !name.is_empty()
+            && name.len() <= 64
+            && name.starts_with(|c: char| c.is_ascii_lowercase())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    }
+
+    /// The agent's file: front matter with the values quoted as JSON strings (which YAML reads), then the instructions.
+    fn file(&self) -> String {
+        let mut text = format!(
+            "---\nname: {}\ndescription: {}\n",
+            json!(self.name),
+            json!(one_line(&self.description))
+        );
+        if let Some(model) = &self.model {
+            text.push_str(&format!("model: {}\n", json!(one_line(model))));
+        }
+        text.push_str("---\n");
+        text.push_str(&self.instructions);
+        text.push('\n');
+        text
+    }
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// What the plugin carries beside its hooks: a skill, subagent definitions and what a compaction is told to keep.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PluginContent {
+    /// The skill `coqui-acp:delegate`, which teaches the agent to hand a task to another agent or role with the delegation tools
+    /// (`delegate_targets`, `delegate_task`, `task_status`, `cancel`) a host gives it. Loaded on demand, not in every prompt.
+    pub delegate_skill: bool,
+    /// Subagent definitions. They run on Claude models only: a role served by another harness goes through the delegation tool.
+    pub roles: Vec<RoleAgent>,
+    /// Instructions for every compaction (`PreCompact` stdout), such as the role and the current task to keep in the summary.
+    pub compact_instructions: Option<String>,
+}
+
+/// The text of the delegate skill.
+const DELEGATE_SKILL: &str = "---
+name: delegate
+description: Hand a self-contained task to another agent, model or role (planner, executor, reviewer) through the delegation tools and read back its result. Use it when the work suits another role better, or can run beside yours.
+---
+Use the delegation tools you were given: `delegate_targets` lists the sources, accounts and models you can hand work to and the roles the person defined; `delegate_task` starts a task; `task_status` reads it (or waits for it); `cancel` stops it.
+
+1. Say the whole task in `task`: the other agent sees nothing of this conversation unless you pass it. Name the files it needs, what done looks like and what it must not touch.
+2. Pick `role` when the person defined one for this kind of work; otherwise a `source` from `delegate_targets`. Do not name a model the list does not offer.
+3. Read the result with `task_status` and check it before you rely on it. A task that failed or ran out of allowance can be handed to the same role again.
+4. Do not delegate what you can do faster yourself, and never hand over a secret.
+";
 
 impl HookSettings {
     /// The defaults.
@@ -81,6 +171,11 @@ impl HookSettings {
             max_body: 1024 * 1024,
             read_timeout: Duration::from_secs(5),
             max_connections: 16,
+            content: PluginContent {
+                delegate_skill: false,
+                roles: Vec::new(),
+                compact_instructions: None,
+            },
         }
     }
 }
@@ -664,7 +759,7 @@ impl PluginDir {
     /// # Errors
     ///
     /// The files could not be written.
-    pub fn write(url: &str) -> io::Result<Self> {
+    pub fn write(url: &str, content: &PluginContent) -> io::Result<Self> {
         let path =
             std::env::temp_dir().join(format!("coqui-acp-claude-{}-plugin", uuid::Uuid::new_v4()));
         let dir = Self(path);
@@ -674,7 +769,27 @@ impl PluginDir {
         std::fs::write(manifest.join("plugin.json"), plugin_manifest().to_string())?;
         let hooks = dir.0.join("hooks");
         create_private_dir(&hooks)?;
-        std::fs::write(hooks.join("hooks.json"), hooks_config(url).to_string())?;
+        std::fs::write(
+            hooks.join("hooks.json"),
+            hooks_config(url, content).to_string(),
+        )?;
+        if content.delegate_skill {
+            let skill = dir.0.join("skills").join("delegate");
+            std::fs::create_dir_all(&skill)?;
+            std::fs::write(skill.join("SKILL.md"), DELEGATE_SKILL)?;
+        }
+        if !content.roles.is_empty() {
+            let agents = dir.0.join("agents");
+            create_private_dir(&agents)?;
+            for role in &content.roles {
+                if RoleAgent::valid_name(&role.name) {
+                    std::fs::write(agents.join(format!("{}.md", role.name)), role.file())?;
+                }
+            }
+        }
+        if let Some(text) = &content.compact_instructions {
+            std::fs::write(dir.0.join(COMPACT_FILE), text)?;
+        }
         Ok(dir)
     }
 
@@ -709,9 +824,14 @@ pub fn plugin_manifest() -> Value {
     })
 }
 
-/// `hooks/hooks.json`: an http hook per event of [`EVENTS`] to `url`, sending the secret from [`TOKEN_VARIABLE`].
+/// The file a compaction's instructions are in, beside the manifest's directory.
+const COMPACT_FILE: &str = "compact-instructions.txt";
+
+/// `hooks/hooks.json`: an http hook per event of [`EVENTS`] to `url`, sending the secret from [`TOKEN_VARIABLE`]; with compaction
+/// instructions, also a command hook on `PreCompact` that prints them (an http hook's reply cannot carry them: Claude Code
+/// appends a command's plain standard output to the compaction's instructions).
 #[must_use]
-pub fn hooks_config(url: &str) -> Value {
+pub fn hooks_config(url: &str, content: &PluginContent) -> Value {
     let mut hooks = serde_json::Map::new();
     for event in EVENTS {
         hooks.insert(
@@ -724,6 +844,15 @@ pub fn hooks_config(url: &str) -> Value {
                 "allowedEnvVars": [TOKEN_VARIABLE],
             }]}]),
         );
+    }
+    if content.compact_instructions.is_some()
+        && let Some(groups) = hooks.get_mut("PreCompact").and_then(Value::as_array_mut)
+    {
+        groups.push(json!({"hooks": [{
+            "type": "command",
+            "command": format!("cat \"${{CLAUDE_PLUGIN_ROOT}}/{COMPACT_FILE}\""),
+            "timeout": 10,
+        }]}));
     }
     json!({ "hooks": hooks })
 }
@@ -974,8 +1103,52 @@ mod tests {
     }
 
     #[test]
+    fn the_plugin_carries_the_skill_the_roles_and_the_compaction_text_it_is_given() {
+        let mut role = RoleAgent::new("planner", "Plans\nthe work", "Plan first.");
+        role.model = Some("haiku".into());
+        let content = PluginContent {
+            delegate_skill: true,
+            roles: vec![role, RoleAgent::new("../escape", "x", "y")],
+            compact_instructions: Some("Keep the role and the task.".into()),
+        };
+        let dir = PluginDir::write("http://127.0.0.1:1/hook", &content).unwrap();
+        let read = |path: &str| std::fs::read_to_string(dir.path().join(path)).unwrap();
+        assert!(read("skills/delegate/SKILL.md").contains("name: delegate"));
+        let agent = read("agents/planner.md");
+        assert!(agent.starts_with(
+            "---\nname: \"planner\"\ndescription: \"Plans the work\"\nmodel: \"haiku\"\n---\n"
+        ));
+        assert!(agent.ends_with("Plan first.\n"));
+        assert!(
+            !dir.path()
+                .join("agents")
+                .join("..")
+                .join("escape.md")
+                .exists()
+                && std::fs::read_dir(dir.path().join("agents"))
+                    .unwrap()
+                    .count()
+                    == 1,
+            "a name that is not a name is left out"
+        );
+        assert_eq!(read(COMPACT_FILE), "Keep the role and the task.");
+        let config = hooks_config("http://127.0.0.1:1/hook", &content);
+        let groups = config["hooks"]["PreCompact"].as_array().unwrap();
+        assert_eq!(groups.len(), 2, "the report and the instructions");
+        assert_eq!(groups[1]["hooks"][0]["type"], "command");
+        assert!(
+            groups[1]["hooks"][0]["command"]
+                .as_str()
+                .unwrap()
+                .contains("${CLAUDE_PLUGIN_ROOT}/compact-instructions.txt")
+        );
+        let bare = PluginDir::write("http://127.0.0.1:1/hook", &PluginContent::default()).unwrap();
+        assert!(!bare.path().join("skills").exists() && !bare.path().join("agents").exists());
+    }
+
+    #[test]
     fn the_plugin_names_every_event_and_never_holds_the_secret() {
-        let config = hooks_config("http://127.0.0.1:1/hook");
+        let config = hooks_config("http://127.0.0.1:1/hook", &PluginContent::default());
         for event in EVENTS {
             let hook = &config["hooks"][*event][0]["hooks"][0];
             assert_eq!(hook["type"], "http", "{event}");
@@ -986,7 +1159,7 @@ mod tests {
         assert!(config["hooks"].get("SessionStart").is_none());
         let name = plugin_manifest()["name"].as_str().unwrap().to_string();
         assert!(!name.starts_with("claude-"));
-        let dir = PluginDir::write("http://127.0.0.1:1/hook").unwrap();
+        let dir = PluginDir::write("http://127.0.0.1:1/hook", &PluginContent::default()).unwrap();
         let path = dir.path().to_path_buf();
         assert!(path.join(".claude-plugin").join("plugin.json").is_file());
         assert!(path.join("hooks").join("hooks.json").is_file());

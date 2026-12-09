@@ -39,11 +39,11 @@ pub use coqui_acp_harness::{self as harness, Launch, PlainSpawn, Spawn, Spawned}
 pub use launch::{ClaudeLaunch, SessionStart, mcp_config, valid_session_id};
 pub use limits::limit_of_line;
 pub use parse::{ModeHook, ModePermit, Parser, ParserLimits};
-pub use plugin::{HookEvent, HookSettings};
+pub use plugin::{HookEvent, HookSettings, PluginContent, RoleAgent};
 pub use provider::{ClaudeProvider, ProviderSettings, SettingSource};
 pub use replay::{config_dir, project_directory, replay, transcript};
 pub use session::{ClaudeSession, ClaudeSettings, Model, models_of, user_blocks, version_of};
-pub use session_settings::SessionSettings;
+pub use session_settings::{HookRole, SessionSettings};
 pub mod signed_in;
 
 /// The Claude Code versions this crate was tested with. Another one runs, with a warning.
