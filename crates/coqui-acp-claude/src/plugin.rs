@@ -827,7 +827,7 @@ pub fn plugin_manifest() -> Value {
 /// The file a compaction's instructions are in, beside the manifest's directory.
 const COMPACT_FILE: &str = "compact-instructions.txt";
 
-/// `hooks/hooks.json`: an http hook per event of [`EVENTS`] to `url`, sending the secret from [`TOKEN_VARIABLE`]; with compaction
+/// `hooks/hooks.json`: an http hook per event the plugin listens to (`StopFailure`, `SubagentStart`, `SubagentStop`, `PreCompact`, `PostCompact`, `PostModelSwitch`, `Notification`) to `url`, sending the secret from [`TOKEN_VARIABLE`]; with compaction
 /// instructions, also a command hook on `PreCompact` that prints them (an http hook's reply cannot carry them: Claude Code
 /// appends a command's plain standard output to the compaction's instructions).
 #[must_use]
