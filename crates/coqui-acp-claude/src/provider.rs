@@ -243,7 +243,9 @@ impl ClaudeProvider {
 /// Holds the requirements a launch can, changing it to; the reason for the first it cannot.
 ///
 /// `no_project_mcp` is `--strict-mcp-config`, which starts the MCP servers `--mcp-config` names and no others, so also
-/// none the user's own configuration declares. No other name is held: Claude Code's flags do not leave the instruction
+/// none the user's own configuration declares. `mcp_only` is `--tools=` (no built-in tool), the same strict MCP
+/// configuration and `--setting-sources=user`, so no project or local setting adds a tool or a server; the standing
+/// instructions still go through `--append-system-prompt-file`. No other name is held: Claude Code's flags do not leave the instruction
 /// files loaded while they drop a directory's settings, and what the rest take away is not measured.
 fn narrow(
     requirements: &[Requirement],
@@ -259,6 +261,17 @@ fn narrow(
     for narrowing in narrowings {
         match narrowing {
             Narrowing::NoProjectMcp => launch.strict_mcp_config = true,
+            Narrowing::McpOnly => {
+                launch.tools = Some(Vec::new());
+                launch.strict_mcp_config = true;
+                // Never widens: a list the settings already narrowed stays as narrow.
+                let mut sources = launch
+                    .setting_sources
+                    .take()
+                    .unwrap_or_else(|| vec!["user".to_string()]);
+                sources.retain(|source| source == "user");
+                launch.setting_sources = Some(sources);
+            }
             other => {
                 let name = Requirement::from(other).name;
                 return Ok(Some(format!("Claude Code cannot be held to `{name}`")));
@@ -449,5 +462,57 @@ impl AcpHarness for ClaudeProvider {
         let cwd = if cwd.is_empty() { "." } else { cwd };
         self.warming(environment.expose(), spawn)?.prewarm(cwd);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coqui_acp_api::{MCP_ONLY, NO_PROJECT_MCP};
+
+    fn args_for(names: &[&str], sources: Option<Vec<SettingSource>>) -> Vec<String> {
+        let provider = ClaudeProvider::new(ProviderSettings {
+            setting_sources: sources,
+            ..ProviderSettings::default()
+        });
+        let requirements: Vec<Requirement> = names.iter().map(|n| Requirement::new(*n)).collect();
+        let (launch, refusal) = provider
+            .launch(&Environment::new(), CacheLifetime::Default, &requirements)
+            .expect("read");
+        assert_eq!(refusal, None);
+        launch
+            .launch()
+            .args
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn mcp_only_offers_no_built_in_tool_and_only_the_users_settings() {
+        let args = args_for(&[MCP_ONLY], None);
+        for expected in ["--tools=", "--strict-mcp-config", "--setting-sources=user"] {
+            assert!(
+                args.iter().any(|arg| arg == expected),
+                "{expected} in {args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn mcp_only_combines_with_no_project_mcp_and_never_widens_the_sources() {
+        let args = args_for(&[NO_PROJECT_MCP, MCP_ONLY], None);
+        assert_eq!(
+            args.iter().filter(|a| *a == "--strict-mcp-config").count(),
+            1
+        );
+        assert!(args.iter().any(|arg| arg == "--tools="));
+        let narrowed = args_for(&[MCP_ONLY], Some(vec![SettingSource::Project]));
+        assert!(
+            narrowed.iter().any(|arg| arg == "--setting-sources="),
+            "{narrowed:?}"
+        );
+        let without = args_for(&[], None);
+        assert!(!without.iter().any(|arg| arg.starts_with("--tools")));
     }
 }

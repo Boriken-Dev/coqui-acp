@@ -46,7 +46,7 @@ MAX_MESSAGE_BYTES = 1 << 20
 HOLDS = ("read_only", "no_commands")
 
 #: The requirement names with a fixed meaning, by what their value is.
-NO_VALUE = ("read_only", "no_commands", "answer_only", "no_project_settings", "no_project_mcp")
+NO_VALUE = ("read_only", "no_commands", "answer_only", "no_project_settings", "no_project_mcp", "mcp_only")
 PATHS = ("files_under", "read_only_paths", "denied_paths")
 HOSTS = ("network",)
 WORDS = ("sandboxed_scripts", "only_skills")

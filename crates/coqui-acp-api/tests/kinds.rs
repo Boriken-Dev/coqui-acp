@@ -863,6 +863,7 @@ fn the_requirement_names_are_pinned() {
             "answer_only",
             "no_project_settings",
             "no_project_mcp",
+            "mcp_only",
             "files_under",
             "read_only_paths",
             "denied_paths",
@@ -894,4 +895,21 @@ fn a_kind_description_without_key_reads_as_not_a_key_and_the_builder_sets_it() {
     let written = coqui_acp_api::guatiao::ToValue::to_value(&key).expect("it writes");
     let again = AccountKindInfo::from_value(&written).expect("it reads back");
     assert!(again.key);
+}
+
+#[test]
+fn mcp_only_is_a_name_with_no_value_that_round_trips() {
+    use coqui_acp_api::{MCP_ONLY, Narrowing};
+    assert_eq!(MCP_ONLY, "mcp_only");
+    let requirement = Requirement::from(Narrowing::McpOnly);
+    assert_eq!(requirement, Requirement::new("mcp_only"));
+    assert_eq!(requirement.narrowing(), Ok(Narrowing::McpOnly));
+    let both = Narrowing::read_all(&[Requirement::new("no_project_mcp"), requirement])
+        .expect("both at once");
+    assert_eq!(both, [Narrowing::NoProjectMcp, Narrowing::McpOnly]);
+    assert!(
+        Requirement::with_value("mcp_only", "x")
+            .narrowing()
+            .is_err()
+    );
 }

@@ -150,6 +150,10 @@ fn nothing_is_held_and_read_only_is_refused_with_why_it_is_not_the_sandbox_alone
     };
     assert!(refusal(&[READ_ONLY]).is_some_and(|why| why.contains("read_only")));
     assert!(refusal(&["no_commands"]).is_some_and(|why| why.contains("no_commands")));
+    assert!(
+        refusal(&["mcp_only"])
+            .is_some_and(|why| why.contains("Codex cannot be held to `mcp_only`"))
+    );
     assert_eq!(refusal(&[]), None);
     let request = coqui_acp_api::StartRequest::builder()
         .requirement(Requirement::new(READ_ONLY))

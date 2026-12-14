@@ -58,6 +58,9 @@ pub struct ClaudeLaunch {
     pub mcp_config_file: Option<PathBuf>,
     /// Only the servers above, none from the person's or the project's configuration (`--strict-mcp-config`).
     pub strict_mcp_config: bool,
+    /// The built-in tools Claude Code offers (`--tools`): `Some` of an empty list offers none, so only the MCP servers'
+    /// tools remain. `None` leaves Claude Code's own default set.
+    pub tools: Option<Vec<String>>,
     /// More directories Claude Code may work in (`--add-dir`).
     pub add_dirs: Vec<PathBuf>,
     /// Plugins to load from a directory, whose skills are named `<plugin>:<skill>` (`--plugin-dir`).
@@ -141,6 +144,7 @@ impl ClaudeLaunch {
             mcp_servers: Vec::new(),
             mcp_config_file: None,
             strict_mcp_config: false,
+            tools: None,
             add_dirs: Vec::new(),
             plugin_dirs: Vec::new(),
             permission_prompts: true,
@@ -256,6 +260,9 @@ impl ClaudeLaunch {
         }
         if let Some(sources) = &self.setting_sources {
             flag(&mut args, "setting-sources", &sources.join(","));
+        }
+        if let Some(tools) = &self.tools {
+            flag(&mut args, "tools", &tools.join(","));
         }
         if let Some(micro) = self.max_budget_micro_usd {
             flag(

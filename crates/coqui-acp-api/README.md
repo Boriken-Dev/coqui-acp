@@ -13,7 +13,7 @@
 - `ProcessSpawner` and `SpawnedProcess`: the host's spawner, here, over SSH or in a container: pipes or a terminal, reads that survive a dropped link, a kill that ends the whole tree, and files in a private directory the host grants.
 - `StartRequest`: what a host adds to the provider's own configuration for one connection: a secret environment, working roots and requirements with their values.
 - Sessions at the host's UUID: `import_session` seeds one from a history in the standard format (empty for a fresh one), ACP's `session/resume` opens it, `export_session` gives its history back, page by page; every session id a harness reports is a UUID.
-- `Requirement` and its vocabulary (`read_only`, `no_commands`, `answer_only`, `no_project_settings`, `no_project_mcp`, `files_under`, `read_only_paths`, `denied_paths`, `network`, `sandboxed_scripts`, `only_skills`), which only narrow: a harness refuses a name it does not know.
+- `Requirement` and its vocabulary (`read_only`, `no_commands`, `answer_only`, `no_project_settings`, `no_project_mcp`, `mcp_only`, `files_under`, `read_only_paths`, `denied_paths`, `network`, `sandboxed_scripts`, `only_skills`), which only narrow: a harness refuses a name it does not know.
 - `WorkingRoots`: the one way a path is compared with the roots (no `..`, case on Windows, links followed).
 - The kinds as data, `include/coqui_acp_api.kinds.json`, the models' schemas, `include/coqui_acp_api.schemas.json`, and a Python module, `python/coqui_acp_api_kinds.py`, for providers with no Rust.
 - Feature `rpc`: the JSON-RPC 2.0 envelope (`jsonrpc`) and the MCP tool types (`mcp`) as structs: a tool's input schema written from its arguments struct, its call read into it.

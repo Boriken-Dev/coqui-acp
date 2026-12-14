@@ -280,6 +280,11 @@ fn it_holds_what_it_can_and_refuses_the_rest_with_the_reason() {
         )
     };
     assert_eq!(refusal(&[NO_PROJECT_MCP]).expect("answered"), None);
+    assert_eq!(refusal(&["mcp_only"]).expect("answered"), None);
+    assert_eq!(
+        refusal(&["mcp_only", NO_PROJECT_MCP]).expect("answered"),
+        None
+    );
     let why = refusal(&[NO_PROJECT_MCP, READ_ONLY]).expect("answered");
     assert!(why.is_some_and(|why| why.contains("read_only")));
     assert!(

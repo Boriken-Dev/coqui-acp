@@ -37,6 +37,12 @@ pub const NO_PROJECT_SETTINGS: &str = "no_project_settings";
 /// client names in ACP and the provider's own configuration still do. No value.
 pub const NO_PROJECT_MCP: &str = "no_project_mcp";
 
+/// The agent has no built-in tool: the only tools it calls are those of the MCP servers its host
+/// gives it, and no project or global setting adds one. The agent still loads the user's own
+/// settings and the standing instructions the host passes. Combines with [`NO_PROJECT_MCP`]. No
+/// value.
+pub const MCP_ONLY: &str = "mcp_only";
+
 /// Files are created, changed or removed only under these directories. The value: a list of
 /// absolute paths with no `.` or `..` part; an empty list allows no file to be written.
 pub const FILES_UNDER: &str = "files_under";
@@ -63,12 +69,13 @@ pub const SANDBOXED_SCRIPTS: &str = "sandboxed_scripts";
 pub const ONLY_SKILLS: &str = "only_skills";
 
 /// Every name with a fixed meaning, in the order this crate declares them.
-pub const NAMES: [&str; 11] = [
+pub const NAMES: [&str; 12] = [
     READ_ONLY,
     NO_COMMANDS,
     ANSWER_ONLY,
     NO_PROJECT_SETTINGS,
     NO_PROJECT_MCP,
+    MCP_ONLY,
     FILES_UNDER,
     READ_ONLY_PATHS,
     DENIED_PATHS,
@@ -138,6 +145,7 @@ impl From<Narrowing> for Requirement {
             Narrowing::AnswerOnly => (ANSWER_ONLY, None),
             Narrowing::NoProjectSettings => (NO_PROJECT_SETTINGS, None),
             Narrowing::NoProjectMcp => (NO_PROJECT_MCP, None),
+            Narrowing::McpOnly => (MCP_ONLY, None),
             Narrowing::FilesUnder(paths) => (FILES_UNDER, Some(list(paths))),
             Narrowing::ReadOnlyPaths(paths) => (READ_ONLY_PATHS, Some(list(paths))),
             Narrowing::DeniedPaths(paths) => (DENIED_PATHS, Some(list(paths))),
@@ -167,6 +175,8 @@ pub enum Narrowing {
     NoProjectSettings,
     /// [`NO_PROJECT_MCP`].
     NoProjectMcp,
+    /// [`MCP_ONLY`].
+    McpOnly,
     /// [`FILES_UNDER`], with its directories.
     FilesUnder(Vec<String>),
     /// [`READ_ONLY_PATHS`], with its directories.
@@ -217,6 +227,7 @@ impl Narrowing {
             ANSWER_ONLY => none(Self::AnswerOnly),
             NO_PROJECT_SETTINGS => none(Self::NoProjectSettings),
             NO_PROJECT_MCP => none(Self::NoProjectMcp),
+            MCP_ONLY => none(Self::McpOnly),
             FILES_UNDER => texts(path).map(Self::FilesUnder),
             READ_ONLY_PATHS => texts(path).map(Self::ReadOnlyPaths),
             DENIED_PATHS => texts(path).map(Self::DeniedPaths),

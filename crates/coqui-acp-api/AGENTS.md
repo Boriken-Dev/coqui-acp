@@ -163,7 +163,7 @@ StartRequest::new();  StartRequest::builder() -> StartRequestBuilder   // .envir
 
 #[non_exhaustive] pub struct Requirement { pub name: String, pub value: Option<Value> }
 Requirement::new(name);  Requirement::with_value(name, value);  requirement.narrowing() -> Result<Narrowing, RequirementError>
-#[non_exhaustive] pub enum Narrowing { ReadOnly, NoCommands, AnswerOnly, NoProjectSettings, NoProjectMcp,
+#[non_exhaustive] pub enum Narrowing { ReadOnly, NoCommands, AnswerOnly, NoProjectSettings, NoProjectMcp, McpOnly,
     FilesUnder(Vec<String>), ReadOnlyPaths(Vec<String>), DeniedPaths(Vec<String>), Network(Vec<String>),
     SandboxedScripts(Vec<String>), OnlySkills(Vec<String>) }
 Narrowing::read(&Requirement);  Narrowing::read_all(&[Requirement]) -> Result<Vec<Narrowing>, RequirementError>   // a repeated name refused
@@ -232,6 +232,7 @@ pub const REPLAYED_AS_PROMPT: &str  // "replayed_as_prompt"
 | `answer_only` | none | only answer from what the host gives: no tool of any kind (no file read or write, command, MCP tool from any source, web search or fetch); no settings, MCP servers, skills, hooks or instruction files, neither the session's directories' nor the user's own global ones, so the model sees only the prompt and what the host sends; what the harness runs to answer is sandboxed, writes no file and reaches no network but the harness's own model endpoint. Holds every name above and below that takes no value |
 | `no_project_settings` | none | read no configuration from the session's directories or their parents (settings, permission rules, hooks, commands, sub-agents); instruction files (`AGENTS.md`, `CLAUDE.md`) still load |
 | `no_project_mcp` | none | start no MCP server declared in the session's directories or their parents |
+| `mcp_only` | none | no built-in tool: the agent calls only the tools of the MCP servers its host gives it, and no project setting adds one; combines with `no_project_mcp` |
 | `files_under` | list of paths | create, change and remove files only under these; an empty list allows none |
 | `read_only_paths` | list of paths | create, change or remove nothing under these |
 | `denied_paths` | list of paths | read, list, create, change or remove nothing under these |

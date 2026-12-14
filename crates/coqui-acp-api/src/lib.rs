@@ -68,7 +68,7 @@ pub use models::{
     StartRequest, StartRequestBuilder, Takes, UnknownKind, line_too_large,
 };
 pub use requirement::{
-    ANSWER_ONLY, DENIED_PATHS, FILES_UNDER, NAMES, NETWORK, NO_COMMANDS, NO_PROJECT_MCP,
+    ANSWER_ONLY, DENIED_PATHS, FILES_UNDER, MCP_ONLY, NAMES, NETWORK, NO_COMMANDS, NO_PROJECT_MCP,
     NO_PROJECT_SETTINGS, Narrowing, ONLY_SKILLS, READ_ONLY, READ_ONLY_PATHS, Requirement,
     RequirementError, SANDBOXED_SCRIPTS,
 };
