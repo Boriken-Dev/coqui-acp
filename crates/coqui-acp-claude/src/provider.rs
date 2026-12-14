@@ -244,9 +244,11 @@ impl ClaudeProvider {
 ///
 /// `no_project_mcp` is `--strict-mcp-config`, which starts the MCP servers `--mcp-config` names and no others, so also
 /// none the user's own configuration declares. `mcp_only` is `--tools=` (no built-in tool), the same strict MCP
-/// configuration and `--setting-sources=user`, so no project or local setting adds a tool or a server; the standing
-/// instructions still go through `--append-system-prompt-file`. No other name is held: Claude Code's flags do not leave the instruction
-/// files loaded while they drop a directory's settings, and what the rest take away is not measured.
+/// configuration and `--setting-sources=user`, so no project or local setting adds a tool or a server, with
+/// `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (no memory files read or written) and `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` (no
+/// second model behind a server-side tool); the standing instructions still go through `--append-system-prompt-file`.
+/// No other name is held: Claude Code's flags do not leave the instruction files loaded while they drop a directory's
+/// settings, and what the rest take away is not measured.
 fn narrow(
     requirements: &[Requirement],
     launch: &mut ClaudeLaunch,
@@ -271,6 +273,13 @@ fn narrow(
                     .unwrap_or_else(|| vec!["user".to_string()]);
                 sources.retain(|source| source == "user");
                 launch.setting_sources = Some(sources);
+                // `1` and never `0`: `0` turns auto memory on over the person's own setting.
+                for variable in [
+                    "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+                    "CLAUDE_CODE_DISABLE_ADVISOR_TOOL",
+                ] {
+                    launch.env.insert(variable.into(), "1".into());
+                }
             }
             other => {
                 let name = Requirement::from(other).name;
@@ -490,6 +499,26 @@ mod tests {
 
     #[test]
     fn mcp_only_offers_no_built_in_tool_and_only_the_users_settings() {
+        let provider = ClaudeProvider::new(ProviderSettings::default());
+        let (launch, _) = provider
+            .launch(
+                &Environment::new(),
+                CacheLifetime::Default,
+                &[Requirement::new(MCP_ONLY)],
+            )
+            .expect("read");
+        let env = launch.launch().env;
+        for variable in [
+            "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+            "CLAUDE_CODE_DISABLE_ADVISOR_TOOL",
+        ] {
+            assert_eq!(
+                env.get(std::ffi::OsStr::new(variable))
+                    .map(|v| v.to_string_lossy().into_owned()),
+                Some("1".to_string()),
+                "{variable}"
+            );
+        }
         let args = args_for(&[MCP_ONLY], None);
         for expected in ["--tools=", "--strict-mcp-config", "--setting-sources=user"] {
             assert!(

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `coqui-acp-api` adds the requirement `mcp_only` (`Narrowing::McpOnly`, `MCP_ONLY`): the agent has no built-in tool and calls only the tools of the MCP servers its host gives it. `coqui-acp-claude` holds it with `--tools=`, `--strict-mcp-config` and `--setting-sources=user` (new `ClaudeLaunch::tools`); `coqui-acp-codex` refuses it with the reason, like every other requirement it cannot hold.
+- `coqui-acp-api` adds the requirement `mcp_only` (`Narrowing::McpOnly`, `MCP_ONLY`): the agent has no built-in tool and calls only the tools of the MCP servers its host gives it. `coqui-acp-claude` holds it with `--tools=`, `--strict-mcp-config`, `--setting-sources=user` (new `ClaudeLaunch::tools`), `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`; `coqui-acp-codex` refuses it with the reason, like every other requirement it cannot hold.
 
 - `coqui-acp-api` adds `AccountStandards` to read the standards an account provides from its settings and the per-standard endpoint and credential overrides. The account contract checks providers that declare `x-provides`.
 - `coqui-acp-gateway` offers `api_gateway_accounts` for the `api-gateway` kind. It takes a key and an address for one or more model APIs, supports per-standard endpoints and credential keys, and reads OpenAI or Anthropic model listings.
