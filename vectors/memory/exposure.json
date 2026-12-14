@@ -1,0 +1,2196 @@
+{
+  "why": "Exposure marks through the tools. Each case is a host (the file's `host`, with the case's `host` merged over it), a state, one tool call and what follows. `state.caller` is who calls: `reads` the scopes it may read, `cannot_read` memories it may not read within them, `writes` each scope's right (`write`, `propose` or `ask`; a scope not named is refused), `answer` the person's answer to an `ask` (`allow`; anything else declines), `exposed` the sources the host says expose it, `in_person` whether a person acts for themselves, `aliases` the scope names the host resolves and `default_scope` where a new memory goes. `next_ids` are the memory IDs the store assigns and `next_proposals` the proposal IDs the host assigns, each in order. `expect.result` is the result value (fenced as memory.md says; compared as JSON). `expect.error` holds the members a refusal must carry, `message` aside (`message_example` is one wording). `expect.state` is the whole state after the call; without it nothing changed. `caller_exposed` is the caller's sources after the call (without it, `state.caller.exposed`), `tool_call_content` the ACP content items attached to the call (without it, none) and `audit` the records written, in order, as [action, scope, target] (without it, none). A declined `ask` is refused `declined`, and its `tool_call_content` is the diff its permission card showed. Diff paths come from the host's `diff_path` template.",
+  "host": {
+    "fence": "memory-data",
+    "kinds": [
+      "memory",
+      "tradecraft",
+      "rule",
+      "contact"
+    ],
+    "forgets": [
+      "memory"
+    ],
+    "diff_path": "/srv/memory/{scope}/{id}.md",
+    "limits": {
+      "name_bytes": 256,
+      "summary_bytes": 1024,
+      "text_bytes": 262144,
+      "topics": 16,
+      "scope_entries": 1024,
+      "versions": 8,
+      "proposals": 64,
+      "search_results": 50,
+      "query_bytes": 4096,
+      "source_bytes": 128
+    }
+  },
+  "cases": [
+    {
+      "name": "exposed_caller_marks_new",
+      "why": "What an exposed caller writes carries its sources.",
+      "state": {
+        "now_ms": 1765701000000,
+        "next_ids": [
+          "m9",
+          "m10"
+        ],
+        "next_proposals": [
+          "x1",
+          "x2"
+        ],
+        "memories": [
+          {
+            "id": "m1",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Prefers tables",
+            "summary": "Answer with tables",
+            "topics": [
+              "style"
+            ],
+            "text": "She prefers answers as tables, not lists.",
+            "revision": 2,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000100,
+            "updated_by": "person:p1",
+            "exposures": []
+          },
+          {
+            "id": "m2",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Works on the gateway",
+            "summary": "Current project",
+            "topics": [
+              "work"
+            ],
+            "text": "Ana works on the api-gateway service.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000200,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m3",
+            "scope": "global",
+            "kind": "tradecraft",
+            "title": "Writing a brief",
+            "summary": "How a brief is written",
+            "topics": [
+              "Briefs",
+              "writing"
+            ],
+            "text": "Name the goal first.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000050,
+            "updated_by": "person:admin",
+            "exposures": []
+          },
+          {
+            "id": "m4",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Café order",
+            "summary": "Drink",
+            "topics": [],
+            "text": "Mañana: a cortado.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000300,
+            "updated_by": "agent:assistant",
+            "exposures": [
+              "tool:WebFetch"
+            ]
+          },
+          {
+            "id": "m5",
+            "scope": "person:p2",
+            "kind": "memory",
+            "title": "Another person's",
+            "summary": "Not p1's",
+            "topics": [],
+            "text": "Only p2 reads this.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000400,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m6",
+            "scope": "operation:g",
+            "kind": "memory",
+            "title": "Deploy window",
+            "summary": "When g deploys",
+            "topics": [
+              "deploy"
+            ],
+            "text": "Deploys happen on Tuesdays.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000150,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          }
+        ],
+        "versions": {
+          "m1": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": null,
+              "topics": [],
+              "text": "She likes tables.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000000,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            }
+          ]
+        },
+        "proposals": [],
+        "retired": [],
+        "caller": {
+          "by": "agent:assistant",
+          "in_person": false,
+          "reads": [
+            "person:p1",
+            "global",
+            "operation:g"
+          ],
+          "writes": {
+            "person:p1": "write",
+            "global": "propose",
+            "operation:g": "propose"
+          },
+          "exposed": [
+            "tool:WebFetch"
+          ],
+          "cannot_read": [],
+          "aliases": {
+            "person": "person:p1"
+          },
+          "default_scope": "person:p1"
+        }
+      },
+      "call": {
+        "tool": "memory_write",
+        "arguments": {
+          "title": "From the web",
+          "text": "A page said the API moved."
+        }
+      },
+      "expect": {
+        "result": {
+          "outcome": "kept",
+          "id": "m9",
+          "scope": "person:p1",
+          "revision": 1
+        },
+        "state": {
+          "now_ms": 1765701000000,
+          "next_ids": [
+            "m10"
+          ],
+          "next_proposals": [
+            "x1",
+            "x2"
+          ],
+          "memories": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": "Answer with tables",
+              "topics": [
+                "style"
+              ],
+              "text": "She prefers answers as tables, not lists.",
+              "revision": 2,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000100,
+              "updated_by": "person:p1",
+              "exposures": []
+            },
+            {
+              "id": "m2",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Works on the gateway",
+              "summary": "Current project",
+              "topics": [
+                "work"
+              ],
+              "text": "Ana works on the api-gateway service.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000200,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m3",
+              "scope": "global",
+              "kind": "tradecraft",
+              "title": "Writing a brief",
+              "summary": "How a brief is written",
+              "topics": [
+                "Briefs",
+                "writing"
+              ],
+              "text": "Name the goal first.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000050,
+              "updated_by": "person:admin",
+              "exposures": []
+            },
+            {
+              "id": "m4",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Café order",
+              "summary": "Drink",
+              "topics": [],
+              "text": "Mañana: a cortado.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000300,
+              "updated_by": "agent:assistant",
+              "exposures": [
+                "tool:WebFetch"
+              ]
+            },
+            {
+              "id": "m5",
+              "scope": "person:p2",
+              "kind": "memory",
+              "title": "Another person's",
+              "summary": "Not p1's",
+              "topics": [],
+              "text": "Only p2 reads this.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000400,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m6",
+              "scope": "operation:g",
+              "kind": "memory",
+              "title": "Deploy window",
+              "summary": "When g deploys",
+              "topics": [
+                "deploy"
+              ],
+              "text": "Deploys happen on Tuesdays.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000150,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m9",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "From the web",
+              "summary": null,
+              "topics": [],
+              "text": "A page said the API moved.",
+              "revision": 1,
+              "created_ms": 1765701000000,
+              "updated_ms": 1765701000000,
+              "updated_by": "agent:assistant",
+              "exposures": [
+                "tool:WebFetch"
+              ]
+            }
+          ],
+          "versions": {
+            "m1": [
+              {
+                "id": "m1",
+                "scope": "person:p1",
+                "kind": "memory",
+                "title": "Prefers tables",
+                "summary": null,
+                "topics": [],
+                "text": "She likes tables.",
+                "revision": 1,
+                "created_ms": 1765700000000,
+                "updated_ms": 1765700000000,
+                "updated_by": "agent:assistant",
+                "exposures": []
+              }
+            ]
+          },
+          "proposals": [],
+          "retired": []
+        },
+        "tool_call_content": [
+          {
+            "type": "diff",
+            "path": "/srv/memory/person:p1/m9.md",
+            "oldText": null,
+            "newText": "A page said the API moved."
+          }
+        ],
+        "audit": [
+          [
+            "memory.write",
+            "person:p1",
+            "m9"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "seen_memory_marks_new",
+      "why": "A caller that was shown a marked memory earlier carries memory:<id> into what it writes.",
+      "state": {
+        "now_ms": 1765701000000,
+        "next_ids": [
+          "m9",
+          "m10"
+        ],
+        "next_proposals": [
+          "x1",
+          "x2"
+        ],
+        "memories": [
+          {
+            "id": "m1",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Prefers tables",
+            "summary": "Answer with tables",
+            "topics": [
+              "style"
+            ],
+            "text": "She prefers answers as tables, not lists.",
+            "revision": 2,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000100,
+            "updated_by": "person:p1",
+            "exposures": []
+          },
+          {
+            "id": "m2",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Works on the gateway",
+            "summary": "Current project",
+            "topics": [
+              "work"
+            ],
+            "text": "Ana works on the api-gateway service.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000200,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m3",
+            "scope": "global",
+            "kind": "tradecraft",
+            "title": "Writing a brief",
+            "summary": "How a brief is written",
+            "topics": [
+              "Briefs",
+              "writing"
+            ],
+            "text": "Name the goal first.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000050,
+            "updated_by": "person:admin",
+            "exposures": []
+          },
+          {
+            "id": "m4",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Café order",
+            "summary": "Drink",
+            "topics": [],
+            "text": "Mañana: a cortado.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000300,
+            "updated_by": "agent:assistant",
+            "exposures": [
+              "tool:WebFetch"
+            ]
+          },
+          {
+            "id": "m5",
+            "scope": "person:p2",
+            "kind": "memory",
+            "title": "Another person's",
+            "summary": "Not p1's",
+            "topics": [],
+            "text": "Only p2 reads this.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000400,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m6",
+            "scope": "operation:g",
+            "kind": "memory",
+            "title": "Deploy window",
+            "summary": "When g deploys",
+            "topics": [
+              "deploy"
+            ],
+            "text": "Deploys happen on Tuesdays.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000150,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          }
+        ],
+        "versions": {
+          "m1": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": null,
+              "topics": [],
+              "text": "She likes tables.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000000,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            }
+          ]
+        },
+        "proposals": [],
+        "retired": [],
+        "caller": {
+          "by": "agent:assistant",
+          "in_person": false,
+          "reads": [
+            "person:p1",
+            "global",
+            "operation:g"
+          ],
+          "writes": {
+            "person:p1": "write",
+            "global": "propose",
+            "operation:g": "propose"
+          },
+          "exposed": [
+            "memory:m4"
+          ],
+          "cannot_read": [],
+          "aliases": {
+            "person": "person:p1"
+          },
+          "default_scope": "person:p1"
+        }
+      },
+      "call": {
+        "tool": "memory_write",
+        "arguments": {
+          "title": "Coffee",
+          "text": "She drinks cortados."
+        }
+      },
+      "expect": {
+        "result": {
+          "outcome": "kept",
+          "id": "m9",
+          "scope": "person:p1",
+          "revision": 1
+        },
+        "state": {
+          "now_ms": 1765701000000,
+          "next_ids": [
+            "m10"
+          ],
+          "next_proposals": [
+            "x1",
+            "x2"
+          ],
+          "memories": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": "Answer with tables",
+              "topics": [
+                "style"
+              ],
+              "text": "She prefers answers as tables, not lists.",
+              "revision": 2,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000100,
+              "updated_by": "person:p1",
+              "exposures": []
+            },
+            {
+              "id": "m2",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Works on the gateway",
+              "summary": "Current project",
+              "topics": [
+                "work"
+              ],
+              "text": "Ana works on the api-gateway service.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000200,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m3",
+              "scope": "global",
+              "kind": "tradecraft",
+              "title": "Writing a brief",
+              "summary": "How a brief is written",
+              "topics": [
+                "Briefs",
+                "writing"
+              ],
+              "text": "Name the goal first.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000050,
+              "updated_by": "person:admin",
+              "exposures": []
+            },
+            {
+              "id": "m4",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Café order",
+              "summary": "Drink",
+              "topics": [],
+              "text": "Mañana: a cortado.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000300,
+              "updated_by": "agent:assistant",
+              "exposures": [
+                "tool:WebFetch"
+              ]
+            },
+            {
+              "id": "m5",
+              "scope": "person:p2",
+              "kind": "memory",
+              "title": "Another person's",
+              "summary": "Not p1's",
+              "topics": [],
+              "text": "Only p2 reads this.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000400,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m6",
+              "scope": "operation:g",
+              "kind": "memory",
+              "title": "Deploy window",
+              "summary": "When g deploys",
+              "topics": [
+                "deploy"
+              ],
+              "text": "Deploys happen on Tuesdays.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000150,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m9",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Coffee",
+              "summary": null,
+              "topics": [],
+              "text": "She drinks cortados.",
+              "revision": 1,
+              "created_ms": 1765701000000,
+              "updated_ms": 1765701000000,
+              "updated_by": "agent:assistant",
+              "exposures": [
+                "memory:m4"
+              ]
+            }
+          ],
+          "versions": {
+            "m1": [
+              {
+                "id": "m1",
+                "scope": "person:p1",
+                "kind": "memory",
+                "title": "Prefers tables",
+                "summary": null,
+                "topics": [],
+                "text": "She likes tables.",
+                "revision": 1,
+                "created_ms": 1765700000000,
+                "updated_ms": 1765700000000,
+                "updated_by": "agent:assistant",
+                "exposures": []
+              }
+            ]
+          },
+          "proposals": [],
+          "retired": []
+        },
+        "tool_call_content": [
+          {
+            "type": "diff",
+            "path": "/srv/memory/person:p1/m9.md",
+            "oldText": null,
+            "newText": "She drinks cortados."
+          }
+        ],
+        "audit": [
+          [
+            "memory.write",
+            "person:p1",
+            "m9"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "agent_edit_keeps_marks",
+      "why": "An edit by anyone but the person keeps the memory's marks.",
+      "state": {
+        "now_ms": 1765701000000,
+        "next_ids": [
+          "m9",
+          "m10"
+        ],
+        "next_proposals": [
+          "x1",
+          "x2"
+        ],
+        "memories": [
+          {
+            "id": "m1",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Prefers tables",
+            "summary": "Answer with tables",
+            "topics": [
+              "style"
+            ],
+            "text": "She prefers answers as tables, not lists.",
+            "revision": 2,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000100,
+            "updated_by": "person:p1",
+            "exposures": []
+          },
+          {
+            "id": "m2",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Works on the gateway",
+            "summary": "Current project",
+            "topics": [
+              "work"
+            ],
+            "text": "Ana works on the api-gateway service.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000200,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m3",
+            "scope": "global",
+            "kind": "tradecraft",
+            "title": "Writing a brief",
+            "summary": "How a brief is written",
+            "topics": [
+              "Briefs",
+              "writing"
+            ],
+            "text": "Name the goal first.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000050,
+            "updated_by": "person:admin",
+            "exposures": []
+          },
+          {
+            "id": "m4",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Café order",
+            "summary": "Drink",
+            "topics": [],
+            "text": "Mañana: a cortado.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000300,
+            "updated_by": "agent:assistant",
+            "exposures": [
+              "tool:WebFetch"
+            ]
+          },
+          {
+            "id": "m5",
+            "scope": "person:p2",
+            "kind": "memory",
+            "title": "Another person's",
+            "summary": "Not p1's",
+            "topics": [],
+            "text": "Only p2 reads this.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000400,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m6",
+            "scope": "operation:g",
+            "kind": "memory",
+            "title": "Deploy window",
+            "summary": "When g deploys",
+            "topics": [
+              "deploy"
+            ],
+            "text": "Deploys happen on Tuesdays.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000150,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          }
+        ],
+        "versions": {
+          "m1": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": null,
+              "topics": [],
+              "text": "She likes tables.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000000,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            }
+          ]
+        },
+        "proposals": [],
+        "retired": [],
+        "caller": {
+          "by": "agent:assistant",
+          "in_person": false,
+          "reads": [
+            "person:p1",
+            "global",
+            "operation:g"
+          ],
+          "writes": {
+            "person:p1": "write",
+            "global": "propose",
+            "operation:g": "propose"
+          },
+          "exposed": [],
+          "cannot_read": [],
+          "aliases": {
+            "person": "person:p1"
+          },
+          "default_scope": "person:p1"
+        }
+      },
+      "call": {
+        "tool": "memory_write",
+        "arguments": {
+          "id": "m4",
+          "revision": 1,
+          "title": "Café order",
+          "text": "A cortado."
+        }
+      },
+      "expect": {
+        "result": {
+          "outcome": "kept",
+          "id": "m4",
+          "scope": "person:p1",
+          "revision": 2
+        },
+        "state": {
+          "now_ms": 1765701000000,
+          "next_ids": [
+            "m9",
+            "m10"
+          ],
+          "next_proposals": [
+            "x1",
+            "x2"
+          ],
+          "memories": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": "Answer with tables",
+              "topics": [
+                "style"
+              ],
+              "text": "She prefers answers as tables, not lists.",
+              "revision": 2,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000100,
+              "updated_by": "person:p1",
+              "exposures": []
+            },
+            {
+              "id": "m2",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Works on the gateway",
+              "summary": "Current project",
+              "topics": [
+                "work"
+              ],
+              "text": "Ana works on the api-gateway service.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000200,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m3",
+              "scope": "global",
+              "kind": "tradecraft",
+              "title": "Writing a brief",
+              "summary": "How a brief is written",
+              "topics": [
+                "Briefs",
+                "writing"
+              ],
+              "text": "Name the goal first.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000050,
+              "updated_by": "person:admin",
+              "exposures": []
+            },
+            {
+              "id": "m4",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Café order",
+              "summary": null,
+              "topics": [],
+              "text": "A cortado.",
+              "revision": 2,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765701000000,
+              "updated_by": "agent:assistant",
+              "exposures": [
+                "tool:WebFetch"
+              ]
+            },
+            {
+              "id": "m5",
+              "scope": "person:p2",
+              "kind": "memory",
+              "title": "Another person's",
+              "summary": "Not p1's",
+              "topics": [],
+              "text": "Only p2 reads this.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000400,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m6",
+              "scope": "operation:g",
+              "kind": "memory",
+              "title": "Deploy window",
+              "summary": "When g deploys",
+              "topics": [
+                "deploy"
+              ],
+              "text": "Deploys happen on Tuesdays.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000150,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            }
+          ],
+          "versions": {
+            "m1": [
+              {
+                "id": "m1",
+                "scope": "person:p1",
+                "kind": "memory",
+                "title": "Prefers tables",
+                "summary": null,
+                "topics": [],
+                "text": "She likes tables.",
+                "revision": 1,
+                "created_ms": 1765700000000,
+                "updated_ms": 1765700000000,
+                "updated_by": "agent:assistant",
+                "exposures": []
+              }
+            ],
+            "m4": [
+              {
+                "id": "m4",
+                "scope": "person:p1",
+                "kind": "memory",
+                "title": "Café order",
+                "summary": "Drink",
+                "topics": [],
+                "text": "Mañana: a cortado.",
+                "revision": 1,
+                "created_ms": 1765700000000,
+                "updated_ms": 1765700000300,
+                "updated_by": "agent:assistant",
+                "exposures": [
+                  "tool:WebFetch"
+                ]
+              }
+            ]
+          },
+          "proposals": [],
+          "retired": []
+        },
+        "tool_call_content": [
+          {
+            "type": "diff",
+            "path": "/srv/memory/person:p1/m4.md",
+            "oldText": "Mañana: a cortado.",
+            "newText": "A cortado."
+          }
+        ],
+        "audit": [
+          [
+            "memory.write",
+            "person:p1",
+            "m4"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "exposed_agent_edit_unions",
+      "why": "An exposed caller's sources join the marks already there.",
+      "state": {
+        "now_ms": 1765701000000,
+        "next_ids": [
+          "m9",
+          "m10"
+        ],
+        "next_proposals": [
+          "x1",
+          "x2"
+        ],
+        "memories": [
+          {
+            "id": "m1",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Prefers tables",
+            "summary": "Answer with tables",
+            "topics": [
+              "style"
+            ],
+            "text": "She prefers answers as tables, not lists.",
+            "revision": 2,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000100,
+            "updated_by": "person:p1",
+            "exposures": []
+          },
+          {
+            "id": "m2",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Works on the gateway",
+            "summary": "Current project",
+            "topics": [
+              "work"
+            ],
+            "text": "Ana works on the api-gateway service.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000200,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m3",
+            "scope": "global",
+            "kind": "tradecraft",
+            "title": "Writing a brief",
+            "summary": "How a brief is written",
+            "topics": [
+              "Briefs",
+              "writing"
+            ],
+            "text": "Name the goal first.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000050,
+            "updated_by": "person:admin",
+            "exposures": []
+          },
+          {
+            "id": "m4",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Café order",
+            "summary": "Drink",
+            "topics": [],
+            "text": "Mañana: a cortado.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000300,
+            "updated_by": "agent:assistant",
+            "exposures": [
+              "tool:WebFetch"
+            ]
+          },
+          {
+            "id": "m5",
+            "scope": "person:p2",
+            "kind": "memory",
+            "title": "Another person's",
+            "summary": "Not p1's",
+            "topics": [],
+            "text": "Only p2 reads this.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000400,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m6",
+            "scope": "operation:g",
+            "kind": "memory",
+            "title": "Deploy window",
+            "summary": "When g deploys",
+            "topics": [
+              "deploy"
+            ],
+            "text": "Deploys happen on Tuesdays.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000150,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          }
+        ],
+        "versions": {
+          "m1": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": null,
+              "topics": [],
+              "text": "She likes tables.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000000,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            }
+          ]
+        },
+        "proposals": [],
+        "retired": [],
+        "caller": {
+          "by": "agent:assistant",
+          "in_person": false,
+          "reads": [
+            "person:p1",
+            "global",
+            "operation:g"
+          ],
+          "writes": {
+            "person:p1": "write",
+            "global": "propose",
+            "operation:g": "propose"
+          },
+          "exposed": [
+            "cable:station-2"
+          ],
+          "cannot_read": [],
+          "aliases": {
+            "person": "person:p1"
+          },
+          "default_scope": "person:p1"
+        }
+      },
+      "call": {
+        "tool": "memory_write",
+        "arguments": {
+          "id": "m4",
+          "revision": 1,
+          "title": "Café order",
+          "text": "A cortado."
+        }
+      },
+      "expect": {
+        "result": {
+          "outcome": "kept",
+          "id": "m4",
+          "scope": "person:p1",
+          "revision": 2
+        },
+        "state": {
+          "now_ms": 1765701000000,
+          "next_ids": [
+            "m9",
+            "m10"
+          ],
+          "next_proposals": [
+            "x1",
+            "x2"
+          ],
+          "memories": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": "Answer with tables",
+              "topics": [
+                "style"
+              ],
+              "text": "She prefers answers as tables, not lists.",
+              "revision": 2,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000100,
+              "updated_by": "person:p1",
+              "exposures": []
+            },
+            {
+              "id": "m2",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Works on the gateway",
+              "summary": "Current project",
+              "topics": [
+                "work"
+              ],
+              "text": "Ana works on the api-gateway service.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000200,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m3",
+              "scope": "global",
+              "kind": "tradecraft",
+              "title": "Writing a brief",
+              "summary": "How a brief is written",
+              "topics": [
+                "Briefs",
+                "writing"
+              ],
+              "text": "Name the goal first.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000050,
+              "updated_by": "person:admin",
+              "exposures": []
+            },
+            {
+              "id": "m4",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Café order",
+              "summary": null,
+              "topics": [],
+              "text": "A cortado.",
+              "revision": 2,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765701000000,
+              "updated_by": "agent:assistant",
+              "exposures": [
+                "cable:station-2",
+                "tool:WebFetch"
+              ]
+            },
+            {
+              "id": "m5",
+              "scope": "person:p2",
+              "kind": "memory",
+              "title": "Another person's",
+              "summary": "Not p1's",
+              "topics": [],
+              "text": "Only p2 reads this.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000400,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m6",
+              "scope": "operation:g",
+              "kind": "memory",
+              "title": "Deploy window",
+              "summary": "When g deploys",
+              "topics": [
+                "deploy"
+              ],
+              "text": "Deploys happen on Tuesdays.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000150,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            }
+          ],
+          "versions": {
+            "m1": [
+              {
+                "id": "m1",
+                "scope": "person:p1",
+                "kind": "memory",
+                "title": "Prefers tables",
+                "summary": null,
+                "topics": [],
+                "text": "She likes tables.",
+                "revision": 1,
+                "created_ms": 1765700000000,
+                "updated_ms": 1765700000000,
+                "updated_by": "agent:assistant",
+                "exposures": []
+              }
+            ],
+            "m4": [
+              {
+                "id": "m4",
+                "scope": "person:p1",
+                "kind": "memory",
+                "title": "Café order",
+                "summary": "Drink",
+                "topics": [],
+                "text": "Mañana: a cortado.",
+                "revision": 1,
+                "created_ms": 1765700000000,
+                "updated_ms": 1765700000300,
+                "updated_by": "agent:assistant",
+                "exposures": [
+                  "tool:WebFetch"
+                ]
+              }
+            ]
+          },
+          "proposals": [],
+          "retired": []
+        },
+        "tool_call_content": [
+          {
+            "type": "diff",
+            "path": "/srv/memory/person:p1/m4.md",
+            "oldText": "Mañana: a cortado.",
+            "newText": "A cortado."
+          }
+        ],
+        "audit": [
+          [
+            "memory.write",
+            "person:p1",
+            "m4"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "person_edit_clears",
+      "why": "A person's own edit clears the marks, audited; the memory may enter the summaries block again.",
+      "state": {
+        "now_ms": 1765701000000,
+        "next_ids": [
+          "m9",
+          "m10"
+        ],
+        "next_proposals": [
+          "x1",
+          "x2"
+        ],
+        "memories": [
+          {
+            "id": "m1",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Prefers tables",
+            "summary": "Answer with tables",
+            "topics": [
+              "style"
+            ],
+            "text": "She prefers answers as tables, not lists.",
+            "revision": 2,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000100,
+            "updated_by": "person:p1",
+            "exposures": []
+          },
+          {
+            "id": "m2",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Works on the gateway",
+            "summary": "Current project",
+            "topics": [
+              "work"
+            ],
+            "text": "Ana works on the api-gateway service.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000200,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m3",
+            "scope": "global",
+            "kind": "tradecraft",
+            "title": "Writing a brief",
+            "summary": "How a brief is written",
+            "topics": [
+              "Briefs",
+              "writing"
+            ],
+            "text": "Name the goal first.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000050,
+            "updated_by": "person:admin",
+            "exposures": []
+          },
+          {
+            "id": "m4",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Café order",
+            "summary": "Drink",
+            "topics": [],
+            "text": "Mañana: a cortado.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000300,
+            "updated_by": "agent:assistant",
+            "exposures": [
+              "tool:WebFetch"
+            ]
+          },
+          {
+            "id": "m5",
+            "scope": "person:p2",
+            "kind": "memory",
+            "title": "Another person's",
+            "summary": "Not p1's",
+            "topics": [],
+            "text": "Only p2 reads this.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000400,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m6",
+            "scope": "operation:g",
+            "kind": "memory",
+            "title": "Deploy window",
+            "summary": "When g deploys",
+            "topics": [
+              "deploy"
+            ],
+            "text": "Deploys happen on Tuesdays.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000150,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          }
+        ],
+        "versions": {
+          "m1": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": null,
+              "topics": [],
+              "text": "She likes tables.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000000,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            }
+          ]
+        },
+        "proposals": [],
+        "retired": [],
+        "caller": {
+          "by": "person:p1",
+          "in_person": true,
+          "reads": [
+            "person:p1",
+            "global",
+            "operation:g"
+          ],
+          "writes": {
+            "person:p1": "write",
+            "global": "propose",
+            "operation:g": "propose"
+          },
+          "exposed": [],
+          "cannot_read": [],
+          "aliases": {
+            "person": "person:p1"
+          },
+          "default_scope": "person:p1"
+        }
+      },
+      "call": {
+        "tool": "memory_write",
+        "arguments": {
+          "id": "m4",
+          "revision": 1,
+          "title": "Café order",
+          "summary": "Drink",
+          "text": "A cortado, no sugar."
+        }
+      },
+      "expect": {
+        "result": {
+          "outcome": "kept",
+          "id": "m4",
+          "scope": "person:p1",
+          "revision": 2
+        },
+        "state": {
+          "now_ms": 1765701000000,
+          "next_ids": [
+            "m9",
+            "m10"
+          ],
+          "next_proposals": [
+            "x1",
+            "x2"
+          ],
+          "memories": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": "Answer with tables",
+              "topics": [
+                "style"
+              ],
+              "text": "She prefers answers as tables, not lists.",
+              "revision": 2,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000100,
+              "updated_by": "person:p1",
+              "exposures": []
+            },
+            {
+              "id": "m2",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Works on the gateway",
+              "summary": "Current project",
+              "topics": [
+                "work"
+              ],
+              "text": "Ana works on the api-gateway service.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000200,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m3",
+              "scope": "global",
+              "kind": "tradecraft",
+              "title": "Writing a brief",
+              "summary": "How a brief is written",
+              "topics": [
+                "Briefs",
+                "writing"
+              ],
+              "text": "Name the goal first.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000050,
+              "updated_by": "person:admin",
+              "exposures": []
+            },
+            {
+              "id": "m4",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Café order",
+              "summary": "Drink",
+              "topics": [],
+              "text": "A cortado, no sugar.",
+              "revision": 2,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765701000000,
+              "updated_by": "person:p1",
+              "exposures": []
+            },
+            {
+              "id": "m5",
+              "scope": "person:p2",
+              "kind": "memory",
+              "title": "Another person's",
+              "summary": "Not p1's",
+              "topics": [],
+              "text": "Only p2 reads this.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000400,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m6",
+              "scope": "operation:g",
+              "kind": "memory",
+              "title": "Deploy window",
+              "summary": "When g deploys",
+              "topics": [
+                "deploy"
+              ],
+              "text": "Deploys happen on Tuesdays.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000150,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            }
+          ],
+          "versions": {
+            "m1": [
+              {
+                "id": "m1",
+                "scope": "person:p1",
+                "kind": "memory",
+                "title": "Prefers tables",
+                "summary": null,
+                "topics": [],
+                "text": "She likes tables.",
+                "revision": 1,
+                "created_ms": 1765700000000,
+                "updated_ms": 1765700000000,
+                "updated_by": "agent:assistant",
+                "exposures": []
+              }
+            ],
+            "m4": [
+              {
+                "id": "m4",
+                "scope": "person:p1",
+                "kind": "memory",
+                "title": "Café order",
+                "summary": "Drink",
+                "topics": [],
+                "text": "Mañana: a cortado.",
+                "revision": 1,
+                "created_ms": 1765700000000,
+                "updated_ms": 1765700000300,
+                "updated_by": "agent:assistant",
+                "exposures": [
+                  "tool:WebFetch"
+                ]
+              }
+            ]
+          },
+          "proposals": [],
+          "retired": []
+        },
+        "tool_call_content": [
+          {
+            "type": "diff",
+            "path": "/srv/memory/person:p1/m4.md",
+            "oldText": "Mañana: a cortado.",
+            "newText": "A cortado, no sugar."
+          }
+        ],
+        "audit": [
+          [
+            "memory.write",
+            "person:p1",
+            "m4"
+          ],
+          [
+            "memory.mark_cleared",
+            "person:p1",
+            "m4"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "proposal_carries_marks",
+      "why": "A proposal carries the marks its write would have.",
+      "state": {
+        "now_ms": 1765701000000,
+        "next_ids": [
+          "m9",
+          "m10"
+        ],
+        "next_proposals": [
+          "x1",
+          "x2"
+        ],
+        "memories": [
+          {
+            "id": "m1",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Prefers tables",
+            "summary": "Answer with tables",
+            "topics": [
+              "style"
+            ],
+            "text": "She prefers answers as tables, not lists.",
+            "revision": 2,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000100,
+            "updated_by": "person:p1",
+            "exposures": []
+          },
+          {
+            "id": "m2",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Works on the gateway",
+            "summary": "Current project",
+            "topics": [
+              "work"
+            ],
+            "text": "Ana works on the api-gateway service.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000200,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m3",
+            "scope": "global",
+            "kind": "tradecraft",
+            "title": "Writing a brief",
+            "summary": "How a brief is written",
+            "topics": [
+              "Briefs",
+              "writing"
+            ],
+            "text": "Name the goal first.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000050,
+            "updated_by": "person:admin",
+            "exposures": []
+          },
+          {
+            "id": "m4",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Café order",
+            "summary": "Drink",
+            "topics": [],
+            "text": "Mañana: a cortado.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000300,
+            "updated_by": "agent:assistant",
+            "exposures": [
+              "tool:WebFetch"
+            ]
+          },
+          {
+            "id": "m5",
+            "scope": "person:p2",
+            "kind": "memory",
+            "title": "Another person's",
+            "summary": "Not p1's",
+            "topics": [],
+            "text": "Only p2 reads this.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000400,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m6",
+            "scope": "operation:g",
+            "kind": "memory",
+            "title": "Deploy window",
+            "summary": "When g deploys",
+            "topics": [
+              "deploy"
+            ],
+            "text": "Deploys happen on Tuesdays.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000150,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          }
+        ],
+        "versions": {
+          "m1": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": null,
+              "topics": [],
+              "text": "She likes tables.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000000,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            }
+          ]
+        },
+        "proposals": [],
+        "retired": [],
+        "caller": {
+          "by": "agent:assistant",
+          "in_person": false,
+          "reads": [
+            "person:p1",
+            "global",
+            "operation:g"
+          ],
+          "writes": {
+            "person:p1": "write",
+            "global": "propose",
+            "operation:g": "propose"
+          },
+          "exposed": [
+            "cable:station-2"
+          ],
+          "cannot_read": [],
+          "aliases": {
+            "person": "person:p1"
+          },
+          "default_scope": "person:p1"
+        }
+      },
+      "call": {
+        "tool": "memory_write",
+        "arguments": {
+          "scope": "global",
+          "title": "t",
+          "text": "x"
+        }
+      },
+      "expect": {
+        "result": {
+          "outcome": "proposed",
+          "proposal": "x1",
+          "id": null,
+          "scope": "global"
+        },
+        "state": {
+          "now_ms": 1765701000000,
+          "next_ids": [
+            "m9",
+            "m10"
+          ],
+          "next_proposals": [
+            "x2"
+          ],
+          "memories": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": "Answer with tables",
+              "topics": [
+                "style"
+              ],
+              "text": "She prefers answers as tables, not lists.",
+              "revision": 2,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000100,
+              "updated_by": "person:p1",
+              "exposures": []
+            },
+            {
+              "id": "m2",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Works on the gateway",
+              "summary": "Current project",
+              "topics": [
+                "work"
+              ],
+              "text": "Ana works on the api-gateway service.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000200,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m3",
+              "scope": "global",
+              "kind": "tradecraft",
+              "title": "Writing a brief",
+              "summary": "How a brief is written",
+              "topics": [
+                "Briefs",
+                "writing"
+              ],
+              "text": "Name the goal first.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000050,
+              "updated_by": "person:admin",
+              "exposures": []
+            },
+            {
+              "id": "m4",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Café order",
+              "summary": "Drink",
+              "topics": [],
+              "text": "Mañana: a cortado.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000300,
+              "updated_by": "agent:assistant",
+              "exposures": [
+                "tool:WebFetch"
+              ]
+            },
+            {
+              "id": "m5",
+              "scope": "person:p2",
+              "kind": "memory",
+              "title": "Another person's",
+              "summary": "Not p1's",
+              "topics": [],
+              "text": "Only p2 reads this.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000400,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            },
+            {
+              "id": "m6",
+              "scope": "operation:g",
+              "kind": "memory",
+              "title": "Deploy window",
+              "summary": "When g deploys",
+              "topics": [
+                "deploy"
+              ],
+              "text": "Deploys happen on Tuesdays.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000150,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            }
+          ],
+          "versions": {
+            "m1": [
+              {
+                "id": "m1",
+                "scope": "person:p1",
+                "kind": "memory",
+                "title": "Prefers tables",
+                "summary": null,
+                "topics": [],
+                "text": "She likes tables.",
+                "revision": 1,
+                "created_ms": 1765700000000,
+                "updated_ms": 1765700000000,
+                "updated_by": "agent:assistant",
+                "exposures": []
+              }
+            ]
+          },
+          "proposals": [
+            {
+              "proposal": "x1",
+              "scope": "global",
+              "kind": "memory",
+              "target": null,
+              "base": null,
+              "forget": false,
+              "title": "t",
+              "summary": null,
+              "topics": [],
+              "text": "x",
+              "exposures": [
+                "cable:station-2"
+              ],
+              "by": "agent:assistant",
+              "created_ms": 1765701000000
+            }
+          ],
+          "retired": []
+        },
+        "tool_call_content": [
+          {
+            "type": "diff",
+            "path": "/srv/memory/global/x1.md",
+            "oldText": null,
+            "newText": "x"
+          }
+        ],
+        "audit": [
+          [
+            "memory.proposed",
+            "global",
+            "x1"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "source_cut_to_bytes",
+      "why": "A source is cut to `source_bytes` bytes.",
+      "host": {
+        "limits": {
+          "source_bytes": 10
+        }
+      },
+      "state": {
+        "now_ms": 1765701000000,
+        "next_ids": [
+          "m9",
+          "m10"
+        ],
+        "next_proposals": [
+          "x1",
+          "x2"
+        ],
+        "memories": [
+          {
+            "id": "m1",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Prefers tables",
+            "summary": "Answer with tables",
+            "topics": [
+              "style"
+            ],
+            "text": "She prefers answers as tables, not lists.",
+            "revision": 2,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000100,
+            "updated_by": "person:p1",
+            "exposures": []
+          },
+          {
+            "id": "m2",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Works on the gateway",
+            "summary": "Current project",
+            "topics": [
+              "work"
+            ],
+            "text": "Ana works on the api-gateway service.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000200,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m3",
+            "scope": "global",
+            "kind": "tradecraft",
+            "title": "Writing a brief",
+            "summary": "How a brief is written",
+            "topics": [
+              "Briefs",
+              "writing"
+            ],
+            "text": "Name the goal first.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000050,
+            "updated_by": "person:admin",
+            "exposures": []
+          },
+          {
+            "id": "m4-abcdefghij",
+            "scope": "person:p1",
+            "kind": "memory",
+            "title": "Café order",
+            "summary": "Drink",
+            "topics": [],
+            "text": "Mañana: a cortado.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000300,
+            "updated_by": "agent:assistant",
+            "exposures": [
+              "tool:WebFetch"
+            ]
+          },
+          {
+            "id": "m5",
+            "scope": "person:p2",
+            "kind": "memory",
+            "title": "Another person's",
+            "summary": "Not p1's",
+            "topics": [],
+            "text": "Only p2 reads this.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000400,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          },
+          {
+            "id": "m6",
+            "scope": "operation:g",
+            "kind": "memory",
+            "title": "Deploy window",
+            "summary": "When g deploys",
+            "topics": [
+              "deploy"
+            ],
+            "text": "Deploys happen on Tuesdays.",
+            "revision": 1,
+            "created_ms": 1765700000000,
+            "updated_ms": 1765700000150,
+            "updated_by": "agent:assistant",
+            "exposures": []
+          }
+        ],
+        "versions": {
+          "m1": [
+            {
+              "id": "m1",
+              "scope": "person:p1",
+              "kind": "memory",
+              "title": "Prefers tables",
+              "summary": null,
+              "topics": [],
+              "text": "She likes tables.",
+              "revision": 1,
+              "created_ms": 1765700000000,
+              "updated_ms": 1765700000000,
+              "updated_by": "agent:assistant",
+              "exposures": []
+            }
+          ]
+        },
+        "proposals": [],
+        "retired": [],
+        "caller": {
+          "by": "agent:assistant",
+          "in_person": false,
+          "reads": [
+            "person:p1",
+            "global",
+            "operation:g"
+          ],
+          "writes": {
+            "person:p1": "write",
+            "global": "propose",
+            "operation:g": "propose"
+          },
+          "exposed": [],
+          "cannot_read": [],
+          "aliases": {
+            "person": "person:p1"
+          },
+          "default_scope": "person:p1"
+        }
+      },
+      "call": {
+        "tool": "memory_read",
+        "arguments": {
+          "id": "m4-abcdefghij"
+        }
+      },
+      "expect": {
+        "result": {
+          "id": "m4-abcdefghij",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "Mañana: a cortado.",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000300,
+          "updated_by": "agent:assistant",
+          "exposed": true,
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        },
+        "caller_exposed": [
+          "memory:m4-"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,1450 @@
+{
+  "why": "The starting summaries block as a pure function. `memories` are the current memories the caller may read; `block` is the scope order, the lead, the fence element and the budget in bytes (null for no bound). `expect.text` is the block exactly (null for none), `shown` the IDs in it, `not_shown` its count, `marked_not_shown` how many marked memories it left out and `bytes` its UTF-8 length.",
+  "cases": [
+    {
+      "name": "unbounded",
+      "why": "Every unmarked memory of the listed scopes, the person's scope first then global, each newest first. The marked c is left out of `memories` and `not_shown`, and counted in `marked_not_shown`; operation:g is not listed.",
+      "memories": [
+        {
+          "id": "a",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Prefers tables",
+          "summary": "Answer with tables",
+          "topics": [],
+          "text": "t",
+          "revision": 3,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000030,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "b",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Time zone",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000020,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "c",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        },
+        {
+          "id": "d",
+          "scope": "global",
+          "kind": "rule",
+          "title": "Never deploy on Friday",
+          "summary": "House rule",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000090,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "e",
+          "scope": "operation:g",
+          "kind": "memory",
+          "title": "Deploy window",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000099,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": null
+      },
+      "expect": {
+        "text": "Your memory, newest first; read one with memory_read when you need it.\n<memory-data tool=\"memory_search\">\n{\"memories\":[{\"id\":\"a\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Prefers tables\",\"summary\":\"Answer with tables\",\"revision\":3},{\"id\":\"b\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Time zone\",\"summary\":null,\"revision\":1},{\"id\":\"d\",\"scope\":\"global\",\"kind\":\"rule\",\"title\":\"Never deploy on Friday\",\"summary\":\"House rule\",\"revision\":1}],\"not_shown\":0,\"marked_not_shown\":1}\n</memory-data>",
+        "shown": [
+          "a",
+          "b",
+          "d"
+        ],
+        "not_shown": 0,
+        "marked_not_shown": 1,
+        "bytes": 492
+      }
+    },
+    {
+      "name": "exactly_three",
+      "why": "A budget equal to a block's bytes takes it.",
+      "memories": [
+        {
+          "id": "a",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Prefers tables",
+          "summary": "Answer with tables",
+          "topics": [],
+          "text": "t",
+          "revision": 3,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000030,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "b",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Time zone",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000020,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "c",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        },
+        {
+          "id": "d",
+          "scope": "global",
+          "kind": "rule",
+          "title": "Never deploy on Friday",
+          "summary": "House rule",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000090,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "e",
+          "scope": "operation:g",
+          "kind": "memory",
+          "title": "Deploy window",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000099,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": 492
+      },
+      "expect": {
+        "text": "Your memory, newest first; read one with memory_read when you need it.\n<memory-data tool=\"memory_search\">\n{\"memories\":[{\"id\":\"a\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Prefers tables\",\"summary\":\"Answer with tables\",\"revision\":3},{\"id\":\"b\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Time zone\",\"summary\":null,\"revision\":1},{\"id\":\"d\",\"scope\":\"global\",\"kind\":\"rule\",\"title\":\"Never deploy on Friday\",\"summary\":\"House rule\",\"revision\":1}],\"not_shown\":0,\"marked_not_shown\":1}\n</memory-data>",
+        "shown": [
+          "a",
+          "b",
+          "d"
+        ],
+        "not_shown": 0,
+        "marked_not_shown": 1,
+        "bytes": 492
+      }
+    },
+    {
+      "name": "one_byte_short_of_three",
+      "why": "One byte less takes one entry fewer.",
+      "memories": [
+        {
+          "id": "a",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Prefers tables",
+          "summary": "Answer with tables",
+          "topics": [],
+          "text": "t",
+          "revision": 3,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000030,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "b",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Time zone",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000020,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "c",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        },
+        {
+          "id": "d",
+          "scope": "global",
+          "kind": "rule",
+          "title": "Never deploy on Friday",
+          "summary": "House rule",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000090,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "e",
+          "scope": "operation:g",
+          "kind": "memory",
+          "title": "Deploy window",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000099,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": 491
+      },
+      "expect": {
+        "text": "Your memory, newest first; read one with memory_read when you need it.\n<memory-data tool=\"memory_search\">\n{\"memories\":[{\"id\":\"a\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Prefers tables\",\"summary\":\"Answer with tables\",\"revision\":3},{\"id\":\"b\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Time zone\",\"summary\":null,\"revision\":1}],\"not_shown\":1,\"marked_not_shown\":1}\n</memory-data>",
+        "shown": [
+          "a",
+          "b"
+        ],
+        "not_shown": 1,
+        "marked_not_shown": 1,
+        "bytes": 381
+      }
+    },
+    {
+      "name": "exactly_one",
+      "why": "The smallest block: one entry, the rest counted.",
+      "memories": [
+        {
+          "id": "a",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Prefers tables",
+          "summary": "Answer with tables",
+          "topics": [],
+          "text": "t",
+          "revision": 3,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000030,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "b",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Time zone",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000020,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "c",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        },
+        {
+          "id": "d",
+          "scope": "global",
+          "kind": "rule",
+          "title": "Never deploy on Friday",
+          "summary": "House rule",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000090,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "e",
+          "scope": "operation:g",
+          "kind": "memory",
+          "title": "Deploy window",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000099,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": 286
+      },
+      "expect": {
+        "text": "Your memory, newest first; read one with memory_read when you need it.\n<memory-data tool=\"memory_search\">\n{\"memories\":[{\"id\":\"a\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Prefers tables\",\"summary\":\"Answer with tables\",\"revision\":3}],\"not_shown\":2,\"marked_not_shown\":1}\n</memory-data>",
+        "shown": [
+          "a"
+        ],
+        "not_shown": 2,
+        "marked_not_shown": 1,
+        "bytes": 286
+      }
+    },
+    {
+      "name": "short_of_one",
+      "why": "Too small for one entry: no block at all.",
+      "memories": [
+        {
+          "id": "a",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Prefers tables",
+          "summary": "Answer with tables",
+          "topics": [],
+          "text": "t",
+          "revision": 3,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000030,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "b",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Time zone",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000020,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "c",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        },
+        {
+          "id": "d",
+          "scope": "global",
+          "kind": "rule",
+          "title": "Never deploy on Friday",
+          "summary": "House rule",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000090,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "e",
+          "scope": "operation:g",
+          "kind": "memory",
+          "title": "Deploy window",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000099,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": 285
+      },
+      "expect": {
+        "text": null,
+        "shown": [],
+        "not_shown": 0,
+        "marked_not_shown": 0,
+        "bytes": null
+      }
+    },
+    {
+      "name": "shorter_than_lead",
+      "why": "Smaller than the lead: no block.",
+      "memories": [
+        {
+          "id": "a",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Prefers tables",
+          "summary": "Answer with tables",
+          "topics": [],
+          "text": "t",
+          "revision": 3,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000030,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "b",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Time zone",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000020,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "c",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        },
+        {
+          "id": "d",
+          "scope": "global",
+          "kind": "rule",
+          "title": "Never deploy on Friday",
+          "summary": "House rule",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000090,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "e",
+          "scope": "operation:g",
+          "kind": "memory",
+          "title": "Deploy window",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000099,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": 69
+      },
+      "expect": {
+        "text": null,
+        "shown": [],
+        "not_shown": 0,
+        "marked_not_shown": 0,
+        "bytes": null
+      }
+    },
+    {
+      "name": "zero",
+      "why": "A budget of 0: no block.",
+      "memories": [
+        {
+          "id": "a",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Prefers tables",
+          "summary": "Answer with tables",
+          "topics": [],
+          "text": "t",
+          "revision": 3,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000030,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "b",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Time zone",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000020,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "c",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        },
+        {
+          "id": "d",
+          "scope": "global",
+          "kind": "rule",
+          "title": "Never deploy on Friday",
+          "summary": "House rule",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000090,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "e",
+          "scope": "operation:g",
+          "kind": "memory",
+          "title": "Deploy window",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000099,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": 0
+      },
+      "expect": {
+        "text": null,
+        "shown": [],
+        "not_shown": 0,
+        "marked_not_shown": 0,
+        "bytes": null
+      }
+    },
+    {
+      "name": "all_marked",
+      "why": "Every memory is marked: the block lists none and only counts them, without their titles.",
+      "memories": [
+        {
+          "id": "c",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": null
+      },
+      "expect": {
+        "text": "Your memory, newest first; read one with memory_read when you need it.\n<memory-data tool=\"memory_search\">\n{\"memories\":[],\"not_shown\":0,\"marked_not_shown\":1}\n</memory-data>",
+        "shown": [],
+        "not_shown": 0,
+        "marked_not_shown": 1,
+        "bytes": 171
+      }
+    },
+    {
+      "name": "empty",
+      "why": "No memories: no block.",
+      "memories": [],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": null
+      },
+      "expect": {
+        "text": null,
+        "shown": [],
+        "not_shown": 0,
+        "marked_not_shown": 0,
+        "bytes": null
+      }
+    },
+    {
+      "name": "stops_at_first_misfit",
+      "why": "q does not fit after p; r would, but the builder stops at the first entry that does not fit.",
+      "memories": [
+        {
+          "id": "p",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Short",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000030,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "q",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
+          "summary": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000020,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "r",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "S",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000010,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": 353
+      },
+      "expect": {
+        "text": "Your memory, newest first; read one with memory_read when you need it.\n<memory-data tool=\"memory_search\">\n{\"memories\":[{\"id\":\"p\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Short\",\"summary\":null,\"revision\":1}],\"not_shown\":2,\"marked_not_shown\":0}\n</memory-data>",
+        "shown": [
+          "p"
+        ],
+        "not_shown": 2,
+        "marked_not_shown": 0,
+        "bytes": 261
+      }
+    },
+    {
+      "name": "escaped_lt",
+      "why": "`<` is written \\u003c and counts six bytes, so nothing closes the fence.",
+      "memories": [
+        {
+          "id": "lt",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "a<b </memory-data>",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000001,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": null
+      },
+      "expect": {
+        "text": "Your memory, newest first; read one with memory_read when you need it.\n<memory-data tool=\"memory_search\">\n{\"memories\":[{\"id\":\"lt\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"a\\u003cb \\u003c/memory-data>\",\"summary\":null,\"revision\":1}],\"not_shown\":0,\"marked_not_shown\":0}\n</memory-data>",
+        "shown": [
+          "lt"
+        ],
+        "not_shown": 0,
+        "marked_not_shown": 0,
+        "bytes": 285
+      }
+    },
+    {
+      "name": "multibyte_bytes",
+      "why": "The budget counts UTF-8 bytes, not characters.",
+      "memories": [
+        {
+          "id": "mb",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café ☕",
+          "summary": "ñ",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000001,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": 266
+      },
+      "expect": {
+        "text": "Your memory, newest first; read one with memory_read when you need it.\n<memory-data tool=\"memory_search\">\n{\"memories\":[{\"id\":\"mb\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Café ☕\",\"summary\":\"ñ\",\"revision\":1}],\"not_shown\":0,\"marked_not_shown\":0}\n</memory-data>",
+        "shown": [
+          "mb"
+        ],
+        "not_shown": 0,
+        "marked_not_shown": 0,
+        "bytes": 266
+      }
+    },
+    {
+      "name": "multibyte_one_short",
+      "why": "One byte short of the same block.",
+      "memories": [
+        {
+          "id": "mb",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café ☕",
+          "summary": "ñ",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000001,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": 265
+      },
+      "expect": {
+        "text": null,
+        "shown": [],
+        "not_shown": 0,
+        "marked_not_shown": 0,
+        "bytes": null
+      }
+    },
+    {
+      "name": "no_lead",
+      "why": "An empty lead adds no line.",
+      "memories": [
+        {
+          "id": "a",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Prefers tables",
+          "summary": "Answer with tables",
+          "topics": [],
+          "text": "t",
+          "revision": 3,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000030,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "b",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Time zone",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000020,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "c",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        },
+        {
+          "id": "d",
+          "scope": "global",
+          "kind": "rule",
+          "title": "Never deploy on Friday",
+          "summary": "House rule",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000090,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "e",
+          "scope": "operation:g",
+          "kind": "memory",
+          "title": "Deploy window",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000099,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "",
+        "fence": "memory-data",
+        "budget": null
+      },
+      "expect": {
+        "text": "<memory-data tool=\"memory_search\">\n{\"memories\":[{\"id\":\"a\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Prefers tables\",\"summary\":\"Answer with tables\",\"revision\":3},{\"id\":\"b\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Time zone\",\"summary\":null,\"revision\":1},{\"id\":\"d\",\"scope\":\"global\",\"kind\":\"rule\",\"title\":\"Never deploy on Friday\",\"summary\":\"House rule\",\"revision\":1}],\"not_shown\":0,\"marked_not_shown\":1}\n</memory-data>",
+        "shown": [
+          "a",
+          "b",
+          "d"
+        ],
+        "not_shown": 0,
+        "marked_not_shown": 1,
+        "bytes": 421
+      }
+    },
+    {
+      "name": "host_fence",
+      "why": "The host names the fence element.",
+      "memories": [
+        {
+          "id": "a",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Prefers tables",
+          "summary": "Answer with tables",
+          "topics": [],
+          "text": "t",
+          "revision": 3,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000030,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "b",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Time zone",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000020,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "c",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        },
+        {
+          "id": "d",
+          "scope": "global",
+          "kind": "rule",
+          "title": "Never deploy on Friday",
+          "summary": "House rule",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000090,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "e",
+          "scope": "operation:g",
+          "kind": "memory",
+          "title": "Deploy window",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000099,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "host-data",
+        "budget": null
+      },
+      "expect": {
+        "text": "Your memory, newest first; read one with memory_read when you need it.\n<host-data tool=\"memory_search\">\n{\"memories\":[{\"id\":\"a\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Prefers tables\",\"summary\":\"Answer with tables\",\"revision\":3},{\"id\":\"b\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Time zone\",\"summary\":null,\"revision\":1},{\"id\":\"d\",\"scope\":\"global\",\"kind\":\"rule\",\"title\":\"Never deploy on Friday\",\"summary\":\"House rule\",\"revision\":1}],\"not_shown\":0,\"marked_not_shown\":1}\n</host-data>",
+        "shown": [
+          "a",
+          "b",
+          "d"
+        ],
+        "not_shown": 0,
+        "marked_not_shown": 1,
+        "bytes": 488
+      }
+    },
+    {
+      "name": "not_shown_digits",
+      "why": "not_shown is the count left out at that size: 9 here, written with one digit fewer than the 10 of the one-entry block.",
+      "memories": [
+        {
+          "id": "n00",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Memory 0",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000100,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "n01",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Memory 1",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000099,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "n02",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Memory 2",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000098,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "n03",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Memory 3",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000097,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "n04",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Memory 4",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000096,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "n05",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Memory 5",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000095,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "n06",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Memory 6",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000094,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "n07",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Memory 7",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000093,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "n08",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Memory 8",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000092,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "n09",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Memory 9",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000091,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "n10",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Memory 10",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000090,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": 362
+      },
+      "expect": {
+        "text": "Your memory, newest first; read one with memory_read when you need it.\n<memory-data tool=\"memory_search\">\n{\"memories\":[{\"id\":\"n00\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Memory 0\",\"summary\":null,\"revision\":1},{\"id\":\"n01\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Memory 1\",\"summary\":null,\"revision\":1}],\"not_shown\":9,\"marked_not_shown\":0}\n</memory-data>",
+        "shown": [
+          "n00",
+          "n01"
+        ],
+        "not_shown": 9,
+        "marked_not_shown": 0,
+        "bytes": 362
+      }
+    },
+    {
+      "name": "marked_counted",
+      "why": "Two marked memories, counted, never named.",
+      "memories": [
+        {
+          "id": "a",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Prefers tables",
+          "summary": "Answer with tables",
+          "topics": [],
+          "text": "t",
+          "revision": 3,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000030,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "c",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        },
+        {
+          "id": "c2",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "memory:m4"
+          ]
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": null
+      },
+      "expect": {
+        "text": "Your memory, newest first; read one with memory_read when you need it.\n<memory-data tool=\"memory_search\">\n{\"memories\":[{\"id\":\"a\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Prefers tables\",\"summary\":\"Answer with tables\",\"revision\":3}],\"not_shown\":0,\"marked_not_shown\":2}\n</memory-data>",
+        "shown": [
+          "a"
+        ],
+        "not_shown": 0,
+        "marked_not_shown": 2,
+        "bytes": 286
+      }
+    },
+    {
+      "name": "marked_unlisted_scope",
+      "why": "A marked memory of a scope not listed is not counted.",
+      "memories": [
+        {
+          "id": "a",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Prefers tables",
+          "summary": "Answer with tables",
+          "topics": [],
+          "text": "t",
+          "revision": 3,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000030,
+          "updated_by": "agent:assistant",
+          "exposures": []
+        },
+        {
+          "id": "e",
+          "scope": "operation:g",
+          "kind": "memory",
+          "title": "Deploy window",
+          "summary": null,
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000099,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": null
+      },
+      "expect": {
+        "text": "Your memory, newest first; read one with memory_read when you need it.\n<memory-data tool=\"memory_search\">\n{\"memories\":[{\"id\":\"a\",\"scope\":\"person:p1\",\"kind\":\"memory\",\"title\":\"Prefers tables\",\"summary\":\"Answer with tables\",\"revision\":3}],\"not_shown\":0,\"marked_not_shown\":0}\n</memory-data>",
+        "shown": [
+          "a"
+        ],
+        "not_shown": 0,
+        "marked_not_shown": 0,
+        "bytes": 286
+      }
+    },
+    {
+      "name": "all_marked_too_small",
+      "why": "Every memory marked and no room for the count: no block.",
+      "memories": [
+        {
+          "id": "c",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Café order",
+          "summary": "Drink",
+          "topics": [],
+          "text": "t",
+          "revision": 1,
+          "created_ms": 1765700000000,
+          "updated_ms": 1765700000040,
+          "updated_by": "agent:assistant",
+          "exposures": [
+            "tool:WebFetch"
+          ]
+        }
+      ],
+      "block": {
+        "scopes": [
+          "person:p1",
+          "global"
+        ],
+        "lead": "Your memory, newest first; read one with memory_read when you need it.",
+        "fence": "memory-data",
+        "budget": 50
+      },
+      "expect": {
+        "text": null,
+        "shown": [],
+        "not_shown": 0,
+        "marked_not_shown": 0,
+        "bytes": null
+      }
+    }
+  ]
+}

@@ -32,6 +32,7 @@
 | `bindings/dart/coqui_acp_chat_ui` | Flutter widgets for an agent chat over it: transcript, cards, queue, composer, a renderer registry and `ChatLook`, for web and desktop |
 | `bindings/js` | the page side of [ACP in the browser](docs/browser.md), its scope and its conformance checks |
 | `vectors/conversations.json`, `vectors/describe.json`, `vectors/elicitation.json` | scripted conversations, descriptions of agents, and an agent's questions as forms, which both clients must pass |
+| `docs/memory.md`, `vectors/memory/`, `tools/memory_ref.py` | the [shared memory tools](docs/memory.md) an agent keeps what it remembers of a person with, their conformance cases and a reference model that runs them |
 | `docs/` | the wire profiles |
 
 ## Development

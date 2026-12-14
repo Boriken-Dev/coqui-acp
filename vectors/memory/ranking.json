@@ -1,0 +1,727 @@
+{
+  "why": "The ranking as a pure function. A `words_of` case is the word splitter: its text and the words it gives, in order, repeats kept. A `rank` case is memories and a query (`words`, `kind`, `topics`, `title`, `scope`) and the IDs it answers, best first. The memories are already those the caller may read.",
+  "cases": [
+    {
+      "name": "split_punctuation",
+      "why": "Every character that is not a letter or number splits.",
+      "words_of": "reach api-gateway.example.com:8443",
+      "expect": [
+        "reach",
+        "api",
+        "gateway",
+        "example",
+        "com",
+        "8443"
+      ]
+    },
+    {
+      "name": "lowercase_accents",
+      "why": "Lower case by the full Unicode mapping; accents stay.",
+      "words_of": "CAFÉ Mañana",
+      "expect": [
+        "café",
+        "mañana"
+      ]
+    },
+    {
+      "name": "final_sigma",
+      "why": "Σ at the end of a word lowers to ς.",
+      "words_of": "ΟΔΟΣ",
+      "expect": [
+        "οδος"
+      ]
+    },
+    {
+      "name": "dotted_capital_i",
+      "why": "İ lowers to i and U+0307, which is not a letter: lower case after splitting, so the word keeps it.",
+      "words_of": "İstanbul",
+      "expect": [
+        "i̇stanbul"
+      ]
+    },
+    {
+      "name": "underscore_splits",
+      "why": "An underscore is punctuation.",
+      "words_of": "snake_case",
+      "expect": [
+        "snake",
+        "case"
+      ]
+    },
+    {
+      "name": "other_numbers",
+      "why": "Every number category counts: ½ is No.",
+      "words_of": "2½ cups",
+      "expect": [
+        "2½",
+        "cups"
+      ]
+    },
+    {
+      "name": "only_punctuation",
+      "why": "No words at all.",
+      "words_of": " ... ",
+      "expect": []
+    },
+    {
+      "name": "more_words_first",
+      "why": "Holding more of the words ranks first; then more of them in the title, summary or topics; then the newest.",
+      "memories": [
+        {
+          "id": "none",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Nothing",
+          "summary": "Nothing here",
+          "topics": [],
+          "text": "unrelated words",
+          "updated_ms": 1765700000001
+        },
+        {
+          "id": "body",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Else",
+          "summary": "Something else",
+          "topics": [],
+          "text": "she prefers tables in reports",
+          "updated_ms": 1765700000002
+        },
+        {
+          "id": "title",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Likes",
+          "summary": "Prefers tables",
+          "topics": [],
+          "text": "details below",
+          "updated_ms": 1765700000003
+        },
+        {
+          "id": "both",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "tables",
+          "summary": "Reports",
+          "topics": [],
+          "text": "she prefers tables",
+          "updated_ms": 1765700000004
+        }
+      ],
+      "rank": {
+        "words": "prefers tables"
+      },
+      "expect": [
+        "title",
+        "both",
+        "body"
+      ]
+    },
+    {
+      "name": "one_word_is_enough",
+      "why": "A memory holding any word matches; none holding neither.",
+      "memories": [
+        {
+          "id": "none",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Nothing",
+          "summary": "Nothing here",
+          "topics": [],
+          "text": "unrelated words",
+          "updated_ms": 1765700000001
+        },
+        {
+          "id": "body",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Else",
+          "summary": "Something else",
+          "topics": [],
+          "text": "she prefers tables in reports",
+          "updated_ms": 1765700000002
+        },
+        {
+          "id": "title",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Likes",
+          "summary": "Prefers tables",
+          "topics": [],
+          "text": "details below",
+          "updated_ms": 1765700000003
+        },
+        {
+          "id": "both",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "tables",
+          "summary": "Reports",
+          "topics": [],
+          "text": "she prefers tables",
+          "updated_ms": 1765700000004
+        }
+      ],
+      "rank": {
+        "words": "Prefers ZEBRA"
+      },
+      "expect": [
+        "title",
+        "both",
+        "body"
+      ]
+    },
+    {
+      "name": "no_match",
+      "why": "No memory holds the word.",
+      "memories": [
+        {
+          "id": "none",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Nothing",
+          "summary": "Nothing here",
+          "topics": [],
+          "text": "unrelated words",
+          "updated_ms": 1765700000001
+        },
+        {
+          "id": "body",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Else",
+          "summary": "Something else",
+          "topics": [],
+          "text": "she prefers tables in reports",
+          "updated_ms": 1765700000002
+        },
+        {
+          "id": "title",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Likes",
+          "summary": "Prefers tables",
+          "topics": [],
+          "text": "details below",
+          "updated_ms": 1765700000003
+        },
+        {
+          "id": "both",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "tables",
+          "summary": "Reports",
+          "topics": [],
+          "text": "she prefers tables",
+          "updated_ms": 1765700000004
+        }
+      ],
+      "rank": {
+        "words": "zebra"
+      },
+      "expect": []
+    },
+    {
+      "name": "no_words_newest_first",
+      "why": "No words lists every memory, newest first.",
+      "memories": [
+        {
+          "id": "none",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Nothing",
+          "summary": "Nothing here",
+          "topics": [],
+          "text": "unrelated words",
+          "updated_ms": 1765700000001
+        },
+        {
+          "id": "body",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Else",
+          "summary": "Something else",
+          "topics": [],
+          "text": "she prefers tables in reports",
+          "updated_ms": 1765700000002
+        },
+        {
+          "id": "title",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Likes",
+          "summary": "Prefers tables",
+          "topics": [],
+          "text": "details below",
+          "updated_ms": 1765700000003
+        },
+        {
+          "id": "both",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "tables",
+          "summary": "Reports",
+          "topics": [],
+          "text": "she prefers tables",
+          "updated_ms": 1765700000004
+        }
+      ],
+      "rank": {
+        "words": " ... "
+      },
+      "expect": [
+        "both",
+        "title",
+        "body",
+        "none"
+      ]
+    },
+    {
+      "name": "repeated_word_counts_once",
+      "why": "A word asked twice counts once.",
+      "memories": [
+        {
+          "id": "none",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Nothing",
+          "summary": "Nothing here",
+          "topics": [],
+          "text": "unrelated words",
+          "updated_ms": 1765700000001
+        },
+        {
+          "id": "body",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Else",
+          "summary": "Something else",
+          "topics": [],
+          "text": "she prefers tables in reports",
+          "updated_ms": 1765700000002
+        },
+        {
+          "id": "title",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Likes",
+          "summary": "Prefers tables",
+          "topics": [],
+          "text": "details below",
+          "updated_ms": 1765700000003
+        },
+        {
+          "id": "both",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "tables",
+          "summary": "Reports",
+          "topics": [],
+          "text": "she prefers tables",
+          "updated_ms": 1765700000004
+        }
+      ],
+      "rank": {
+        "words": "tables tables prefers"
+      },
+      "expect": [
+        "title",
+        "both",
+        "body"
+      ]
+    },
+    {
+      "name": "whole_words_only",
+      "why": "A part of a word is not a match.",
+      "memories": [
+        {
+          "id": "host",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Host",
+          "summary": "where",
+          "topics": [],
+          "text": "reach api-gateway.example.com:8443",
+          "updated_ms": 1765700000001
+        }
+      ],
+      "rank": {
+        "words": "gate"
+      },
+      "expect": []
+    },
+    {
+      "name": "word_inside_punctuation",
+      "why": "gateway is a word of api-gateway.",
+      "memories": [
+        {
+          "id": "host",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "Host",
+          "summary": "where",
+          "topics": [],
+          "text": "reach api-gateway.example.com:8443",
+          "updated_ms": 1765700000001
+        }
+      ],
+      "rank": {
+        "words": "GATEWAY"
+      },
+      "expect": [
+        "host"
+      ]
+    },
+    {
+      "name": "count_beats_head",
+      "why": "Two words in the text outrank one in the title.",
+      "memories": [
+        {
+          "id": "head",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "cortado",
+          "summary": null,
+          "topics": [],
+          "text": "nothing",
+          "updated_ms": 1765700000009
+        },
+        {
+          "id": "text",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "x",
+          "summary": null,
+          "topics": [],
+          "text": "a cortado with milk",
+          "updated_ms": 1765700000001
+        }
+      ],
+      "rank": {
+        "words": "cortado milk"
+      },
+      "expect": [
+        "text",
+        "head"
+      ]
+    },
+    {
+      "name": "topics_are_head",
+      "why": "A word of a topic counts as in the head.",
+      "memories": [
+        {
+          "id": "t",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "x",
+          "summary": null,
+          "topics": [
+            "Deploy days"
+          ],
+          "text": "nothing",
+          "updated_ms": 1765700000001
+        },
+        {
+          "id": "b",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "y",
+          "summary": null,
+          "topics": [],
+          "text": "deploy",
+          "updated_ms": 1765700000002
+        }
+      ],
+      "rank": {
+        "words": "deploy"
+      },
+      "expect": [
+        "t",
+        "b"
+      ]
+    },
+    {
+      "name": "id_breaks_ties_by_bytes",
+      "why": "Equal on everything else, IDs compare as UTF-8 bytes: a10 before a2, B before a.",
+      "memories": [
+        {
+          "id": "a2",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "x",
+          "summary": null,
+          "topics": [],
+          "text": "w",
+          "updated_ms": 1765700000001
+        },
+        {
+          "id": "a10",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "x",
+          "summary": null,
+          "topics": [],
+          "text": "w",
+          "updated_ms": 1765700000001
+        },
+        {
+          "id": "B",
+          "scope": "person:p1",
+          "kind": "memory",
+          "title": "x",
+          "summary": null,
+          "topics": [],
+          "text": "w",
+          "updated_ms": 1765700000001
+        }
+      ],
+      "rank": {
+        "words": "w"
+      },
+      "expect": [
+        "B",
+        "a10",
+        "a2"
+      ]
+    },
+    {
+      "name": "kind_filter",
+      "why": "Only that kind.",
+      "memories": [
+        {
+          "id": "brief",
+          "scope": "global",
+          "kind": "tradecraft",
+          "title": "Writing a brief",
+          "summary": "How a brief is written",
+          "topics": [
+            "Briefs",
+            "writing"
+          ],
+          "text": "Name the goal first.",
+          "updated_ms": 1765700000005
+        },
+        {
+          "id": "note",
+          "scope": "global",
+          "kind": "memory",
+          "title": "A note",
+          "summary": "s",
+          "topics": [
+            "notes"
+          ],
+          "text": "about a brief too",
+          "updated_ms": 1765700000006
+        },
+        {
+          "id": "obs",
+          "scope": "operation:g",
+          "kind": "finding",
+          "title": "Brief seen",
+          "summary": null,
+          "topics": [],
+          "text": "a brief was seen",
+          "updated_ms": 1765700000007
+        }
+      ],
+      "rank": {
+        "words": "brief",
+        "kind": "tradecraft"
+      },
+      "expect": [
+        "brief"
+      ]
+    },
+    {
+      "name": "topic_filter_case",
+      "why": "A topic filter matches a whole topic, any case.",
+      "memories": [
+        {
+          "id": "brief",
+          "scope": "global",
+          "kind": "tradecraft",
+          "title": "Writing a brief",
+          "summary": "How a brief is written",
+          "topics": [
+            "Briefs",
+            "writing"
+          ],
+          "text": "Name the goal first.",
+          "updated_ms": 1765700000005
+        },
+        {
+          "id": "note",
+          "scope": "global",
+          "kind": "memory",
+          "title": "A note",
+          "summary": "s",
+          "topics": [
+            "notes"
+          ],
+          "text": "about a brief too",
+          "updated_ms": 1765700000006
+        },
+        {
+          "id": "obs",
+          "scope": "operation:g",
+          "kind": "finding",
+          "title": "Brief seen",
+          "summary": null,
+          "topics": [],
+          "text": "a brief was seen",
+          "updated_ms": 1765700000007
+        }
+      ],
+      "rank": {
+        "topics": [
+          "briefs"
+        ]
+      },
+      "expect": [
+        "brief"
+      ]
+    },
+    {
+      "name": "title_filter",
+      "why": "Each word of the title filter is a word of the title.",
+      "memories": [
+        {
+          "id": "brief",
+          "scope": "global",
+          "kind": "tradecraft",
+          "title": "Writing a brief",
+          "summary": "How a brief is written",
+          "topics": [
+            "Briefs",
+            "writing"
+          ],
+          "text": "Name the goal first.",
+          "updated_ms": 1765700000005
+        },
+        {
+          "id": "note",
+          "scope": "global",
+          "kind": "memory",
+          "title": "A note",
+          "summary": "s",
+          "topics": [
+            "notes"
+          ],
+          "text": "about a brief too",
+          "updated_ms": 1765700000006
+        },
+        {
+          "id": "obs",
+          "scope": "operation:g",
+          "kind": "finding",
+          "title": "Brief seen",
+          "summary": null,
+          "topics": [],
+          "text": "a brief was seen",
+          "updated_ms": 1765700000007
+        }
+      ],
+      "rank": {
+        "title": "writing a"
+      },
+      "expect": [
+        "brief"
+      ]
+    },
+    {
+      "name": "scope_filter",
+      "why": "Only that scope.",
+      "memories": [
+        {
+          "id": "brief",
+          "scope": "global",
+          "kind": "tradecraft",
+          "title": "Writing a brief",
+          "summary": "How a brief is written",
+          "topics": [
+            "Briefs",
+            "writing"
+          ],
+          "text": "Name the goal first.",
+          "updated_ms": 1765700000005
+        },
+        {
+          "id": "note",
+          "scope": "global",
+          "kind": "memory",
+          "title": "A note",
+          "summary": "s",
+          "topics": [
+            "notes"
+          ],
+          "text": "about a brief too",
+          "updated_ms": 1765700000006
+        },
+        {
+          "id": "obs",
+          "scope": "operation:g",
+          "kind": "finding",
+          "title": "Brief seen",
+          "summary": null,
+          "topics": [],
+          "text": "a brief was seen",
+          "updated_ms": 1765700000007
+        }
+      ],
+      "rank": {
+        "words": "brief",
+        "scope": "operation:g"
+      },
+      "expect": [
+        "obs"
+      ]
+    },
+    {
+      "name": "topics_searched",
+      "why": "A topic's words are searched.",
+      "memories": [
+        {
+          "id": "brief",
+          "scope": "global",
+          "kind": "tradecraft",
+          "title": "Writing a brief",
+          "summary": "How a brief is written",
+          "topics": [
+            "Briefs",
+            "writing"
+          ],
+          "text": "Name the goal first.",
+          "updated_ms": 1765700000005
+        },
+        {
+          "id": "note",
+          "scope": "global",
+          "kind": "memory",
+          "title": "A note",
+          "summary": "s",
+          "topics": [
+            "notes"
+          ],
+          "text": "about a brief too",
+          "updated_ms": 1765700000006
+        },
+        {
+          "id": "obs",
+          "scope": "operation:g",
+          "kind": "finding",
+          "title": "Brief seen",
+          "summary": null,
+          "topics": [],
+          "text": "a brief was seen",
+          "updated_ms": 1765700000007
+        }
+      ],
+      "rank": {
+        "words": "writing"
+      },
+      "expect": [
+        "brief"
+      ]
+    }
+  ]
+}

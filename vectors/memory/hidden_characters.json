@@ -1,0 +1,907 @@
+{
+  "why": "Which characters memory_write refuses. `hidden` is memory_write's arguments; `expect` is the refusal's members (`message` aside), or null when the arguments hold no hidden character. The emoji exceptions use Extended_Pictographic. Only the hidden-character check is run: the arguments need not be a valid write.",
+  "cases": [
+    {
+      "name": "refused_u00ad",
+      "why": "U+00AD is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u00adb"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+00AD"
+      }
+    },
+    {
+      "name": "refused_u061c",
+      "why": "U+061C is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u061cb"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+061C"
+      }
+    },
+    {
+      "name": "refused_u115f",
+      "why": "U+115F is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u115fb"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+115F"
+      }
+    },
+    {
+      "name": "refused_u1160",
+      "why": "U+1160 is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u1160b"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+1160"
+      }
+    },
+    {
+      "name": "refused_u180e",
+      "why": "U+180E is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u180eb"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+180E"
+      }
+    },
+    {
+      "name": "refused_u200b",
+      "why": "U+200B is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u200bb"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+200B"
+      }
+    },
+    {
+      "name": "refused_u200f",
+      "why": "U+200F is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u200fb"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+200F"
+      }
+    },
+    {
+      "name": "refused_u202a",
+      "why": "U+202A is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u202ab"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+202A"
+      }
+    },
+    {
+      "name": "refused_u202e",
+      "why": "U+202E is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u202eb"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+202E"
+      }
+    },
+    {
+      "name": "refused_u2060",
+      "why": "U+2060 is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u2060b"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+2060"
+      }
+    },
+    {
+      "name": "refused_u2064",
+      "why": "U+2064 is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u2064b"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+2064"
+      }
+    },
+    {
+      "name": "refused_u2066",
+      "why": "U+2066 is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u2066b"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+2066"
+      }
+    },
+    {
+      "name": "refused_u2069",
+      "why": "U+2069 is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u2069b"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+2069"
+      }
+    },
+    {
+      "name": "refused_u20e3",
+      "why": "U+20E3 is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u20e3b"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+20E3"
+      }
+    },
+    {
+      "name": "refused_u3164",
+      "why": "U+3164 is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u3164b"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+3164"
+      }
+    },
+    {
+      "name": "refused_ufe00",
+      "why": "U+FE00 is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\ufe00b"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FE00"
+      }
+    },
+    {
+      "name": "refused_ufe0f",
+      "why": "U+FE0F is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\ufe0fb"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FE0F"
+      }
+    },
+    {
+      "name": "refused_ufeff",
+      "why": "U+FEFF is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\ufeffb"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FEFF"
+      }
+    },
+    {
+      "name": "refused_uffa0",
+      "why": "U+FFA0 is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\uffa0b"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FFA0"
+      }
+    },
+    {
+      "name": "refused_ue0000",
+      "why": "U+E0000 is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\udb40\udc00b"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+E0000"
+      }
+    },
+    {
+      "name": "refused_ue007f",
+      "why": "U+E007F is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\udb40\udc7fb"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+E007F"
+      }
+    },
+    {
+      "name": "refused_ue0100",
+      "why": "U+E0100 is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\udb40\udd00b"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+E0100"
+      }
+    },
+    {
+      "name": "refused_ue01ef",
+      "why": "U+E01EF is in the refused set.",
+      "hidden": {
+        "title": "t",
+        "text": "a\udb40\uddefb"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+E01EF"
+      }
+    },
+    {
+      "name": "accepted_u00a0",
+      "why": "U+00A0 is accepted: a no-break space shows.",
+      "hidden": {
+        "title": "t",
+        "text": "a b"
+      },
+      "expect": null
+    },
+    {
+      "name": "accepted_u00ac",
+      "why": "U+00AC is accepted: below U+00AD.",
+      "hidden": {
+        "title": "t",
+        "text": "a¬b"
+      },
+      "expect": null
+    },
+    {
+      "name": "accepted_u200a",
+      "why": "U+200A is accepted: below U+200B.",
+      "hidden": {
+        "title": "t",
+        "text": "a b"
+      },
+      "expect": null
+    },
+    {
+      "name": "accepted_u2010",
+      "why": "U+2010 is accepted: above U+200F.",
+      "hidden": {
+        "title": "t",
+        "text": "a‐b"
+      },
+      "expect": null
+    },
+    {
+      "name": "accepted_u2065",
+      "why": "U+2065 is accepted: between the ranges, unassigned.",
+      "hidden": {
+        "title": "t",
+        "text": "a⁥b"
+      },
+      "expect": null
+    },
+    {
+      "name": "accepted_u202f",
+      "why": "U+202F is accepted: above U+202E.",
+      "hidden": {
+        "title": "t",
+        "text": "a b"
+      },
+      "expect": null
+    },
+    {
+      "name": "accepted_u180d",
+      "why": "U+180D is accepted: not in the set.",
+      "hidden": {
+        "title": "t",
+        "text": "a᠍b"
+      },
+      "expect": null
+    },
+    {
+      "name": "accepted_ufe10",
+      "why": "U+FE10 is accepted: above U+FE0F.",
+      "hidden": {
+        "title": "t",
+        "text": "a︐b"
+      },
+      "expect": null
+    },
+    {
+      "name": "accepted_ue0080",
+      "why": "U+E0080 is accepted: above U+E007F.",
+      "hidden": {
+        "title": "t",
+        "text": "a󠂀b"
+      },
+      "expect": null
+    },
+    {
+      "name": "accepted_ue01f0",
+      "why": "U+E01F0 is accepted: above U+E01EF.",
+      "hidden": {
+        "title": "t",
+        "text": "a󠇰b"
+      },
+      "expect": null
+    },
+    {
+      "name": "accepted_u1f44d",
+      "why": "U+1F44D is accepted: an emoji with no selector.",
+      "hidden": {
+        "title": "t",
+        "text": "a👍b"
+      },
+      "expect": null
+    },
+    {
+      "name": "accepted_u1f3f4",
+      "why": "U+1F3F4 is accepted: the black flag alone.",
+      "hidden": {
+        "title": "t",
+        "text": "a🏴b"
+      },
+      "expect": null
+    },
+    {
+      "name": "schema_order",
+      "why": "Fields are checked in schema order: the title before the text, whatever order the object lists them in.",
+      "hidden": {
+        "text": "x\u200by",
+        "title": "a\u2066b"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.title",
+        "code_point": "U+2066"
+      }
+    },
+    {
+      "name": "topic_index",
+      "why": "A topic names its index.",
+      "hidden": {
+        "title": "t",
+        "topics": [
+          "ok",
+          "b\u00adad"
+        ],
+        "text": "x"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.topics[1]",
+        "code_point": "U+00AD"
+      }
+    },
+    {
+      "name": "summary",
+      "why": "The summary is checked.",
+      "hidden": {
+        "title": "t",
+        "summary": "\ufeffBOM",
+        "text": "x"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.summary",
+        "code_point": "U+FEFF"
+      }
+    },
+    {
+      "name": "id_and_scope",
+      "why": "Every string is checked, the id and scope too.",
+      "hidden": {
+        "id": "m\u200c1",
+        "revision": 1,
+        "title": "t",
+        "text": "x"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.id",
+        "code_point": "U+200C"
+      }
+    },
+    {
+      "name": "first_in_field",
+      "why": "The first hidden character of a field is the one named.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u202eb\u200bc"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+202E"
+      }
+    },
+    {
+      "name": "clean",
+      "why": "Nothing hidden.",
+      "hidden": {
+        "title": "Café",
+        "summary": "ñ",
+        "topics": [
+          "x"
+        ],
+        "text": "Line one\nLine two\ttabbed 👍"
+      },
+      "expect": null
+    },
+    {
+      "name": "fe0f_after_pictograph",
+      "why": "U+FE0F directly after an Extended_Pictographic code point is allowed: a red heart.",
+      "hidden": {
+        "title": "t",
+        "text": "I ❤\ufe0f tables"
+      },
+      "expect": null
+    },
+    {
+      "name": "fe0e_after_pictograph",
+      "why": "U+FE0E directly after one is allowed too.",
+      "hidden": {
+        "title": "t",
+        "text": "©\ufe0e 2026"
+      },
+      "expect": null
+    },
+    {
+      "name": "fe0f_at_start",
+      "why": "U+FE0F with nothing before it is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "\ufe0fa"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FE0F"
+      }
+    },
+    {
+      "name": "fe0f_after_letter",
+      "why": "U+FE0F after a letter is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "a\ufe0f"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FE0F"
+      }
+    },
+    {
+      "name": "fe0e_after_letter",
+      "why": "U+FE0E after a letter is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "a\ufe0e"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FE0E"
+      }
+    },
+    {
+      "name": "fe0f_after_fe0f",
+      "why": "Only directly after the pictograph: a second U+FE0F is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "❤\ufe0f\ufe0f"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FE0F"
+      }
+    },
+    {
+      "name": "fe0f_after_skin_tone",
+      "why": "A skin-tone modifier is not Extended_Pictographic: U+FE0F after it is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "👍🏽\ufe0f"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FE0F"
+      }
+    },
+    {
+      "name": "keycap_digit",
+      "why": "A keycap is allowed: a digit, U+FE0F, then U+20E3 (keycap 1).",
+      "hidden": {
+        "title": "t",
+        "text": "1\ufe0f\u20e3"
+      },
+      "expect": null
+    },
+    {
+      "name": "keycap_hash",
+      "why": "# is a keycap base.",
+      "hidden": {
+        "title": "t",
+        "text": "#\ufe0f\u20e3"
+      },
+      "expect": null
+    },
+    {
+      "name": "keycap_star",
+      "why": "* is a keycap base.",
+      "hidden": {
+        "title": "t",
+        "text": "*\ufe0f\u20e3"
+      },
+      "expect": null
+    },
+    {
+      "name": "fe0f_after_digit_without_keycap",
+      "why": "U+FE0F after a digit needs U+20E3 directly after it.",
+      "hidden": {
+        "title": "t",
+        "text": "1\ufe0f"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FE0F"
+      }
+    },
+    {
+      "name": "fe0f_after_digit_then_other",
+      "why": "Anything but U+20E3 after it is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "1\ufe0fx"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FE0F"
+      }
+    },
+    {
+      "name": "keycap_on_letter",
+      "why": "A letter is no keycap base: its U+FE0F is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "a\ufe0f\u20e3"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FE0F"
+      }
+    },
+    {
+      "name": "keycap_with_fe0e",
+      "why": "Only U+FE0F makes a keycap: U+FE0E after a digit is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "1\ufe0e\u20e3"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FE0E"
+      }
+    },
+    {
+      "name": "keycap_mark_alone",
+      "why": "U+20E3 anywhere else is refused: after a letter.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u20e3"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+20E3"
+      }
+    },
+    {
+      "name": "keycap_mark_after_digit",
+      "why": "Directly after a digit, with no U+FE0F, it is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "1\u20e3"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+20E3"
+      }
+    },
+    {
+      "name": "keycap_mark_at_start",
+      "why": "At the start it is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "\u20e3"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+20E3"
+      }
+    },
+    {
+      "name": "keycap_mark_after_pictograph_fe0f",
+      "why": "After U+FE0F that follows a pictograph, not a keycap base, it is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "❤\ufe0f\u20e3"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+20E3"
+      }
+    },
+    {
+      "name": "other_selector_after_pictograph",
+      "why": "Other variation selectors stay refused, even after a pictograph.",
+      "hidden": {
+        "title": "t",
+        "text": "❤\ufe00"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+FE00"
+      }
+    },
+    {
+      "name": "supplementary_selector_after_pictograph",
+      "why": "So do U+E0100 to U+E01EF.",
+      "hidden": {
+        "title": "t",
+        "text": "❤\udb40\udd00"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+E0100"
+      }
+    },
+    {
+      "name": "zwj_between_pictographs",
+      "why": "U+200D between two Extended_Pictographic code points is allowed: a family.",
+      "hidden": {
+        "title": "t",
+        "text": "👨\u200d👩\u200d👧"
+      },
+      "expect": null
+    },
+    {
+      "name": "zwj_after_fe0f",
+      "why": "A U+FE0F may sit between: a heart on fire.",
+      "hidden": {
+        "title": "t",
+        "text": "❤\ufe0f\u200d🔥"
+      },
+      "expect": null
+    },
+    {
+      "name": "zwj_after_skin_tone",
+      "why": "A skin-tone modifier may sit between: a woman running, medium skin tone.",
+      "hidden": {
+        "title": "t",
+        "text": "🏃🏽\u200d♀\ufe0f"
+      },
+      "expect": null
+    },
+    {
+      "name": "zwj_at_start",
+      "why": "U+200D with nothing before it is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "\u200d👩"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+200D"
+      }
+    },
+    {
+      "name": "zwj_at_end",
+      "why": "U+200D with nothing after it is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "👨\u200d"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+200D"
+      }
+    },
+    {
+      "name": "zwj_between_letters",
+      "why": "Between letters it is refused.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u200db"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+200D"
+      }
+    },
+    {
+      "name": "zwj_before_letter",
+      "why": "A pictograph before and a letter after: refused.",
+      "hidden": {
+        "title": "t",
+        "text": "👨\u200da"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+200D"
+      }
+    },
+    {
+      "name": "zwj_after_letter",
+      "why": "A letter before and a pictograph after: refused.",
+      "hidden": {
+        "title": "t",
+        "text": "a\u200d👩"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+200D"
+      }
+    },
+    {
+      "name": "double_zwj",
+      "why": "Two in a row: the second has U+200D before it, refused.",
+      "hidden": {
+        "title": "t",
+        "text": "👨\u200d\u200d👩"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+200D"
+      }
+    },
+    {
+      "name": "two_between",
+      "why": "Only one code point may sit between: two skin-tone modifiers are refused.",
+      "hidden": {
+        "title": "t",
+        "text": "👨🏽🏽\u200d👩"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+200D"
+      }
+    },
+    {
+      "name": "fe0f_and_skin_tone_between",
+      "why": "U+FE0F and a modifier together are two: refused.",
+      "hidden": {
+        "title": "t",
+        "text": "❤\ufe0f🏽\u200d🔥"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+200D"
+      }
+    },
+    {
+      "name": "tag_flag_refused",
+      "why": "Tags stay refused, a subdivision flag's too.",
+      "hidden": {
+        "title": "t",
+        "text": "🏴\udb40\udc67\udb40\udc62\udb40\udc7f"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+E0067"
+      }
+    },
+    {
+      "name": "zwsp_between_pictographs",
+      "why": "U+200B between pictographs stays refused.",
+      "hidden": {
+        "title": "t",
+        "text": "👨\u200b👩"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+200B"
+      }
+    },
+    {
+      "name": "bidi_between_pictographs",
+      "why": "A direction override between pictographs stays refused.",
+      "hidden": {
+        "title": "t",
+        "text": "👨\u202e👩"
+      },
+      "expect": {
+        "error": "hidden_character",
+        "at": "input.text",
+        "code_point": "U+202E"
+      }
+    }
+  ]
+}
