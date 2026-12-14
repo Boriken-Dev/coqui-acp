@@ -59,6 +59,7 @@ Host-owned plain fields: `agent`, `peerId`, `sessionId`, `cwd`, `unread`; hooks 
   ended (`handedOver` fails with the reason, also when the turn ended any other way than cancelled) leaves the queue, for the host to give back to the person.
   `send` and `steer` take `origin`, kept on the `QueuedMessage` for the host (never read here).
   `steerQueued`, `sendQueued([m])`, `editQueued`, `removeQueued([m])`, `cancel({from})`.
+  `beforeQueued` (`Future<void> Function()?`) is awaited before a queued message is handed over, by the queue's own going on or by `sendQueued`, while no other message is taken directly; when it throws the message stays first and the queue is held with the reason.
 - **The queue**: `mergeQueued(m)` joins a message to the one above it (texts with a blank line, one attachment per name; returns the one they became, null for the first; throws
   `StateError` over `ChatLimits.attachments` or across two clients, changing nothing), `mergeAllQueued() -> int`, `moveQueued(m, by)`, `unqueue(m) -> bool` (out of the queue, its `text` and
   `attachments` still readable, for the host to put back in the draft), `sendMerged()` (a held queue as one prompt). `queueDelivery` (`QueueDelivery.each`, the default, or `merge`):

@@ -213,6 +213,53 @@ void main() {
     });
   });
 
+  group('the host asked before a queued message goes', () {
+    test(
+      'beforeQueued runs before each queued message and not for a direct one',
+      () async {
+        final (:store, :session, :agent) = started();
+        final seen = <List<String>>[];
+        session.beforeQueued = () async {
+          await Future<void>.delayed(Duration.zero);
+          seen.add(List.of(agent.prompts));
+        };
+        await session.send('First');
+        expect(seen, isEmpty, reason: 'nothing waited, so nothing is asked');
+        feed(session, state('running'));
+        await session.send('Queued one');
+        feed(session, state('idle', reason: 'end_turn'));
+        await settle();
+        expect(seen, [
+          ['First'],
+        ], reason: 'asked while the queued message was still unsent');
+        expect(agent.prompts, ['First', 'Queued one']);
+        store.dispose();
+      },
+    );
+
+    test(
+      'a person sending the queue by hand is asked too, and a refusal holds it',
+      () async {
+        final (:store, :session, :agent) = started();
+        await session.send('First');
+        feed(session, state('running'));
+        await session.send('Queued one');
+        feed(session, state('idle', reason: 'cancelled'));
+        await settle();
+        session.beforeQueued = () async =>
+            throw StateError('no account has room');
+        await expectLater(session.sendQueued(), throwsA(isA<StateError>()));
+        expect(agent.prompts, ['First']);
+        expect(session.queue.single.text, 'Queued one');
+        expect(session.queueHeld, contains('no account has room'));
+        session.beforeQueued = null;
+        await session.sendQueued();
+        expect(agent.prompts.last, 'Queued one');
+        store.dispose();
+      },
+    );
+  });
+
   group('steering', () {
     test(
       'puts a message ahead of the queue and ends the turn, which then goes on with it first',

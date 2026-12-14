@@ -440,6 +440,11 @@ class ChatSession extends ChatNotifier {
   /// Told, before a prompt is handed to the agent and after the choices made earlier are sent, of its text and what goes with it.
   void Function(String text, List<AcpAttachment> attachments)? onPrompt;
 
+  /// Awaited before a queued message is handed over, whether the queue goes on by itself or the person sends it, and not for a
+  /// message sent while nothing waits. The conversation takes no other message directly meanwhile. If it throws, the message stays
+  /// first in the queue and the queue is held with the reason.
+  Future<void> Function()? beforeQueued;
+
   /// Told when the agent took a choice a person made, such as the model: its role and the value.
   void Function(OptionRole role, String value)? onChoice;
 
@@ -2202,6 +2207,15 @@ class ChatSession extends ChatNotifier {
     _queue.remove(next);
     notifyListeners();
     try {
+      final before = beforeQueued;
+      if (before != null) {
+        _delivering = true;
+        try {
+          await before();
+        } finally {
+          _delivering = false;
+        }
+      }
       await _deliver(next._text, next._attachments, next.from);
       if (!next._handed.isCompleted) next._handed.complete();
     } catch (error) {
