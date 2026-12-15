@@ -42,10 +42,10 @@ impl Mode {
         Self::Bypass,
     ];
 
-    /// How much the mode lets the harness do without asking: a higher number is looser. Plan reads only, Manual asks for
+    /// How much the mode lets the harness do without asking: a higher number does more without asking. Plan reads only, Manual asks for
     /// everything, Accept edits and Auto ask for less, and Bypass for nothing.
     #[must_use]
-    pub const fn looseness(self) -> u8 {
+    pub const fn autonomy(self) -> u8 {
         match self {
             Self::Plan => 0,
             Self::Manual => 1,
@@ -98,17 +98,17 @@ impl Mode {
     }
 }
 
-/// The modes a client may choose on a harness whose host configured it to run in `loosest`: that mode and every stricter
+/// The modes a client may choose on a harness whose host configured it to run in `ceiling`: that mode and every stricter
 /// one, and Bypass when `allow_bypass`, which is that switch's own consent. With no named mode (the harness runs in a state no mode names) only Plan,
 /// which reads and changes nothing, is offered.
 #[must_use]
-pub fn up_to(loosest: Option<Mode>, allow_bypass: bool) -> Vec<Mode> {
+pub fn up_to(ceiling: Option<Mode>, allow_bypass: bool) -> Vec<Mode> {
     Mode::ALL
         .into_iter()
-        .filter(|mode| match (mode, loosest) {
+        .filter(|mode| match (mode, ceiling) {
             // Bypass has its own switch, and the host that turned it on has said it may be chosen.
             (Mode::Bypass, _) => allow_bypass,
-            (_, Some(loosest)) => mode.looseness() <= loosest.looseness(),
+            (_, Some(ceiling)) => mode.autonomy() <= ceiling.autonomy(),
             (_, None) => *mode == Mode::Plan,
         })
         .collect()
@@ -226,7 +226,7 @@ mod tests {
     }
 
     #[test]
-    fn a_host_names_the_loosest_mode_and_a_client_gets_it_and_the_stricter_ones() {
+    fn a_host_names_the_ceiling_mode_and_a_client_gets_it_and_the_stricter_ones() {
         assert_eq!(
             up_to(Some(Mode::Manual), true),
             [Mode::Manual, Mode::Plan, Mode::Bypass],

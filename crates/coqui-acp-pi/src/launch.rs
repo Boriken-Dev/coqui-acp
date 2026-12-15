@@ -62,7 +62,7 @@ pub struct PiLaunch {
     pub additional_directories: Vec<PathBuf>,
     /// The directories calls may use freely; empty takes `cwd` and the more directories.
     pub working_roots: Vec<PathBuf>,
-    /// The mode a session starts in, and the loosest a client may choose; Manual when absent.
+    /// The mode a session starts in, and the ceiling of what a client may choose; Manual when absent.
     pub mode: Option<Mode>,
     /// The harness-neutral access a session starts with, when `mode` is not named: a read-only sandbox starts in Plan,
     /// else the approvals decide (Ask Manual, Edits Accept edits, Never Bypass). Pi has no sandbox and no network
@@ -80,7 +80,7 @@ pub struct PiLaunch {
     /// credential files; a list written here replaces all of it.
     pub protected: Option<Vec<String>>,
     /// Whether a working directory may hold the places credentials are kept (the person's home, say, with its `.ssh`), which a
-    /// session is otherwise refused. A search from there (`grep` passes `--hidden`) reads them.
+    /// session is refused by default. A search from there (`grep` passes `--hidden`) reads them.
     pub allow_credential_roots: bool,
     /// Whether Pi loads only the gate: no extension of the person's and no built-in one, MCP included, which another
     /// extension could use to change a call after the gate approved it.

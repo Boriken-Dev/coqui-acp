@@ -27,7 +27,7 @@ pub struct PiLaunch {
     pub system_prompt: Option<String>,         // appended to Pi's: written to a file, and --append-system-prompt names the file
     pub additional_directories: Vec<PathBuf>,  // where a write's old content may be read from, besides cwd
     pub working_roots: Vec<PathBuf>,           // replaces cwd and more directories as those; empty takes them
-    pub mode: Option<Mode>,                    // the start mode and the loosest a client may choose; Manual when None
+    pub mode: Option<Mode>,                    // the start mode and the ceiling of what a client may choose; Manual when None
     pub access: Option<Access>,                // None; with `mode` unset, `start_mode()` is Plan for a read-only sandbox, else Manual, Accept edits or Bypass by approvals. Pi has no sandbox or network setting: those two are not applied
     pub allow_bypass: bool,                    // false: the Bypass mode is not offered
     pub modes: Option<Vec<Mode>>,              // those named widen the start mode and stricter ones (Bypass still needs allow_bypass; Auto is never offered)

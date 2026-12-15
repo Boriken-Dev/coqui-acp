@@ -21,7 +21,7 @@ fn a_node_planted_in_the_project_is_never_run_when_a_session_opens() {
     }
     let mut launch = launching(&cwd, &home);
     launch.executable = "pi".into();
-    // The weak setting: cmd.exe may look in the project, and the project is on PATH as well.
+    // The setting under test: cmd.exe may look in the project, and the project is on PATH as well.
     launch
         .remove_env
         .push("NoDefaultCurrentDirectoryInExePath".into());

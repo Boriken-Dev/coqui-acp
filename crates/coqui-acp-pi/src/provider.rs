@@ -47,7 +47,7 @@ pub struct ProviderSettings {
     pub model: Option<String>,
     /// The thinking level every session starts at; the model's own when absent.
     pub effort: Option<String>,
-    /// The mode every session starts in, and the loosest a client may choose unless `modes` names more: `manual` when
+    /// The mode every session starts in, and the ceiling of what a client may choose unless `modes` names more: `manual` when
     /// absent.
     pub mode: Option<Mode>,
     /// What a connection holds to and offers. Its `access` starts a session when `mode` is absent, in the words every
@@ -78,7 +78,7 @@ pub struct ProviderSettings {
     /// a list written here replaces them, so copy the ones to keep.
     pub protected: Option<Vec<String>>,
     /// Whether a session's working directory may hold the places credentials are kept in (a home directory with its `.ssh`):
-    /// a search from there reads them, so a session is refused otherwise.
+    /// a search from there reads them. Off by default: such a session is refused.
     #[map(default = false)]
     pub allow_credential_roots: bool,
     /// How each session reads Pi's output, waits for it and ends it.

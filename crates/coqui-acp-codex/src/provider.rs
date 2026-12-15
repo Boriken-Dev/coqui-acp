@@ -42,7 +42,7 @@ pub struct ProviderSettings {
     /// The reasoning effort every session starts at; Codex's own when absent.
     pub effort: Option<String>,
     /// The approval policy every session starts with: `untrusted`, `on-request` or `never`. With the sandbox it is the
-    /// loosest mode a client may choose; Codex's own when absent.
+    /// highest-autonomy mode a client may choose; Codex's own when absent.
     pub approval_policy: Option<String>,
     /// The sandbox every session starts in: `read-only`, `workspace-write` or `danger-full-access`. Codex's own when
     /// absent.

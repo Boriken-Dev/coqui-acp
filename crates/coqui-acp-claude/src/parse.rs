@@ -161,7 +161,7 @@ impl Parser {
     }
 
     /// Sets which modes an "allow always" may switch Claude Code to. A `setMode` suggestion naming another is left out of
-    /// what the answer applies, so a person's "always" cannot loosen what a host capped.
+    /// what the answer applies, so a person's "always" cannot raise the mode above what a host capped.
     pub fn permit_modes(&mut self, permit: ModePermit) {
         self.mode_permit = Some(permit);
     }

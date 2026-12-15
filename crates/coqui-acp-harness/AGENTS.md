@@ -354,7 +354,7 @@ pub fn from_id(id: &str) -> Option<Mode>
 pub const OPTION_ID: &str = "mode"
 pub fn option(current: Mode, offered: &[Mode]) -> ConfigOption          // category `mode`; values in `Mode::ALL` order; `current` is listed even when not offered
 pub fn chosen(value: &str, offered: &[Mode]) -> Result<Mode, String>    // the reason, for `HarnessError::Refused`
-pub const fn looseness(self) -> u8                                       // 0 for Plan up to 4 for Bypass, loosest last
+pub const fn autonomy(self) -> u8                                       // 0 for Plan up to 4 for Bypass, the one asking least last
 pub const ACCESS_META: &str = "dev.boriken.coqui.acp/access"   // a session request's `_meta` key: {"sandbox": "none"|"workspace"|"read-only", "network": bool, "approvals": "ask"|"edits"|"never"}; a part left out is STANDARD's
 pub struct Access { pub sandbox: Sandbox, pub network: bool, pub approvals: Approvals }   // ToValue, FromValue, Schema, Copy; Default = Access::STANDARD (no sandbox, network on, ask)
 pub fn Access::from_json(&Value) -> Result<Access, String>;  pub fn Access::from_meta(&Map) -> Result<Option<Access>, String>;  pub fn Access::to_json(self) -> Value
@@ -363,7 +363,7 @@ pub fn Access::translate(self, &Target) -> Translation   // the one table: every
 pub fn Access::every() -> Vec<Access>   // every access the three settings can make (18)
 pub struct Translation { pub sandbox: Part, pub network: Part, pub approvals: Part }   // Translation::new(sandbox, network, approvals) (const); .parts() -> [&Part; 3]; .mode() -> Option<&str> (the sandbox's word, `plan` when read-only, else the approvals'), .args() -> Vec<&str>, .env() -> Vec<(&str, &str)>, .json() -> Option<Map> (the parts' JSON objects, shallow-merged)
 pub struct Part { pub word: Option<&'static str>, pub args: &'static [&'static str], pub env: &'static [(&'static str, &'static str)], pub json: Option<&'static str>, pub said: Result<&'static str, &'static str> }   // const constructors Part::{word, said, cannot, json, args, env}, Part::NOTHING; .applies(); an Err `said` (why the harness cannot express it) passes nothing. word: Codex's sandbox/approval policy, Claude Code's and Pi's mode, Codex's `network_access` ("true"/"false"); json: Claude Code's `--settings` sandbox object, Grok's session `_meta`
-pub fn up_to(loosest: Option<Mode>, allow_bypass: bool) -> Vec<Mode>    // the host's mode and every stricter one; None: Plan only; Bypass only if allowed
+pub fn up_to(ceiling: Option<Mode>, allow_bypass: bool) -> Vec<Mode>    // the host's mode and every stricter one; None: Plan only; Bypass only if allowed
 pub fn widened(base: &[Mode], named: &[Mode], allow_bypass: bool) -> Vec<Mode>   // `base` and the modes a host named, Bypass only if allowed
 pub const CUSTOM: &str = "custom"
 pub fn custom_option(label: &str, offered: &[Mode]) -> ConfigOption     // a state no mode names, shown as `Custom: label` and not choosable

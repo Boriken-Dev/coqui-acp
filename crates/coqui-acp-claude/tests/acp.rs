@@ -751,7 +751,7 @@ fn set_mode(peer: &mut Peer, session: &str, value: &str) -> Value {
     )
 }
 
-/// A client reaches only the host's configured mode and the stricter ones: it cannot loosen what canoa.cfg set.
+/// A client reaches only the host's configured mode and the stricter ones: it cannot raise the mode above what canoa.cfg set.
 #[test]
 fn a_client_may_choose_the_configured_mode_and_stricter_ones_only() {
     let scratch = Scratch::new("capped");
@@ -761,9 +761,9 @@ fn a_client_may_choose_the_configured_mode_and_stricter_ones_only() {
         (current.as_str(), offered),
         ("manual", vec!["manual".to_string(), "plan".to_string()])
     );
-    for loosening in ["accept_edits", "auto", "bypass"] {
-        let refused = set_mode(&mut peer, &session, loosening);
-        assert_eq!(refused["error"]["code"], -32602, "{loosening}: {refused}");
+    for above_cap in ["accept_edits", "auto", "bypass"] {
+        let refused = set_mode(&mut peer, &session, above_cap);
+        assert_eq!(refused["error"]["code"], -32602, "{above_cap}: {refused}");
     }
     assert!(set_mode(&mut peer, &session, "plan")["result"].is_object());
     let seen: Vec<Value> = controls(&scratch.0.join("controls.jsonl"))
@@ -774,7 +774,7 @@ fn a_client_may_choose_the_configured_mode_and_stricter_ones_only() {
     assert_eq!(
         seen,
         [json!("plan")],
-        "nothing looser was ever sent to Claude Code"
+        "no mode above the cap was ever sent to Claude Code"
     );
 
     let scratch = Scratch::new("capped-edits");

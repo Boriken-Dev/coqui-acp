@@ -569,10 +569,10 @@ fn a_client_may_choose_the_configured_mode_and_stricter_ones_only() {
         host_session(&scratch, "on-request", "workspace-write", None, |_| {});
     let (_, offered) = mode_of(&options).unwrap();
     assert_eq!(offered, ["custom", "manual", "accept_edits", "plan"]);
-    for loosening in ["auto", "bypass"] {
+    for above_cap in ["auto", "bypass"] {
         assert!(
-            choose(&mut peer, &session, loosening)["error"].is_object(),
-            "{loosening}"
+            choose(&mut peer, &session, above_cap)["error"].is_object(),
+            "{above_cap}"
         );
     }
     assert!(choose(&mut peer, &session, "accept_edits")["result"].is_object());

@@ -75,7 +75,7 @@ pub struct ProviderSettings {
     pub model: Option<String>,
     /// The effort every session starts at (`low`, `medium`, `high`, `xhigh`, `max`); Claude Code's own when absent.
     pub effort: Option<String>,
-    /// The permission mode every session starts in, and the loosest a client may choose: `default`, `acceptEdits`,
+    /// The permission mode every session starts in, and the ceiling of what a client may choose: `default`, `acceptEdits`,
     /// `auto`, `plan` or `bypassPermissions`. Claude Code's own default, which is `default`, when absent.
     pub permission_mode: Option<String>,
     /// What a connection holds to and offers. Its `access` is turned into a permission mode (when `permission_mode` is
@@ -87,7 +87,7 @@ pub struct ProviderSettings {
     /// own default, every source, when absent.
     pub setting_sources: Option<Vec<SettingSource>>,
     /// Whether a client may load plugins through `_meta.claudeCode.options.plugins`. Their hooks and MCP servers run
-    /// with no permission asked.
+    /// with no permission asked. Off by default: a session that names plugins is refused.
     #[map(default = false)]
     pub allow_client_plugins: bool,
     /// Whether a client may give a session MCP servers, which start programs.

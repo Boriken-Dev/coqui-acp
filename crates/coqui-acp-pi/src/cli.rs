@@ -36,7 +36,7 @@ pub struct Args {
     /// The thinking level every session starts with, such as low or high.
     #[arg(long)]
     pub effort: Option<String>,
-    /// The mode every session starts in, and the loosest a client may choose: manual, accept_edits or plan.
+    /// The mode every session starts in, and the ceiling of what a client may choose: manual, accept_edits or plan.
     #[arg(long, value_parser = parse_mode)]
     pub mode: Option<Mode>,
     /// Offer the Bypass mode: never ask.

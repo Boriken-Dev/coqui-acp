@@ -1287,7 +1287,7 @@ fn an_always_allow_leaves_out_a_set_mode_beyond_what_may_be_chosen() {
             })
             .expect("a permission request")
     };
-    // Only the loosening suggestion: there is nothing to allow always.
+    // Only the suggestion that changes the mode: there is nothing to allow always.
     let request = ask(
         &mut parser,
         "r1",

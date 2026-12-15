@@ -342,7 +342,7 @@ impl Harness for CodexAgent {
         }
         // What a client may choose: what the host named; else the host's own mode and every stricter one, the host's mode
         // being what its policy and sandbox amount to, or what the thread is really in when the host set neither.
-        let loosest = match (&launch.approval_policy, &launch.sandbox) {
+        let ceiling = match (&launch.approval_policy, &launch.sandbox) {
             (Some(approval), Some(sandbox)) => crate::mode::configured(approval, sandbox),
             _ => match session.mode() {
                 Some(crate::mode::Shown::Known(mode)) => Some(mode),
@@ -350,7 +350,7 @@ impl Harness for CodexAgent {
             },
         };
         let offered = mode::widened(
-            &mode::up_to(loosest, launch.allow_bypass),
+            &mode::up_to(ceiling, launch.allow_bypass),
             launch.modes.as_deref().unwrap_or(&[]),
             launch.allow_bypass,
         );

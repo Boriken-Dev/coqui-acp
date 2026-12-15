@@ -164,7 +164,7 @@ fn version_2_offers_the_model_the_thinking_level_and_the_modes_pi_has() {
     assert_eq!(
         modes,
         ["manual", "plan"],
-        "Auto is never offered, Bypass not allowed, and nothing is looser than the start"
+        "Auto is never offered, Bypass not allowed, and nothing asks less than the start mode"
     );
     assert_eq!(options[2]["currentValue"], "manual");
 

@@ -479,8 +479,8 @@ impl Policy {
 /// The modes a client may choose: the host's own mode and every stricter one, and those the host named besides. Bypass
 /// only when allowed, and never Auto, which Pi has nothing to back.
 #[must_use]
-pub fn offered(loosest: Option<Mode>, named: &[Mode], allow_bypass: bool) -> Vec<Mode> {
-    let mut modes = mode::widened(&mode::up_to(loosest, allow_bypass), named, allow_bypass);
+pub fn offered(ceiling: Option<Mode>, named: &[Mode], allow_bypass: bool) -> Vec<Mode> {
+    let mut modes = mode::widened(&mode::up_to(ceiling, allow_bypass), named, allow_bypass);
     modes.retain(|mode| *mode != Mode::Auto);
     modes
 }
