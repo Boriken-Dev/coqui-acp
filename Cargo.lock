@@ -81,7 +81,7 @@ dependencies = [
 [[package]]
 name = "agentic-host"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/agentic-host?rev=f66c9f45fc51bf879a4a04cecfde3e87afc4469c#f66c9f45fc51bf879a4a04cecfde3e87afc4469c"
+source = "git+https://github.com/Boriken-Dev/agentic-host?rev=0a8705f3ad20f688e6aba8e9d61efd0303c6b567#0a8705f3ad20f688e6aba8e9d61efd0303c6b567"
 dependencies = [
  "guatiao",
 ]
@@ -862,7 +862,7 @@ dependencies = [
 [[package]]
 name = "coqui-builder"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-builder?rev=c1875f8276bd6366c38e9133fdb1181a0ffbaaad#c1875f8276bd6366c38e9133fdb1181a0ffbaaad"
+source = "git+https://github.com/Boriken-Dev/coqui-builder?rev=fe34266ebf4d5d80ea083bfe28b7683304587fda#fe34266ebf4d5d80ea083bfe28b7683304587fda"
 dependencies = [
  "coqui-builder-derive",
 ]
@@ -870,7 +870,7 @@ dependencies = [
 [[package]]
 name = "coqui-builder-derive"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-builder?rev=c1875f8276bd6366c38e9133fdb1181a0ffbaaad#c1875f8276bd6366c38e9133fdb1181a0ffbaaad"
+source = "git+https://github.com/Boriken-Dev/coqui-builder?rev=fe34266ebf4d5d80ea083bfe28b7683304587fda#fe34266ebf4d5d80ea083bfe28b7683304587fda"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -880,7 +880,7 @@ dependencies = [
 [[package]]
 name = "coqui-transport"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-transport?rev=996d917b6bed237fe0a54b6a05bdcdd1dd307a62#996d917b6bed237fe0a54b6a05bdcdd1dd307a62"
+source = "git+https://github.com/Boriken-Dev/coqui-transport?rev=3eb6ba03b4b9dbc1020d6847ab6452bc19d5019a#3eb6ba03b4b9dbc1020d6847ab6452bc19d5019a"
 dependencies = [
  "coqui-builder",
 ]
@@ -1258,7 +1258,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1491,7 +1491,7 @@ dependencies = [
 [[package]]
 name = "guatiao"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=2e32b75a3d7bb30e6db4d723f80ba4056539f7aa#2e32b75a3d7bb30e6db4d723f80ba4056539f7aa"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=b45fd7131dc44887eae3a72eefc061f8b9bda4c3#b45fd7131dc44887eae3a72eefc061f8b9bda4c3"
 dependencies = [
  "guatiao-derive",
  "libloading",
@@ -1503,7 +1503,7 @@ dependencies = [
 [[package]]
 name = "guatiao-channel"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=2e32b75a3d7bb30e6db4d723f80ba4056539f7aa#2e32b75a3d7bb30e6db4d723f80ba4056539f7aa"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=b45fd7131dc44887eae3a72eefc061f8b9bda4c3#b45fd7131dc44887eae3a72eefc061f8b9bda4c3"
 dependencies = [
  "guatiao",
 ]
@@ -1511,7 +1511,7 @@ dependencies = [
 [[package]]
 name = "guatiao-derive"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=2e32b75a3d7bb30e6db4d723f80ba4056539f7aa#2e32b75a3d7bb30e6db4d723f80ba4056539f7aa"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=b45fd7131dc44887eae3a72eefc061f8b9bda4c3#b45fd7131dc44887eae3a72eefc061f8b9bda4c3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1521,7 +1521,7 @@ dependencies = [
 [[package]]
 name = "guatiao-serde"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=2e32b75a3d7bb30e6db4d723f80ba4056539f7aa#2e32b75a3d7bb30e6db4d723f80ba4056539f7aa"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=b45fd7131dc44887eae3a72eefc061f8b9bda4c3#b45fd7131dc44887eae3a72eefc061f8b9bda4c3"
 dependencies = [
  "guatiao",
  "serde",
@@ -2313,7 +2313,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2677,7 +2677,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3027,7 +3027,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
