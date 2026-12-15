@@ -130,7 +130,7 @@ cargo run --example serve_claude -- --setting-sources "" --strict-mcp-config
 ## Origin
 
 The stream-json handling, usage-limit and quota reading, and the cases its tests carry over come from AI6's Claude Code
-handler, `crates/providers/agents/claude` of <https://github.com/jose-pr/ai6> at commit
+handler, `crates/providers/agents/claude` of <https://github.com/Boriken-Dev/ai6> at commit
 `a40abe845ba0bab14e43e364d2da9a3bdba5e1d4`, MPL-2.0, by the same owner. AI6's policy, gate hooks, terminal provider and pricing
 are left out.
 
