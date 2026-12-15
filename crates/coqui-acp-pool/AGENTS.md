@@ -4,7 +4,7 @@ Header-file-style reference for the `coqui-acp-pool` crate: every public item wi
 
 Cargo feature `std` (default): `SharedMemory` and `SharedCache`, behind a mutex. Without it the crate is `no_std` plus `alloc`. MSRV Rust 1.89. Dependencies: `coqui-acp-api` (usage and capability types, the limit-phrase reader), `coqui-acp-history` (the exported history the cleaner reads, `LossReport`, `TurnRecord`) and `serde_json`. No `unsafe` (`#![forbid(unsafe_code)]`). Version `0.0.0-alpha.0`, not published; the API may change in any release before 1.0.
 
-What it is not: no I/O, no file, no secret, no clock (every `now` is Unix seconds, passed in), no Canoa or AI6 type, no list of harnesses, accounts, standards or capabilities. A host builds `Pool<T>` values from its own configuration and implements the seams below. Every bound is a `Settings` value with a default and no floor.
+What it is not: no I/O, no file, no secret, no clock (every `now` is Unix seconds, passed in), no host's own type, no list of harnesses, accounts, standards or capabilities. A host builds `Pool<T>` values from its own configuration and implements the seams below. Every bound is a `Settings` value with a default and no floor.
 
 ## Pool
 
@@ -19,7 +19,7 @@ pub struct Settings { pub unknown_permille: u16 /*500*/, pub stop_permille: u16 
                       pub max_name_chars: usize /*64*/, pub max_members: usize /*256*/ }   // builders of the same names; non_defaults() -> Vec<NonDefault>
 ```
 
-`T` is the host's payload (an agent entry with its account, model, effort and profile as names; an AI6 route); the library never looks inside. `group` is opaque: a session that moves prefers members of its current member's group (Canoa: the harness). A member's own `max_concurrent` and `stop_permille` win over the settings'. Member ids are unique in a pool.
+`T` is the host's payload (an agent entry with its account, model, effort and profile as names, or a route); the library never looks inside. `group` is opaque: a session that moves prefers members of its current member's group (Canoa: the harness). A member's own `max_concurrent` and `stop_permille` win over the settings'. Member ids are unique in a pool.
 
 ## Deciding
 
@@ -119,4 +119,4 @@ pub enum PoolIssue { InvalidLabel { max }, NameTaken(String), AutomaticPool(Stri
 
 ## The turn record (re-exported from `coqui-acp-history`)
 
-`TurnRecord`, `Tokens`, `Cost`, `TurnOutcome`, `TagError`: serde types; unknown fields are `None`, never zero. Tags are `namespace:name` (`acp:` for `_meta` the agent returned, `canoa:`, `ai6:`, any host's own): `tag(key, value)`, `tags_of(namespace)`, `tag_acp_meta(&meta)`.
+`TurnRecord`, `Tokens`, `Cost`, `TurnOutcome`, `TagError`: serde types; unknown fields are `None`, never zero. Tags are `namespace:name` (`acp:` for `_meta` the agent returned, `canoa:` or any host's own): `tag(key, value)`, `tags_of(namespace)`, `tag_acp_meta(&meta)`.

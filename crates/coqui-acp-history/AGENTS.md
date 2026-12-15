@@ -233,7 +233,7 @@ pub struct TurnOutcome { pub stop: Option<String>, pub limit: bool, pub moved_on
 TurnRecord::new(at);  .tag(key, value) -> Result<(), TagError>;  .tags_of(namespace);  .tag_acp_meta(&meta);   pub const ACP_TAGS: &str /* "acp" */
 ```
 
-What a host's ledger keeps for each served turn, so usage can be summed by model, role or effort. A figure not reported is `None`, never zero. A tag key is `namespace:name` (both non-empty, no control character): `acp:` for `_meta` the agent returned, `canoa:`, `ai6:` or any host's own; a reader passes over a namespace it does not know. Storing and querying records is the host's. It is not part of the history file format.
+What a host's ledger keeps for each served turn, so usage can be summed by model, role or effort. A figure not reported is `None`, never zero. A tag key is `namespace:name` (both non-empty, no control character): `acp:` for `_meta` the agent returned, `canoa:` or any host's own; a reader passes over a namespace it does not know. Storing and querying records is the host's. It is not part of the history file format.
 
 ## Errors
 

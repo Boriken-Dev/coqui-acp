@@ -1405,14 +1405,14 @@ fn exchange_makes_each_call_and_reports_each_failure() {
 fn exchange_calls_itself_what_it_is_told_and_coqui_acp_otherwise() {
     let (transport, messages) = agent_with(|method, _, _| plain(method));
     Exchange::new()
-        .client_info("ai6", "1.2.3")
+        .client_info("example-host", "1.2.3")
         .run(transport, Vec::new())
         .unwrap();
     let initialize = messages.recv_timeout(WAIT).unwrap();
     assert_eq!(initialize["method"], "initialize", "{initialize}");
     assert_eq!(
         initialize["params"]["clientInfo"],
-        json!({"name": "ai6", "version": "1.2.3"}),
+        json!({"name": "example-host", "version": "1.2.3"}),
         "{initialize}"
     );
 

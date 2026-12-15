@@ -153,7 +153,7 @@ pub struct TurnRecord {
     /// How it ended.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<TurnOutcome>,
-    /// Open-ended tags, keyed `namespace:name` by whoever set them: `acp:` for `_meta` the agent returned, `canoa:`, `ai6:`, any
+    /// Open-ended tags, keyed `namespace:name` by whoever set them: `acp:` for `_meta` the agent returned, `canoa:` or any
     /// host's own. A reader passes over a namespace it does not know.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tags: BTreeMap<String, Value>,
@@ -217,7 +217,7 @@ mod tests {
             input: Some(10),
             ..Tokens::new()
         });
-        record.tag("ai6:run", "r1").expect("a tag");
+        record.tag("host:run", "r1").expect("a tag");
         record.tag_acp_meta(&serde_json::json!({"cost_hint": 3, "": 1}));
         let text = serde_json::to_string(&record).expect("writes");
         assert!(!text.contains("model"), "{text}");
@@ -229,7 +229,7 @@ mod tests {
             serde_json::from_str::<TurnRecord>(&text).expect("reads"),
             record
         );
-        assert_eq!(record.tags_of("ai6").count(), 1);
+        assert_eq!(record.tags_of("host").count(), 1);
     }
 
     #[test]

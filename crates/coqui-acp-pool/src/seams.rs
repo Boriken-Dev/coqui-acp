@@ -12,8 +12,8 @@ use crate::decide::Ask;
 use crate::pool::Member;
 use crate::standing::{Hold, Usage};
 
-/// Where a member's usage comes from. Canoa's reads its providers' reports (cached); AI6's reads a local report or asks another
-/// station and answers [`Usage::Pending`] until the answer comes. The library never waits.
+/// Where a member's usage comes from. One host reads its providers' reports (cached); another asks a remote station and answers
+/// [`Usage::Pending`] until the answer comes. The library never waits.
 pub trait UsageSource<T> {
     /// What `member`'s provider reports of its allowances.
     fn report(&self, member: &Member<T>) -> Usage;
@@ -165,7 +165,7 @@ pub enum Carry {
 }
 
 /// Starts sessions and moves them. Canoa's runs a move in the host (`history/account`, `history/move`, the cleaner) and its
-/// delegation one opens a child session; AI6's starts a run.
+/// delegation one opens a child session; another host may start a run.
 pub trait Starter<T> {
     /// Starts a session on `member` for the turn `ask` describes.
     ///

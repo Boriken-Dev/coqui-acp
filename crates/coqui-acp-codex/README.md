@@ -113,13 +113,6 @@ cargo run --example serve_codex -- --effort low --approval-policy untrusted --sa
 | `CodexAgent` | The ACP agent |
 | `harness` | `coqui-acp-harness`: events, processes and the ACP server |
 
-## Origin
-
-The usage-limit, quota and token-usage reading, the thread checks, and the cases its tests carry over come from AI6's Codex
-handler, `crates/providers/agents/codex` of <https://github.com/Boriken-Dev/ai6> at commit
-`a40abe845ba0bab14e43e364d2da9a3bdba5e1d4`, MPL-2.0, by the same owner. AI6's tool check, sandbox profiles, gate, terminal
-provider and policy are left out.
-
 ## Development
 
 ```sh
