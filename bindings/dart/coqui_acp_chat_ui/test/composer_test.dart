@@ -399,14 +399,23 @@ void main() {
   });
 
   group('a centred box', () {
+    testWidgets('with nothing attached is as tall as the docked box, and taller once something is', (tester) async {
+      await pump(tester);
+      final docked = tester.getRect(find.byKey(const Key('composer'))).height;
+      await pump(tester, centred: true);
+      expect(tester.getRect(find.byKey(const Key('composer'))).height, docked, reason: 'one line with nothing attached');
+      final host = FakeAttachments()..chips = const [ComposerChip(key: 'a', name: 'shot.png', detail: '12 KB', kind: ChipKind.image, thumbnail: [0])];
+      await pump(tester, centred: true, attachments: host);
+      expect(tester.getRect(find.byKey(const Key('composer'))).height, greaterThanOrEqualTo(112), reason: 'room for what is attached');
+    });
+
     for (final width in [900.0, 360.0]) {
-      testWidgets('keeps +, the text and the primary control on one row at ${width.toInt()} px, in a taller box', (tester) async {
+      testWidgets('keeps +, the text and the primary control on one row at ${width.toInt()} px', (tester) async {
         await pump(tester, centred: true, width: width, primary: const Icon(Icons.mic_none, key: Key('the-mic')));
         final box = tester.getRect(find.byKey(const Key('composer')));
         final plus = tester.getRect(find.byKey(const Key('composer-plus')));
         final field = tester.getRect(find.byType(TextField));
         final mic = tester.getRect(find.byKey(const Key('the-mic')));
-        expect(box.height, greaterThanOrEqualTo(112), reason: 'taller than the docked box');
         expect((field.center.dy - plus.center.dy).abs(), lessThan(12), reason: '+ is beside the text');
         expect((field.center.dy - mic.center.dy).abs(), lessThan(14), reason: 'the primary control is beside the text');
         expect(box.bottom - field.bottom, lessThan(16), reason: 'the row is at the bottom of the box');
