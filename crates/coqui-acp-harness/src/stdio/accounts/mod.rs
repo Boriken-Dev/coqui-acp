@@ -137,7 +137,7 @@ pub struct KindDef {
     pub renews: bool,
     /// The URLs it talks to.
     pub endpoints: &'static [Endpoint],
-    /// What using it weakens.
+    /// What using the kind does that the plain sign-in does not.
     pub notices: &'static [&'static str],
     /// Credential key and the variable that carries it.
     pub credential_variables: &'static [(&'static str, &'static str)],

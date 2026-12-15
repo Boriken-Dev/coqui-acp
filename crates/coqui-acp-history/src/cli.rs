@@ -26,7 +26,7 @@ use crate::{
     Body, Document, HistoryError, Reader, ReaderSettings, RedactionSettings, Redactor, non_defaults,
 };
 
-/// The sizes a history is held to. Each is a setting with a default; a looser one is reported.
+/// The sizes a history is held to. Each is a setting with a default; one that differs is reported.
 #[derive(Debug, Args)]
 pub struct Limits {
     /// The longest line, in bytes.

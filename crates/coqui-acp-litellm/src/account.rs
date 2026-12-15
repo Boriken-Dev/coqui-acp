@@ -157,7 +157,8 @@ pub fn offer() -> AccountOffer {
     kind.renews = true;
     kind.provides = provides();
     kind.notices = vec![
-        "the key is sent to the proxy's address by each program that runs on the account: use a proxy you trust".to_owned(),
+        "the key is sent to the proxy's address by each program that runs on the account"
+            .to_owned(),
     ];
     let mut sign_in = LoginMethodInfo::new(SIGN_IN, "Sign in to the proxy", KIND);
     sign_in.description = "Opens the proxy's own sign-in (its SSO) in your browser and receives the key it hands back to an address on this computer. The proxy has to offer it (a beta of LiteLLM).".to_owned();

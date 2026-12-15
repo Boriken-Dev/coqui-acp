@@ -399,7 +399,8 @@ pub fn offer() -> AccountOffer {
     kind.settings = settings_schema();
     kind.endpoints = vec![EndpointSlot::new(MODEL_API).key(BASE_URL)];
     kind.notices = vec![
-        "the key is sent to the address you gave, by each program that runs on the account: use an address you trust".to_owned(),
+        "the key is sent to the address you gave, by each program that runs on the account"
+            .to_owned(),
     ];
     let mut method =
         LoginMethodInfo::new(ACCOUNT_KIND, "A gateway's address and key", ACCOUNT_KIND);

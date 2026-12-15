@@ -1493,17 +1493,17 @@ fn the_tools_speak_mcp() {
 }
 
 #[test]
-fn the_defaults_are_the_safe_choice_and_a_looser_setting_is_reported() {
+fn the_defaults_are_the_safe_choice_and_a_raised_setting_is_reported() {
     let defaults = Settings::default();
     assert!(defaults.non_defaults().is_empty());
     assert_eq!(defaults.file_mode, 0o600);
     assert!(defaults.write_dirs.is_empty());
-    let mut loose = Settings::default();
-    loose.max_handles = 99;
-    loose.command_timeout = Duration::from_secs(600);
-    loose.max_file_mode = 0o755;
-    loose.inherit_env.push("AWS_SECRET_ACCESS_KEY".into());
-    let named: Vec<&str> = loose.non_defaults().iter().map(|n| n.setting).collect();
+    let mut changed = Settings::default();
+    changed.max_handles = 99;
+    changed.command_timeout = Duration::from_secs(600);
+    changed.max_file_mode = 0o755;
+    changed.inherit_env.push("AWS_SECRET_ACCESS_KEY".into());
+    let named: Vec<&str> = changed.non_defaults().iter().map(|n| n.setting).collect();
     assert_eq!(
         named,
         [
@@ -1911,11 +1911,11 @@ fn a_variable_on_the_denied_list_cannot_carry_a_secret_and_the_list_is_the_perso
         &json!({"handle": handle, "env": {"name": "HISTFILE", "command": [SH]}}),
     );
     assert!(!error, "{result}");
-    // Emptying the list is a looser setting and is reported.
-    let mut loose = Settings::default();
-    loose.denied_variables.clear();
+    // Emptying the list is a setting off its default and is reported.
+    let mut changed = Settings::default();
+    changed.denied_variables.clear();
     assert!(
-        loose
+        changed
             .non_defaults()
             .iter()
             .any(|n| n.setting == "denied_variables")

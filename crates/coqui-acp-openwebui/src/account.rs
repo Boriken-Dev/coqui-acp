@@ -208,7 +208,7 @@ pub fn offer() -> AccountOffer {
     kind.history_portable = true;
     kind.provides = provides();
     kind.notices = vec![
-        "the key is sent to the address named here, in the environment of every program that runs on the account: use a server you trust".to_owned(),
+        "the key is sent to the address named here, in the environment of every program that runs on the account".to_owned(),
         "the key is the one Open WebUI shows in Settings, Account: revoking it there ends it everywhere".to_owned(),
     ];
     let mut offer = AccountOffer::new();

@@ -433,7 +433,7 @@ pub struct AccountKindInfo {
     /// [`renew`](crate::AccountProvider::renew) can renew it with no model turn.
     #[map(default)]
     pub renews: bool,
-    /// What using it weakens, shown when the account is added and logged at start.
+    /// What using the kind does that the plain sign-in does not, shown when the account is added and logged at start.
     #[map(default)]
     pub notices: Vec<String>,
     /// The standards an account of this kind provides, each an id of [`crate::standard`]: what it

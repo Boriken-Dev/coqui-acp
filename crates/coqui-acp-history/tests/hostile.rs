@@ -145,7 +145,7 @@ fn a_header_nested_past_the_depth_bound_is_not_written() {
     Writer::builder(&mut sink)
         .bounds(bounds)
         .start(&doc.header)
-        .expect("under a looser bound the header is written");
+        .expect("under a raised bound the header is written");
 }
 
 #[test]

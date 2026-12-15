@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use coqui_acp::secret::{DEFAULT_LIFETIME, Limits};
 
-/// Every limit of the host side, with its default. A default is the safe choice; a looser one is configuration and is listed by
+/// Every limit of the host side, with its default. A default is the safe choice; one that differs is configuration and is listed by
 /// [`Settings::non_defaults`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -103,7 +103,7 @@ impl Default for Settings {
     }
 }
 
-/// One setting that is looser than its default.
+/// One setting that differs from its default in one of the ways [`Settings::non_defaults`] lists.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct NonDefault {
@@ -116,14 +116,14 @@ pub struct NonDefault {
 }
 
 impl Settings {
-    /// Every setting looser than its default: a limit raised, a time lengthened, a mode widened, a directory added, an
+    /// The settings that differ from their default as listed here: a limit raised, a time lengthened, a mode widened, a directory added, an
     /// environment variable passed on, a scrubbing piece shortened.
     #[must_use]
     pub fn non_defaults(&self) -> Vec<NonDefault> {
         let base = Self::default();
         let mut out = Vec::new();
-        let mut note = |setting: &'static str, loose: bool, value: String, default: String| {
-            if loose {
+        let mut note = |setting: &'static str, differs: bool, value: String, default: String| {
+            if differs {
                 out.push(NonDefault {
                     setting,
                     value,

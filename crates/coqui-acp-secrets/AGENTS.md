@@ -85,7 +85,7 @@ A failure is `{"error": "<reason>"}` with `is_error` set; a reason names the rul
 
 ## Settings
 
-`Settings` (`Default`, `#[non_exhaustive]`, fields are public; every one has a safe default) and `non_defaults() -> Vec<NonDefault { setting, value, default }>` for the ones set looser:
+`Settings` (`Default`, `#[non_exhaustive]`, fields are public; every one has a safe default) and `non_defaults() -> Vec<NonDefault { setting, value, default }>` for the ones that differ from their default (a limit raised, a time lengthened, a mode widened, a directory added, an environment variable passed on, a scrubbing piece shortened):
 
 `limits` (the extension's form limits), `max_handles` 32, `handle_lifetime` 1 h, `max_values_bytes` 64 KiB, `answer_lifetime` 240 s, `request_memory` 330 s, `max_message_bytes` 2048, `max_command_bytes` 8192, `command_timeout` 60 s, `max_output_bytes` 64 KiB, `file_mode` `0o600`, `max_file_mode` `0o700`, `write_dirs` none, `inherit_env` (`PATH`, `HOME`, locale, temp and the Windows system variables), `denied_variables` (names, or prefixes ending `*`), `scrub_min_piece` 8.
 

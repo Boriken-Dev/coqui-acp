@@ -219,13 +219,13 @@ fn each_builder_setter_reaches_the_reader() {
     let mut bytes = bogus.to_line().unwrap().into_bytes();
     bytes.push(b'\n');
     bytes.extend_from_slice(&doc.to_vec().unwrap()[doc.header.to_line().unwrap().len() + 1..]);
-    let mut strict = Reader::builder(bytes.as_slice()).open().unwrap();
-    strict.next_entry().unwrap();
-    assert_eq!(strict.next_entry().unwrap_err().code(), "digest_mismatch");
-    let mut lax = Reader::builder(bytes.as_slice())
+    let mut checked = Reader::builder(bytes.as_slice()).open().unwrap();
+    checked.next_entry().unwrap();
+    assert_eq!(checked.next_entry().unwrap_err().code(), "digest_mismatch");
+    let mut unchecked = Reader::builder(bytes.as_slice())
         .verify_digest(false)
         .open()
         .unwrap();
-    lax.next_entry().unwrap();
-    assert!(lax.next_entry().unwrap().is_none());
+    unchecked.next_entry().unwrap();
+    assert!(unchecked.next_entry().unwrap().is_none());
 }

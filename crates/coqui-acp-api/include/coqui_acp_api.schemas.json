@@ -3029,7 +3029,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "What using it weakens, shown when the account is added and logged at start.",
+              "description": "What using the kind does that the plain sign-in does not, shown when the account is added and logged at start.",
               "default": []
             },
             "provides": {
@@ -3428,7 +3428,7 @@
         "items": {
           "type": "string"
         },
-        "description": "What using it weakens, shown when the account is added and logged at start.",
+        "description": "What using the kind does that the plain sign-in does not, shown when the account is added and logged at start.",
         "default": []
       },
       "provides": {
@@ -3942,7 +3942,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "What using it weakens, shown when the account is added and logged at start.",
+              "description": "What using the kind does that the plain sign-in does not, shown when the account is added and logged at start.",
               "default": []
             },
             "provides": {

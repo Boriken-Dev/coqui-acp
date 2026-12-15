@@ -26,10 +26,10 @@ pub struct ConnectionSettings {
     /// approvals, turned into what the harness takes (a permission mode, an approval policy, a sandbox). Absent, the
     /// harness's own configuration decides.
     pub access: Option<Access>,
-    /// Whether a client may give a session its own access through `_meta` (`dev.boriken.coqui.acp/access`).
+    /// Whether a client may give a session its own access through `_meta` (`dev.boriken.coqui.acp/access`). Off by default: it is ignored.
     #[map(default = false)]
     pub allow_client_access: bool,
-    /// Whether the Bypass mode may be chosen: nothing is asked.
+    /// Whether the Bypass mode may be chosen: nothing is asked. Off by default: it is not offered.
     #[map(default = false)]
     pub allow_bypass: bool,
     /// The modes a client may choose, written by id (`manual`, `accept_edits`, `auto`, `plan`, `bypass`): these widen

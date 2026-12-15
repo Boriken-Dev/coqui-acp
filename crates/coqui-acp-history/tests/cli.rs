@@ -168,7 +168,7 @@ fn show_and_list_describe_a_history() {
 }
 
 #[test]
-fn a_limit_looser_than_the_default_is_reported() {
+fn a_limit_raised_above_the_default_is_reported() {
     let dir = scratch("limits");
     std::fs::write(dir.join("a.jsonl"), document(1).to_string().unwrap()).unwrap();
     let shown = command(&[

@@ -859,8 +859,9 @@ mod tests {
     fn an_account_of_an_accepted_standard_with_the_wrong_credential_or_setting_is_refused() {
         assert!(plan(&foreign(&[ANTHROPIC_API], "token")).is_err());
         assert!(plan(&foreign(&[CLAUDE_CODE], "api_key")).is_err());
-        let loose = foreign(&[ANTHROPIC_API], "api_key").settings(settings(&json!({"proxy": "x"})));
-        assert!(plan(&loose).is_err());
+        let proxied =
+            foreign(&[ANTHROPIC_API], "api_key").settings(settings(&json!({"proxy": "x"})));
+        assert!(plan(&proxied).is_err());
     }
 }
 

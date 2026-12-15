@@ -65,8 +65,8 @@ fn a_line_with_more_values_than_the_bound_is_refused_while_it_is_parsed() {
     assert_eq!(error.code(), "too_many_values");
     assert_eq!(error.line(), Some(2));
     assert!(error.to_string().contains("500000"), "{error}");
-    let looser = settings(|b| b.max_values = 600_000);
-    assert_eq!(read_all(&hostile, looser).unwrap(), 1);
+    let raised = settings(|b| b.max_values = 600_000);
+    assert_eq!(read_all(&hostile, raised).unwrap(), 1);
     let tight = settings(|b| b.max_values = 10);
     assert_eq!(
         read_all(&file(&[update_with(&zeros(20))]), tight)

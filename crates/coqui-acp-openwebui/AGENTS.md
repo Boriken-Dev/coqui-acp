@@ -52,6 +52,6 @@ Two-factor (`next_step` `enroll`, `verify`, `recover`), an account awaiting appr
 
 ## Gotchas
 
-- The key is sent to the address of the account in the environment of every program that runs on it: use a server you trust. A redirect is never followed.
+- The key is sent to the address of the account in the environment of every program that runs on it. A redirect is never followed.
 - Open WebUI's `ENABLE_API_KEYS` is off by default; a server with it off, or with endpoint restrictions on keys (`API_KEYS_ALLOWED_ENDPOINTS`), refuses the key or part of its paths.
 - Written against Open WebUI's source and documentation, tried against a loopback stand-in and, once, against Open WebUI 0.14.0 (`tests/live.rs`). `ENABLE_API_KEYS` is off by default there, so a sign-in on a stock server holds a session.

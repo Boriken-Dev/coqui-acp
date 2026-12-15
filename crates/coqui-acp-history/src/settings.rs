@@ -23,7 +23,7 @@ pub const DEFAULT_DOCUMENT_MAX_TOTAL_BYTES: u64 = 16 << 20;
 pub const PARSER_DEPTH: u64 = 127;
 
 /// The sizes a reader and a writer hold a history to. Every one is a setting with no floor and no
-/// ceiling the crate adds; a looser value is reported by [`non_defaults`].
+/// ceiling the crate adds; a value that differs from its default is reported by [`non_defaults`].
 ///
 /// Nesting is also bounded by the JSON parser, which stops at [`PARSER_DEPTH`] levels whatever
 /// `max_depth` is: a `max_depth` above it changes nothing, and a line nested past it is refused as

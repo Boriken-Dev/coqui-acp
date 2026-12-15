@@ -287,7 +287,7 @@ and, for redaction, `{"values": [], "patterns": [], "replacement": "[redacted]"}
 
 ## Paging and the digest
 
-The header's `digest` is always SHA-256, written `sha256:<hex>`, never a weaker checksum. It covers the body: every byte after the header line, line feeds included, exactly as written. A reassembled body whose digest equals the header's is the body that was written, which catches a cut, a mix-up and a flipped bit.
+The header's `digest` is always SHA-256, written `sha256:<hex>`, never another checksum. It covers the body: every byte after the header line, line feeds included, exactly as written. A reassembled body whose digest equals the header's is the body that was written, which catches a cut, a mix-up and a flipped bit.
 
 It is not authenticity. The digest is optional and recomputable: anyone who changes a body can write the digest of the new one, so it shows accidental change and says nothing of who wrote the file. A history is as trusted as the channel it came over, and an importer treats its content as untrusted either way (Importing hostile histories).
 
