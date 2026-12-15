@@ -588,19 +588,22 @@ fn now_ms() -> u64 {
 ///
 /// A file named `fake-refresh` in the configuration directory scripts what a refresh does: `refuse-blank` blanks both
 /// tokens and `refuse-delete` deletes the file, as a refused refresh does; `fake-login` holding `refuse` refuses a
-/// code, holding `claude.ai` prints the `claude.ai` authorize page, and holding `callback` finishes the sign-in on its
-/// own once the page is printed, as the browser's redirect to the command's local server does, reading no code.
+/// code, holding `claude.ai` prints the `claude.ai` authorize page, holding `callback` finishes the sign-in on its
+/// own once the page is printed, as the browser's redirect to the command's local server does, reading no code, holding
+/// `hang` prints a line after reading the code and never ends, and holding `readline` loops reading lines until a
+/// `code#state` arrives while standard input remains open (printing Claude Code's problem line to standard error for
+/// any incomplete line) and stays idle if input closes prematurely.
 /// Standard input is read for the code and never echoed or logged.
 fn auth(args: &[String], config: &Path) -> i32 {
     let credentials = config.join(".credentials.json");
     match args.get(1).map(String::as_str) {
         Some("login") => {
             println!("Opening browser to sign in\u{2026}");
+            let login_mode = std::fs::read_to_string(config.join("fake-login")).unwrap_or_default();
+            let login_mode = login_mode.trim();
             let page = if args.iter().any(|arg| arg == "--console") {
                 "https://platform.claude.com/oauth/authorize?code=true&client_id=stand-in&state=stand-in"
-            } else if std::fs::read_to_string(config.join("fake-login"))
-                .is_ok_and(|s| s.trim() == "claude.ai")
-            {
+            } else if login_mode == "claude.ai" {
                 "https://claude.ai/oauth/authorize?code=true&client_id=stand-in&state=stand-in"
             } else {
                 "https://claude.com/cai/oauth/authorize?code=true&client_id=stand-in&state=stand-in"
@@ -610,8 +613,7 @@ fn auth(args: &[String], config: &Path) -> i32 {
             );
             print!("Paste code here if prompted > ");
             let _ = std::io::stdout().flush();
-            let by_redirect = std::fs::read_to_string(config.join("fake-login"))
-                .is_ok_and(|s| s.trim() == "callback");
+            let by_redirect = login_mode == "callback";
             let mut code = String::new();
             if by_redirect {
                 code.push_str("redirected");
@@ -619,8 +621,58 @@ fn auth(args: &[String], config: &Path) -> i32 {
             } else {
                 let _ = std::io::stdin().read_line(&mut code);
             }
-            let refused = std::fs::read_to_string(config.join("fake-login"))
-                .is_ok_and(|s| s.trim() == "refuse");
+            if login_mode == "hang" {
+                println!("Waiting for the browser callback on http://127.0.0.1:9999");
+                let _ = std::io::stdout().flush();
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(60));
+                }
+            }
+            if login_mode == "readline" {
+                loop {
+                    let valid = code
+                        .trim()
+                        .split_once('#')
+                        .is_some_and(|(auth_code, state)| {
+                            !auth_code.is_empty() && !state.is_empty()
+                        });
+                    if valid {
+                        break;
+                    }
+                    if !code.is_empty() {
+                        eprintln!(
+                            "That doesn't look like the full code. Copy all of it, including the # in the middle."
+                        );
+                        let _ = std::io::stderr().flush();
+                    }
+                    code.clear();
+                    match std::io::stdin().read_line(&mut code) {
+                        Ok(0) | Err(_) => {
+                            // Non-TTY EOF is ignored by Claude Code when no code was accepted; stay idle.
+                            loop {
+                                std::thread::sleep(std::time::Duration::from_secs(60));
+                            }
+                        }
+                        Ok(_) => {}
+                    }
+                }
+                let eof_seen = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let eof_flag = std::sync::Arc::clone(&eof_seen);
+                std::thread::spawn(move || {
+                    let mut extra = String::new();
+                    if matches!(std::io::stdin().read_line(&mut extra), Ok(0)) {
+                        eof_flag.store(true, std::sync::atomic::Ordering::Release);
+                    }
+                });
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                if eof_seen.load(std::sync::atomic::Ordering::Acquire) {
+                    // Non-TTY EOF is ignored by Claude Code once readline closes; stay idle on the redirect server.
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_secs(60));
+                    }
+                }
+            }
+            let refused = login_mode == "refuse";
             if code.trim().is_empty() || refused {
                 eprintln!("Login failed: the code was not accepted");
                 return 1;

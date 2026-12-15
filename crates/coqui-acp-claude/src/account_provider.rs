@@ -50,6 +50,10 @@ pub struct AccountSettings {
     /// ends it at once.
     #[map(default = 60_000)]
     pub command_timeout_ms: u64,
+    /// The longest, in milliseconds, `claude auth login` may take to finish after the pasted code is sent; 0 ends it
+    /// at once.
+    #[map(default = signin::LOGIN_FINISH_TIMEOUT_MS)]
+    pub login_finish_timeout_ms: u64,
     /// The address plan limits are read from, in place of `https://api.anthropic.com`: the OAuth API a subscription
     /// login's token is sent to, and the model API an API key or gateway token with no `base_url` of its own is read
     /// at. Absent, Anthropic's.
@@ -72,6 +76,7 @@ impl Default for AccountSettings {
             executable: "claude".into(),
             renew_poll_ms: 30_000,
             command_timeout_ms: 60_000,
+            login_finish_timeout_ms: signin::LOGIN_FINISH_TIMEOUT_MS,
             usage_endpoint: None,
             usage_timeout_ms: 10_000,
             signed_in_timeout_ms: 5_000,
@@ -127,6 +132,10 @@ impl ClaudeAccounts {
 
     fn limit(&self) -> Duration {
         Duration::from_millis(self.settings.command_timeout_ms)
+    }
+
+    fn finish_limit(&self) -> Duration {
+        Duration::from_millis(self.settings.login_finish_timeout_ms)
     }
 
     /// `usage` with the revision it is told at: one more than the last, when what it reads has changed. The time a read was
@@ -354,6 +363,7 @@ impl AccountProvider for ClaudeAccounts {
         signin::login(
             &self.executable(),
             self.limit(),
+            self.finish_limit(),
             &request,
             spawner,
             prompter,

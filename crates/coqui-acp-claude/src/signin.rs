@@ -10,6 +10,7 @@ use alloc::vec::Vec;
 use core::time::Duration;
 use std::ffi::OsString;
 use std::sync::mpsc;
+use std::time::Instant;
 
 use coqui_acp_api::guatiao::library::{Object, ProviderError};
 use coqui_acp_api::guatiao::{Status, Wipe};
@@ -19,7 +20,7 @@ use coqui_acp_api::{
 };
 use coqui_acp_harness::ThroughSpawner;
 use coqui_acp_harness::account::{Accounts, Files, SecretText, rfc3339_ms};
-use coqui_acp_harness::cli::{Cli, Next, address_in, host_of, run};
+use coqui_acp_harness::cli::{Cli, Next, address_in, host_of, plain, run};
 use coqui_acp_harness::login::{Job, asked, gone, reason, supervise};
 use coqui_acp_harness::process::Launch;
 use coqui_acp_harness::provider::{settings_as, track};
@@ -29,6 +30,15 @@ use crate::accounts::{
     self, CONSOLE, CONSOLE_METHOD, CREDENTIALS_FILE, FILE_KEY, LOGIN, LONG_LIVED_TOKEN,
     SUBSCRIPTION, VARIABLES, WebInputs,
 };
+
+/// How long, in milliseconds, `claude auth login` may take to finish after the pasted code is sent.
+pub(crate) const LOGIN_FINISH_TIMEOUT_MS: u64 = 120_000;
+
+/// How many times a pasted code is asked and sent when Claude Code refuses the line on standard error.
+pub(crate) const MAX_CODE_ATTEMPTS: usize = 3;
+
+/// How long after a line on standard error `web` waits to confirm the command did not exit before re-asking.
+const STDERR_SETTLE: Duration = Duration::from_millis(50);
 
 /// How close to its end a login must be for `claude auth status` to refresh it, in milliseconds (Claude Code's own
 /// window).
@@ -132,12 +142,14 @@ struct Plan {
     dir: String,
     executable: OsString,
     limit: Duration,
+    finish_limit: Duration,
 }
 
 fn plan(
     executable: &OsString,
     request: &LoginRequest,
     command_limit: Duration,
+    finish_limit: Duration,
     files: &Files,
 ) -> Result<Plan, ProviderError> {
     if request.method == LONG_LIVED_TOKEN {
@@ -172,6 +184,7 @@ fn plan(
         dir: request.state_dir.clone(),
         executable: executable.clone(),
         limit: command_limit,
+        finish_limit,
     })
 }
 
@@ -185,6 +198,7 @@ fn plan(
 pub(crate) fn login(
     executable: &OsString,
     command_limit: Duration,
+    finish_limit: Duration,
     request: &LoginRequest,
     spawner: Object<dyn ProcessSpawner>,
     prompter: Object<dyn LoginPrompter>,
@@ -192,7 +206,7 @@ pub(crate) fn login(
     let spawner = Arc::new(spawner);
     let plan = {
         let files = Files::new(Arc::clone(&spawner));
-        plan(executable, request, command_limit, &files)?
+        plan(executable, request, command_limit, finish_limit, &files)?
     };
     supervise(
         spawner,
@@ -237,6 +251,142 @@ fn work(
 /// Everything the command printed so far, as text.
 fn text_of(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// Appends `piece` into `out`, keeping at most the last `OUTPUT` bytes.
+fn append_output(out: &mut String, piece: &[u8]) {
+    out.push_str(&text_of(piece));
+    if out.len() > OUTPUT {
+        let mut cut = out.len() - OUTPUT;
+        while !out.is_char_boundary(cut) {
+            cut += 1;
+        }
+        out.drain(..cut);
+    }
+}
+
+enum AskOutcome {
+    Code(SecretText),
+    Ended,
+}
+
+enum AfterCode {
+    Ended,
+    Refused(String),
+}
+
+fn has_complete_line(text: &str) -> bool {
+    text.rsplit_once('\n')
+        .is_some_and(|(completed, _)| !plain(completed).trim().is_empty())
+}
+
+fn ask_code(
+    prompter: &Arc<Object<dyn LoginPrompter>>,
+    job: &Job,
+    cli: &Cli,
+    printed: &mut String,
+    problem: Option<&str>,
+) -> Result<AskOutcome, ProviderError> {
+    // Claude Code also listens on this machine for the browser's redirect, and then signs in and ends without a code:
+    // the form is asked on a thread of its own, so that the command's end is watched while the person has it open.
+    let (sender, receiver) = mpsc::channel();
+    {
+        let prompter = Arc::clone(prompter);
+        let form = match problem {
+            Some(problem) => LoginForm::secret_described(
+                "Paste the code the page shows",
+                "code",
+                "Code",
+                problem,
+            ),
+            None => LoginForm::secret("Paste the code the page shows", "code"),
+        };
+        track(
+            std::thread::Builder::new()
+                .name("coqui-acp-login-ask".into())
+                .spawn(move || {
+                    let _ = sender.send(asked(prompter.ask(form)));
+                })
+                .map_err(|_| internal("no thread to ask on"))?,
+        );
+    }
+    loop {
+        match receiver.try_recv() {
+            Ok(answer) => {
+                job.check()?;
+                let answer = answer?;
+                return Ok(AskOutcome::Code(SecretText::new(
+                    answer
+                        .secrets
+                        .expose()
+                        .get("code")
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string(),
+                )));
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                return Err(internal("the form was dropped without an answer"));
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+        match cli.next(Duration::from_millis(100)) {
+            Next::Piece(piece) => append_output(printed, &piece.bytes),
+            Next::Idle => job.check()?,
+            Next::Ended => return Ok(AskOutcome::Ended),
+        }
+    }
+}
+
+fn wait_after_code(
+    job: &Job,
+    cli: &Cli,
+    finish_limit: Duration,
+    printed: &mut String,
+    after_code: &mut String,
+    secrets: &[SecretText],
+) -> Result<AfterCode, ProviderError> {
+    let secret_refs: Vec<&str> = secrets.iter().map(|code| &**code).collect();
+    let mut stderr = String::new();
+    let mut settle_until: Option<Instant> = None;
+    let deadline = Instant::now() + finish_limit;
+    loop {
+        job.check()?;
+        if let Some(until) = settle_until {
+            if cli.exit().is_some() {
+                return Ok(AfterCode::Ended);
+            }
+            if Instant::now() >= until {
+                return Ok(AfterCode::Refused(reason(&stderr, &secret_refs)));
+            }
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            cli.kill();
+            return Err(internal(&format!(
+                "Claude Code did not finish signing in after the code was sent: {}",
+                reason(after_code, &secret_refs)
+            )));
+        }
+        let mut wait = left.min(Duration::from_millis(100));
+        if let Some(until) = settle_until {
+            wait = wait.min(until.saturating_duration_since(Instant::now()));
+        }
+        match cli.next(wait) {
+            Next::Piece(piece) => {
+                append_output(printed, &piece.bytes);
+                append_output(after_code, &piece.bytes);
+                if piece.error {
+                    append_output(&mut stderr, &piece.bytes);
+                    if settle_until.is_none() && has_complete_line(&stderr) {
+                        settle_until = Some(Instant::now() + STDERR_SETTLE);
+                    }
+                }
+            }
+            Next::Idle => job.check()?,
+            Next::Ended => return Ok(AfterCode::Ended),
+        }
+    }
 }
 
 #[expect(
@@ -288,88 +438,66 @@ fn web(
     asked(prompter.open_url(OpenUrl::new(url)))?;
     job.check()?;
     let mut printed = String::new();
-    let mut remember = |piece: &[u8]| {
-        printed.push_str(&text_of(piece));
-        if printed.len() > OUTPUT {
-            printed.drain(..printed.len() - OUTPUT);
-        }
-    };
-    // Claude Code also listens on this machine for the browser's redirect, and then signs in and ends without a code:
-    // the form is asked on a thread of its own, so that the command's end is watched while the person has it open.
-    let (sender, receiver) = mpsc::channel();
-    {
-        let prompter = Arc::clone(prompter);
-        let form = LoginForm::secret("Paste the code the page shows", "code");
-        track(
-            std::thread::Builder::new()
-                .name("coqui-acp-login-ask".into())
-                .spawn(move || {
-                    let _ = sender.send(asked(prompter.ask(form)));
-                })
-                .map_err(|_| internal("no thread to ask on"))?,
-        );
-    }
-    let mut code = None;
-    loop {
-        match receiver.try_recv() {
-            Ok(answer) => {
-                job.check()?;
-                let answer = answer?;
-                code = Some(SecretText::new(
-                    answer
-                        .secrets
-                        .expose()
-                        .get("code")
-                        .unwrap_or_default()
-                        .trim()
-                        .to_string(),
-                ));
-                break;
-            }
-            Err(mpsc::TryRecvError::Disconnected) => {
-                return Err(internal("the form was dropped without an answer"));
-            }
-            Err(mpsc::TryRecvError::Empty) => {}
-        }
-        match cli.next(Duration::from_millis(100)) {
-            Next::Piece(piece) => remember(&piece.bytes),
-            Next::Idle => job.check()?,
-            Next::Ended => break,
-        }
-    }
-    job.check()?;
-    let secrets: Vec<&str> = code.iter().map(|code| &**code).collect();
-    if let Some(code) = &code {
+    let mut after_code = String::new();
+    let mut secrets: Vec<SecretText> = Vec::new();
+    let mut problem: Option<String> = None;
+    for attempt in 1..=MAX_CODE_ATTEMPTS {
+        let code = match ask_code(prompter, job, cli, &mut printed, problem.as_deref())? {
+            AskOutcome::Code(code) => code,
+            AskOutcome::Ended => break,
+        };
+        job.check()?;
         if code.is_empty() {
+            cli.kill();
             return Err(failure(
                 Status::GUATIAO_ERR_BAD_VALUE,
                 "login refused: no code was given",
             ));
         }
-        let mut line = format!("{}\n", &**code);
+        secrets.push(code);
+        let mut line = format!("{}\n", &**secrets.last().expect("just pushed"));
         let written = cli.write(line.as_bytes());
         line.wipe();
         // A command that signed in by the redirect while the code was typed has stopped reading: its exit says how it went.
-        if written.is_err() && cli.wait(Duration::from_secs(5)).is_none() {
+        if written.is_err() {
+            if cli.wait(Duration::from_secs(5)).is_some() {
+                break;
+            }
             return Err(internal(
                 "Claude Code stopped reading before the code was given",
             ));
         }
-        cli.close_input();
-        loop {
-            match cli.next(Duration::from_millis(100)) {
-                Next::Piece(piece) => remember(&piece.bytes),
-                Next::Idle => job.check()?,
-                Next::Ended => break,
+        // Keep standard input open while `claude auth login` finishes: `readline` fires on `\n` without EOF, and
+        // non-TTY EOF is ignored by Claude Code when no code was accepted. A line on standard error while running
+        // means the code was refused and Claude Code is still waiting for another.
+        match wait_after_code(
+            job,
+            cli,
+            plan.finish_limit,
+            &mut printed,
+            &mut after_code,
+            &secrets,
+        )? {
+            AfterCode::Ended => break,
+            AfterCode::Refused(why) => {
+                if attempt >= MAX_CODE_ATTEMPTS {
+                    cli.kill();
+                    return Err(failure(
+                        Status::GUATIAO_ERR_BAD_VALUE,
+                        &format!("login refused: {why}"),
+                    ));
+                }
+                problem = Some(why);
             }
         }
-        job.check()?;
     }
+    job.check()?;
+    let secret_refs: Vec<&str> = secrets.iter().map(|code| &**code).collect();
     let exit = cli.wait(Duration::from_secs(5));
     if exit.is_none_or(|exit| exit.code != Some(0)) {
         return Err(failure(
             Status::GUATIAO_ERR_BAD_VALUE,
-            &format!("login refused: {}", reason(&printed, &secrets)),
+            &format!("login refused: {}", reason(&printed, &secret_refs)),
         ));
     }
     let text = files

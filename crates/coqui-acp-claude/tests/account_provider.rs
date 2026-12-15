@@ -393,6 +393,342 @@ fn a_subscription_sign_in_accepts_the_claude_ai_authorize_page() {
 }
 
 #[test]
+fn a_sign_in_that_never_ends_after_the_code_fails_within_the_limit_with_its_output() {
+    struct TimedPerson {
+        inner: Person,
+        asked_at: Arc<Mutex<Option<std::time::Instant>>>,
+    }
+
+    impl LoginPrompter for TimedPerson {
+        fn say(&self, text: &str) -> Result<(), ProviderError> {
+            self.inner.say(text)
+        }
+
+        fn open_url(&self, open: OpenUrl) -> Result<(), ProviderError> {
+            self.inner.open_url(open)
+        }
+
+        fn ask(&self, form: LoginForm) -> Result<LoginAnswer, ProviderError> {
+            let answer = self.inner.ask(form)?;
+            *self.asked_at.lock().unwrap() = Some(std::time::Instant::now());
+            Ok(answer)
+        }
+
+        fn cancelled(&self) -> Result<bool, ProviderError> {
+            self.inner.cancelled()
+        }
+    }
+
+    let dir = scratch("signin-hang");
+    std::fs::write(dir.join("fake-login"), "hang").unwrap();
+    let bounded = ClaudeAccounts::new(AccountSettings {
+        executable: fake(),
+        login_finish_timeout_ms: 400,
+        ..AccountSettings::default()
+    });
+    let asked_at = Arc::new(Mutex::new(None));
+    let prompter = TimedPerson {
+        inner: Person::new(CANARY),
+        asked_at: Arc::clone(&asked_at),
+    };
+    let error = bounded
+        .login(
+            LoginRequest::new("subscription", dir.to_string_lossy()).timeout_ms(30_000),
+            spawner(&dir),
+            prompter.into_object(),
+        )
+        .expect_err("must fail within the post-code limit");
+    let post_code = asked_at.lock().unwrap().expect("code was asked").elapsed();
+    assert!(
+        post_code < Duration::from_secs(5),
+        "waited past the post-code limit: {post_code:?}"
+    );
+    assert_ne!(error.status, Status::GUATIAO_ERR_GONE, "{error}");
+    assert!(
+        error.message().contains("Waiting for the browser callback"),
+        "expected stand-in's last output in error: {error}"
+    );
+    assert!(!error.message().contains(CANARY) && !error.message().contains("://"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_sign_in_completes_when_the_cli_reads_code_state_with_input_kept_open() {
+    let dir = scratch("signin-readline");
+    std::fs::write(dir.join("fake-login"), "readline").unwrap();
+    let provider = ClaudeAccounts::new(AccountSettings {
+        executable: fake(),
+        login_finish_timeout_ms: 30_000,
+        ..AccountSettings::default()
+    });
+    let person = Person::new(&format!("{CANARY}#stand-in-state"));
+    let outcome = provider
+        .login(
+            LoginRequest::new("subscription", dir.to_string_lossy()).timeout_ms(300_000),
+            spawner(&dir),
+            person.into_object(),
+        )
+        .expect("sign-in must complete with stdin kept open");
+    assert_eq!(outcome.kind, "claude-login");
+    assert!(outcome.checked && outcome.expires_at.is_some());
+
+    // An incomplete code without `#state` leaves non-TTY Claude Code waiting; the bounded wait ends it and quotes why.
+    let incomplete = scratch("signin-readline-incomplete");
+    std::fs::write(incomplete.join("fake-login"), "readline").unwrap();
+    let bounded = ClaudeAccounts::new(AccountSettings {
+        executable: fake(),
+        login_finish_timeout_ms: 400,
+        ..AccountSettings::default()
+    });
+    let error = bounded
+        .login(
+            LoginRequest::new("subscription", incomplete.to_string_lossy()).timeout_ms(30_000),
+            spawner(&incomplete),
+            Person::new(CANARY).into_object(),
+        )
+        .expect_err("incomplete code must fail within the post-code limit");
+    assert!(
+        error
+            .message()
+            .contains("That doesn't look like the full code"),
+        "expected Claude Code's refusal in error: {error}"
+    );
+    assert!(!error.message().contains(CANARY));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&incomplete);
+}
+
+#[test]
+fn a_refused_code_asks_again_with_the_problem_and_a_whole_code_completes_the_sign_in() {
+    struct SequencePerson {
+        answers: Vec<Result<String, ProviderError>>,
+        descriptions: Arc<Mutex<Vec<Option<String>>>>,
+    }
+
+    impl LoginPrompter for SequencePerson {
+        fn say(&self, _text: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn open_url(&self, _open: OpenUrl) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn ask(&self, form: LoginForm) -> Result<LoginAnswer, ProviderError> {
+            let schema = coqui_acp_harness::provider::to_json(&form.schema);
+            let description = schema["properties"]["code"]["description"]
+                .as_str()
+                .map(str::to_string);
+            let mut descriptions = self.descriptions.lock().unwrap();
+            let index = descriptions.len();
+            descriptions.push(description);
+            drop(descriptions);
+            let secret = match &self.answers[index] {
+                Ok(secret) => secret.clone(),
+                Err(error) => return Err(ProviderError::new(error.status, error.message())),
+            };
+            let mut secrets = Credentials::new();
+            secrets.insert("code", secret);
+            Ok(LoginAnswer::new(
+                coqui_acp_api::guatiao::Value::from(Map::new()),
+                secrets,
+            ))
+        }
+
+        fn cancelled(&self) -> Result<bool, ProviderError> {
+            Ok(false)
+        }
+    }
+
+    let dir = scratch("signin-readline-retry");
+    std::fs::write(dir.join("fake-login"), "readline").unwrap();
+    let descriptions = Arc::new(Mutex::new(Vec::new()));
+    let prompter = SequencePerson {
+        answers: vec![
+            Ok(CANARY.to_string()),
+            Ok(format!("{CANARY}#stand-in-state")),
+        ],
+        descriptions: Arc::clone(&descriptions),
+    };
+    let provider = ClaudeAccounts::new(AccountSettings {
+        executable: fake(),
+        login_finish_timeout_ms: 30_000,
+        ..AccountSettings::default()
+    });
+    let started = std::time::Instant::now();
+    let outcome = provider
+        .login(
+            LoginRequest::new("subscription", dir.to_string_lossy()).timeout_ms(60_000),
+            spawner(&dir),
+            prompter.into_object(),
+        )
+        .expect("whole code on second attempt must complete sign-in");
+    assert!(
+        started.elapsed() < Duration::from_secs(8),
+        "waited too long: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(outcome.kind, "claude-login");
+    assert!(outcome.checked && outcome.expires_at.is_some());
+    let seen = descriptions.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2, "expected initial ask + one retry: {seen:?}");
+    assert!(seen[0].is_none(), "initial form has no problem: {seen:?}");
+    assert!(
+        seen[1]
+            .as_deref()
+            .is_some_and(|text| text.contains("That doesn't look like the full code")),
+        "retry form must carry Claude Code's problem text: {seen:?}"
+    );
+    let commands = std::fs::read_to_string(dir.join("fake-claude.log")).unwrap();
+    assert!(!commands.contains(CANARY));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn three_refused_codes_fail_with_the_problem_well_before_the_post_code_limit() {
+    struct CountingPerson {
+        secret: String,
+        descriptions: Arc<Mutex<Vec<Option<String>>>>,
+    }
+
+    impl LoginPrompter for CountingPerson {
+        fn say(&self, _text: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn open_url(&self, _open: OpenUrl) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn ask(&self, form: LoginForm) -> Result<LoginAnswer, ProviderError> {
+            let schema = coqui_acp_harness::provider::to_json(&form.schema);
+            let description = schema["properties"]["code"]["description"]
+                .as_str()
+                .map(str::to_string);
+            self.descriptions.lock().unwrap().push(description);
+            let mut secrets = Credentials::new();
+            secrets.insert("code", self.secret.clone());
+            Ok(LoginAnswer::new(
+                coqui_acp_api::guatiao::Value::from(Map::new()),
+                secrets,
+            ))
+        }
+
+        fn cancelled(&self) -> Result<bool, ProviderError> {
+            Ok(false)
+        }
+    }
+
+    let dir = scratch("signin-readline-limit");
+    std::fs::write(dir.join("fake-login"), "readline").unwrap();
+    let descriptions = Arc::new(Mutex::new(Vec::new()));
+    let prompter = CountingPerson {
+        secret: CANARY.to_string(),
+        descriptions: Arc::clone(&descriptions),
+    };
+    let bounded = ClaudeAccounts::new(AccountSettings {
+        executable: fake(),
+        login_finish_timeout_ms: 30_000,
+        ..AccountSettings::default()
+    });
+    let started = std::time::Instant::now();
+    let error = bounded
+        .login(
+            LoginRequest::new("subscription", dir.to_string_lossy()).timeout_ms(60_000),
+            spawner(&dir),
+            prompter.into_object(),
+        )
+        .expect_err("three refused codes must fail");
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(8),
+        "waited for the post-code limit instead of failing after three refusals: {elapsed:?}"
+    );
+    assert_eq!(error.status, Status::GUATIAO_ERR_BAD_VALUE, "{error}");
+    assert!(
+        error.message().starts_with("login refused: ")
+            && error
+                .message()
+                .contains("That doesn't look like the full code"),
+        "expected refusal with problem text: {error}"
+    );
+    assert!(!error.message().contains(CANARY));
+    let seen = descriptions.lock().unwrap().clone();
+    assert_eq!(seen.len(), 3, "expected at most 3 attempts: {seen:?}");
+    assert!(seen[0].is_none());
+    for retry in &seen[1..] {
+        assert!(
+            retry
+                .as_deref()
+                .is_some_and(|text| text.contains("That doesn't look like the full code")),
+            "retry form must carry problem text: {seen:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cancelling_the_form_after_a_refused_code_ends_the_sign_in() {
+    struct CancelOnRetry {
+        attempts: Arc<Mutex<usize>>,
+    }
+
+    impl LoginPrompter for CancelOnRetry {
+        fn say(&self, _text: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn open_url(&self, _open: OpenUrl) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn ask(&self, _form: LoginForm) -> Result<LoginAnswer, ProviderError> {
+            let mut attempts = self.attempts.lock().unwrap();
+            *attempts += 1;
+            if *attempts == 1 {
+                let mut secrets = Credentials::new();
+                secrets.insert("code", CANARY.to_string());
+                Ok(LoginAnswer::new(
+                    coqui_acp_api::guatiao::Value::from(Map::new()),
+                    secrets,
+                ))
+            } else {
+                Err(ProviderError::new(Status::GUATIAO_ERR_GONE, "cancelled"))
+            }
+        }
+
+        fn cancelled(&self) -> Result<bool, ProviderError> {
+            Ok(false)
+        }
+    }
+
+    let dir = scratch("signin-readline-cancel");
+    std::fs::write(dir.join("fake-login"), "readline").unwrap();
+    let attempts = Arc::new(Mutex::new(0));
+    let provider = ClaudeAccounts::new(AccountSettings {
+        executable: fake(),
+        login_finish_timeout_ms: 30_000,
+        ..AccountSettings::default()
+    });
+    let started = std::time::Instant::now();
+    let error = provider
+        .login(
+            LoginRequest::new("subscription", dir.to_string_lossy()).timeout_ms(60_000),
+            spawner(&dir),
+            CancelOnRetry {
+                attempts: Arc::clone(&attempts),
+            }
+            .into_object(),
+        )
+        .expect_err("cancelling retry form must end sign-in");
+    assert!(started.elapsed() < Duration::from_secs(8));
+    assert_eq!(*attempts.lock().unwrap(), 2);
+    assert_eq!(error.status, Status::GUATIAO_ERR_GONE, "{error}");
+    assert!(error.message().contains("login cancelled"), "{error}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn an_api_key_and_a_gateway_token_are_not_this_providers_and_every_verb_refuses_them() {
     let dir = scratch("keys-refused");
     let provider = provider();
