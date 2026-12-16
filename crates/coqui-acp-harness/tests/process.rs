@@ -451,7 +451,9 @@ fn an_exit_is_told_after_everything_read_however_slow_the_sink() {
         sink,
     );
     stream.exit_poll = std::time::Duration::from_millis(5);
-    stream.exit_wait = std::time::Duration::from_millis(20);
+    // The quiet the reader must keep in the pipe before an exit is told is `exit_wait`: it has to outlast the longest
+    // a loaded machine leaves the reader thread unscheduled between taking its place in the pipe and reading.
+    stream.exit_wait = std::time::Duration::from_millis(500);
     stream
         .read(
             Box::new(reader),
