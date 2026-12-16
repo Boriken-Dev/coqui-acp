@@ -41,10 +41,14 @@ fn library() -> PathBuf {
         ))
 }
 
+/// A new empty folder for one use: tests run at once in one process, so the name carries a count as well as the
+/// process, and two uses of the same `name` never share a folder.
 fn scratch(name: &str) -> PathBuf {
+    static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "coqui-acp-pi-accounts-{name}-{}",
-        std::process::id()
+        "coqui-acp-pi-accounts-{name}-{}-{}",
+        std::process::id(),
+        MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("a scratch directory");
