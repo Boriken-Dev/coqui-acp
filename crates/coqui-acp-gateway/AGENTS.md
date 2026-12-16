@@ -38,6 +38,7 @@ pub mod account {
 
 ## The account
 
+- Account-kind discovery sets `AccountKindInfo::key` to `true` for `api-gateway`. Hosts can use the flag to identify usage-billed key accounts.
 - Settings are `base_url`, `standards`, and optional `by_standard`. The schema marks the latter two with `x-provides` and `x-by-standard` for `coqui_acp_api::AccountStandards`. Entries in `by_standard` can set `base_url` and `credential` for a named standard. The stored credential is `api_key`. A host can apply it as `auth_token` for a bearer token or `api_key` for a key, according to the standard.
 - The sign-in method `api-gateway` takes the address, standards as comma- or whitespace-separated ids, and optional `addresses` and `credentials` as text of `standard=value` pairs. The key is asked for in the sealed form. Addresses can use HTTP or HTTPS and must have no embedded login. Trailing slashes are dropped.
 - Model listings use the OpenAI API when the grant provides `openai-api`, otherwise the Anthropic API when it provides `anthropic-api`. The provider uses the address for that standard and sends Anthropic credentials as `x-api-key` or an `Authorization` bearer when set to `auth_token`. Requests use the host's HTTP client factory with redirects disabled.
