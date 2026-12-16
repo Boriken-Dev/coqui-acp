@@ -191,6 +191,12 @@ fn models(grant: AccountGrant) -> coqui_acp_api::ModelListing {
 }
 
 #[test]
+fn discovery_marks_the_gateway_as_a_key_account() {
+    let offer = ApiGatewayAccounts.offers().expect("account discovery");
+    assert!(offer.kind(ACCOUNT_KIND).expect("gateway kind").key);
+}
+
+#[test]
 fn the_kind_names_the_property_that_holds_the_standards_and_asks_the_address_a_host_may_send_a_key_to()
  {
     let offer = api_gateway::offer();

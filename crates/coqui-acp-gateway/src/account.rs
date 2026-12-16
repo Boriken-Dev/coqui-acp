@@ -394,7 +394,7 @@ pub fn inputs_schema() -> GValue {
 /// The kind and the sign-in method that make an account of it.
 #[must_use]
 pub fn offer() -> AccountOffer {
-    let mut kind = AccountKindInfo::new(ACCOUNT_KIND, "API gateway");
+    let mut kind = AccountKindInfo::new(ACCOUNT_KIND, "API gateway").key(true);
     kind.description = "An address that speaks one or several of the APIs agents use, and a key for it (a gateway or proxy in front of many models). Every program that takes one of the standards you name runs on it.".to_owned();
     kind.settings = settings_schema();
     kind.endpoints = vec![EndpointSlot::new(MODEL_API).key(BASE_URL)];
