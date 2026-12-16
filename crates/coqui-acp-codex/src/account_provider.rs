@@ -148,19 +148,25 @@ impl CodexAccounts {
         launch
     }
 
-    /// `usage` with the revision it is told at: one more than the last, when what it reads has changed.
+    /// `usage` with the revision it is told at: one more than the last, when what it reads has changed. The time of a
+    /// reading is not part of what it reads: the same limits read a second later keep their revision.
     fn revised(&self, mut usage: AccountUsage) -> AccountUsage {
         let Some(id) = usage.account.clone() else {
             return usage;
         };
         usage.revision = 0;
+        let mut seen = usage.clone();
+        seen.observed_at = 0;
+        for bucket in &mut seen.buckets {
+            bucket.observed_at = 0;
+        }
         let mut reports = self.reports.lock().unwrap_or_else(PoisonError::into_inner);
         let revision = match reports.get(&id) {
-            Some((last, revision)) if *last == usage => *revision,
+            Some((last, revision)) if *last == seen => *revision,
             Some((_, revision)) => revision + 1,
             None => 1,
         };
-        reports.insert(id, (usage.clone(), revision));
+        reports.insert(id, (seen, revision));
         usage.revision = revision;
         usage
     }

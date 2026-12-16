@@ -643,6 +643,17 @@ fn a_logins_plan_windows_are_its_usage() {
     let ids: Vec<&str> = usage.buckets.iter().map(|b| b.id.as_str()).collect();
     assert_eq!(ids, ["codex:five_hour", "codex:weekly"]);
     assert_eq!(usage.revision, 1);
+    // The second reading is made in a later second than the first, so the time each stamps differs.
+    let clock = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("after the epoch")
+            .as_secs()
+    };
+    let first = clock();
+    while clock() == first {
+        std::thread::sleep(Duration::from_millis(10));
+    }
     let again = provider
         .usage(
             AccountUsageQuery::new(grant),
