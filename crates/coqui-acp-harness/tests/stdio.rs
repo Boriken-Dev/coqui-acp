@@ -27,7 +27,7 @@ use coqui_acp_api::{
     ChannelSink, Credentials, Environment, ProcessSpawner, StartRequest, WatchRequest,
 };
 use coqui_acp_harness::LocalSpawner;
-use coqui_acp_harness::stdio::StdioDef;
+use coqui_acp_harness::stdio::{ModelSelection, StdioDef};
 use coqui_acp_harness::stdio::{StdioAccountSettings, StdioAccounts, StdioProvider, StdioSettings};
 use coqui_acp_harness::vendors::{antigravity, grok};
 
@@ -370,7 +370,7 @@ fn a_starts_model_is_an_option_of_grok_and_ignored_by_antigravity() {
 
 // The stand-in uses Antigravity's launch arguments but has its own model advertisement.
 static MODEL_STDIO: StdioDef = StdioDef {
-    model: None,
+    model: Some(ModelSelection::AfterNew),
     ..antigravity::STDIO
 };
 
@@ -393,7 +393,12 @@ fn model_case(advertisement: &str, model: Option<&str>, method: &str, setter: Op
         request = request.model(model);
     }
     let (sender, received) = mpsc::channel();
-    let channel = provider(&MODEL_STDIO)
+    let provider = provider(&MODEL_STDIO);
+    assert_eq!(
+        provider.describe().expect("described").model.as_deref(),
+        Some("sets it after the session starts")
+    );
+    let channel = provider
         .start(
             request.build(),
             LocalSpawner::new().files(&dir).into_object(),

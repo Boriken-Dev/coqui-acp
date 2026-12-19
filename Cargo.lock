@@ -706,6 +706,7 @@ dependencies = [
 name = "coqui-acp-harness"
 version = "0.0.0-alpha.0"
 dependencies = [
+ "agent-client-protocol",
  "apple-native-keyring-store",
  "base64 0.22.1",
  "coqui-acp",

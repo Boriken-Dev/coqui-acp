@@ -43,7 +43,8 @@ mod replay;
 
 pub use account_provider::{StdioAccountSettings, StdioAccounts};
 pub use def::{
-    ExportSession, ImportSession, LoginCheck, ModelFlag, SessionIds, SignIn, StdioDef, no_logins,
+    ExportSession, ImportSession, LoginCheck, ModelFlag, ModelSelection, SessionIds, SignIn,
+    StdioDef, no_logins,
 };
 
 use accounts::{Applied, HarnessDef};
@@ -268,10 +269,12 @@ impl AcpHarness for StdioProvider {
         };
         // The program answers `initialize` itself: nothing is claimed of what it takes beyond the protocol.
         let mut info = HarnessInfo::new(self.def.accounts.name, versions);
-        info.model = self
-            .def
-            .model
-            .map(|model| alloc::format!("passes it to the program as `{}`", model.flag));
+        info.model = self.def.model.map(|selection| match selection {
+            ModelSelection::Flag(flag) => {
+                alloc::format!("passes it to the program as `{}`", flag.flag)
+            }
+            ModelSelection::AfterNew => "sets it after the session starts".into(),
+        });
         Ok(info)
     }
 
@@ -298,7 +301,9 @@ impl AcpHarness for StdioProvider {
             _ => None,
         };
         let mut args: Vec<&str> = self.def.accounts.args.to_vec();
-        if let (Some(model), Some(flag)) = (request.model.as_deref(), self.def.model) {
+        if let (Some(model), Some(ModelSelection::Flag(flag))) =
+            (request.model.as_deref(), self.def.model)
+        {
             let at = flag.at.min(args.len());
             args.splice(at..at, [flag.flag, model]);
         }
@@ -314,6 +319,10 @@ impl AcpHarness for StdioProvider {
             hold,
             replays: Arc::clone(&self.replays),
             session_ids: self.def.session_ids,
+            model: match self.def.model {
+                Some(ModelSelection::AfterNew) => request.model,
+                _ => None,
+            },
         })
     }
 

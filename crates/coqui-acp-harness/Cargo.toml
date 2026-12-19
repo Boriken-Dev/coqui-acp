@@ -42,10 +42,11 @@ keyring = [
     "dep:data-encoding",
 ]
 # The acp_harness kind's spawner on this machine, and Spawn through any host's spawner.
-kind = ["dep:guatiao-serde", "dep:coqui-acp-history"]
+kind = ["dep:guatiao-serde", "dep:coqui-acp-history", "dep:agent-client-protocol", "dep:serde"]
 
 [dependencies]
 coqui-acp-api = { path = "../coqui-acp-api" }
+agent-client-protocol = { workspace = true, optional = true }
 base64.workspace = true
 serde = { workspace = true, optional = true }
 time = { workspace = true, optional = true }

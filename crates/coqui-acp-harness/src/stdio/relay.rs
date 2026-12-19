@@ -1,6 +1,7 @@
 //! One ACP connection to an agent that speaks ACP on its own standard input and output: the host's messages go to the
 //! program a line each, the program's lines come back as messages, and the provider answers for itself only what it
-//! must (a message that is not a request, the working roots).
+//! must (a message that is not a request, the working roots). When the harness takes a model after opening a session,
+//! the relay holds the opening answer while the agent selects it.
 //!
 //! The connection ends the way the kind says: the host's `close` cancels the turns still out, waits for their answers,
 //! ends the program, takes a last look at the account's login file, lets go of the spawner and the keeper, and only then
@@ -14,12 +15,18 @@ use core::time::Duration;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use agent_client_protocol::schema::v1::{
+    JsonRpcMessage, Request, RequestId, SessionConfigId, SessionConfigKind, SessionConfigOption,
+    SessionConfigOptionCategory, SessionConfigSelectOptions, SessionConfigValueId,
+    SetSessionConfigOptionRequest, SetSessionConfigOptionResponse,
+};
 use coqui_acp_api::guatiao::Status;
 use coqui_acp_api::guatiao::library::{Object, ProviderError};
 use coqui_acp_api::{
     Channel, ChannelSink, PathRefusal, ProcessSpawner, READ_LINK_DOWN, READ_TIMED_OUT, SpawnSpec,
     SpawnedProcess, WorkingRoots,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::SessionIds;
@@ -50,6 +57,140 @@ pub(crate) struct Params {
     pub replays: Arc<Replays>,
     /// How the program spells the id of an imported session, when it keeps one under an id made from its UUID.
     pub session_ids: Option<SessionIds>,
+    /// The model to select after each session is opened, if advertised by the program.
+    pub model: Option<String>,
+}
+
+/// An open as the agent sees it, after any session id or replay translation.
+enum Opening {
+    New,
+    Existing(String),
+}
+
+impl Opening {
+    fn from_request(request: &Value) -> Option<Self> {
+        match request.get("method")?.as_str()? {
+            "session/new" => Some(Self::New),
+            "session/load" | "session/resume" => Some(Self::Existing(
+                request.pointer("/params/sessionId")?.as_str()?.to_string(),
+            )),
+            _ => None,
+        }
+    }
+
+    fn session(self, answer: &Value) -> Option<String> {
+        if answer.get("error").is_some() || !answer.get("result")?.is_object() {
+            return None;
+        }
+        match self {
+            Self::New => answer
+                .pointer("/result/sessionId")?
+                .as_str()
+                .map(str::to_owned),
+            Self::Existing(session) => Some(session),
+        }
+    }
+}
+
+// The SDK's schema does not include the legacy models state or session/set_model.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListedModels {
+    available_models: Vec<ListedModel>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListedModel {
+    model_id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetModelRequest<'a> {
+    session_id: &'a str,
+    model_id: &'a str,
+}
+
+#[derive(Clone)]
+enum Selection {
+    Model,
+    Config(SessionConfigId),
+}
+
+impl Selection {
+    /// `None` means no model selector is advertised; an error means the model is absent from its choices.
+    fn advertised(result: &Value, model: &str) -> Result<Option<Self>, ()> {
+        if let Some(models) = result.get("models").filter(|models| !models.is_null()) {
+            let models = ListedModels::deserialize(models).map_err(|_| ())?;
+            return models
+                .available_models
+                .iter()
+                .any(|choice| choice.model_id == model)
+                .then_some(Some(Self::Model))
+                .ok_or(());
+        }
+        let option = result
+            .get("configOptions")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|option| SessionConfigOption::deserialize(option).ok())
+            .find(|option| option.category == Some(SessionConfigOptionCategory::Model));
+        let Some(option) = option else {
+            return Ok(None);
+        };
+        let SessionConfigKind::Select(select) = option.kind else {
+            return Err(());
+        };
+        let listed = match select.options {
+            SessionConfigSelectOptions::Ungrouped(choices) => choices
+                .iter()
+                .any(|choice| choice.value.0.as_ref() == model),
+            SessionConfigSelectOptions::Grouped(groups) => groups
+                .iter()
+                .flat_map(|group| &group.options)
+                .any(|choice| choice.value.0.as_ref() == model),
+            _ => false,
+        };
+        listed.then_some(Some(Self::Config(option.id))).ok_or(())
+    }
+}
+
+/// The host's opening answer, held until the agent answers the relay's own request.
+struct ChangingModel {
+    answer: Value,
+    selection: Selection,
+}
+
+impl ChangingModel {
+    fn finish(mut self, response: &Value, model: &str) -> Value {
+        if let Some(result) = response
+            .get("result")
+            .filter(|_| response.get("error").is_none())
+        {
+            match self.selection {
+                Selection::Model => {
+                    self.answer["result"]["models"]["currentModelId"] =
+                        Value::String(model.to_string());
+                    return self.answer;
+                }
+                Selection::Config(_) => {
+                    // The setter answers the whole list, including any options that changed with the model.
+                    if let Some(options) = result
+                        .get("configOptions")
+                        .filter(|options| options.is_array())
+                        && SetSessionConfigOptionResponse::deserialize(result).is_ok()
+                    {
+                        self.answer["result"]["configOptions"] = options.clone();
+                        return self.answer;
+                    }
+                }
+            }
+        }
+        tracing::warn!(model, "the agent did not confirm the requested model");
+        self.answer
+    }
 }
 
 #[derive(Default)]
@@ -68,6 +209,10 @@ struct State {
     pending: BTreeMap<String, (Value, String)>,
     /// Requests the host sent whose answers the sink has not taken.
     in_flight: usize,
+    /// Requests sent by the host, tracked for model selection and to keep the relay's own request ids distinct.
+    model_requests: BTreeMap<String, Option<Opening>>,
+    model_changes: BTreeMap<String, ChangingModel>,
+    model_unlisted: bool,
     reader_done: bool,
     errors_done: bool,
 }
@@ -84,6 +229,7 @@ struct Shared {
     replays: Arc<Replays>,
     /// The sessions of this connection opened from an import, and their ids.
     mapping: Mutex<Mapping>,
+    model: Option<String>,
 }
 
 impl Shared {
@@ -101,11 +247,124 @@ impl Shared {
         self.changed.notify_all();
     }
 
-    fn write_line(&self, value: &Value) -> Result<(), ProviderError> {
-        let mut line = serde_json::to_vec(value).unwrap_or_default();
+    fn write_line(&self, value: &impl Serialize) -> Result<(), ProviderError> {
+        let mut line = serde_json::to_vec(value).map_err(|_| {
+            ProviderError::new(
+                Status::GUATIAO_ERR_INTERNAL,
+                "the message could not be written",
+            )
+        })?;
         line.push(b'\n');
         let _one = self.input.lock().unwrap_or_else(PoisonError::into_inner);
         self.process.write(&line)
+    }
+
+    fn write_request(
+        &self,
+        id: String,
+        method: &str,
+        params: impl Serialize,
+    ) -> Result<(), ProviderError> {
+        self.write_line(&JsonRpcMessage::wrap(Request {
+            id: RequestId::Str(id),
+            method: method.into(),
+            params: Some(params),
+        }))
+    }
+
+    /// Sends a selection only for an advertised model. `None` means the opening answer waits for the selection reply.
+    fn select_model(&self, answer: Value, session: &str, model: &str) -> Option<Value> {
+        let selection = match Selection::advertised(&answer["result"], model) {
+            Ok(Some(selection)) => selection,
+            Ok(None) => return Some(answer),
+            Err(()) => {
+                let mut state = self.lock();
+                let first = !state.model_unlisted;
+                state.model_unlisted = true;
+                drop(state);
+                if first {
+                    tracing::warn!(model, "the agent did not list the requested model");
+                }
+                return Some(answer);
+            }
+        };
+        let mut state = self.lock();
+        if state.ended {
+            return Some(answer);
+        }
+        let (id, key) = loop {
+            let id = uuid::Uuid::new_v4().to_string();
+            let key = Value::String(id.clone()).to_string();
+            if !state.model_requests.contains_key(&key) && !state.model_changes.contains_key(&key) {
+                break (id, key);
+            }
+        };
+        state.model_changes.insert(
+            key.clone(),
+            ChangingModel {
+                answer,
+                selection: selection.clone(),
+            },
+        );
+        drop(state);
+        let sent = match selection {
+            Selection::Model => self.write_request(
+                id,
+                "session/set_model",
+                SetModelRequest {
+                    session_id: session,
+                    model_id: model,
+                },
+            ),
+            Selection::Config(config_id) => self.write_request(
+                id,
+                "session/set_config_option",
+                SetSessionConfigOptionRequest::new(
+                    session.to_string(),
+                    config_id,
+                    SessionConfigValueId::new(model.to_string()),
+                ),
+            ),
+        };
+        if sent.is_ok() {
+            return None;
+        }
+        tracing::warn!(model, "the agent did not take the requested model");
+        let change = self.lock().model_changes.remove(&key);
+        self.changed.notify_all();
+        change.map(|change| change.answer)
+    }
+
+    /// Resolves any relay-owned answer and translates session ids before exposing a message to the host.
+    fn output(&self, mut value: Value) -> Option<(Value, bool)> {
+        let session = if let Some(model) = self.model.as_deref()
+            && value.get("method").is_none()
+            && let Some(id) = value.get("id").map(Value::to_string)
+        {
+            let mut state = self.lock();
+            if let Some(change) = state.model_changes.remove(&id) {
+                drop(state);
+                self.changed.notify_all();
+                return Some((change.finish(&value, model), true));
+            }
+            state
+                .model_requests
+                .remove(&id)
+                .flatten()
+                .and_then(|open| open.session(&value))
+        } else {
+            None
+        };
+        let changed = self
+            .mapping
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .inbound(&self.replays, &mut value);
+        // The agent's id was captured before translation; the held answer has the host's id.
+        if let (Some(session), Some(model)) = (session, self.model.as_deref()) {
+            value = self.select_model(value, &session, model)?;
+        }
+        Some((value, changed))
     }
 }
 
@@ -260,6 +519,14 @@ impl Channel for Link {
         }
         let verdict = shared.inspect(bytes);
         let request = matches!(verdict, Verdict::Forward { request: true, .. });
+        let model_request = match &verdict {
+            Verdict::Forward {
+                value,
+                request: true,
+                ..
+            } if shared.model.is_some() => value.get("id").map(Value::to_string),
+            _ => None,
+        };
         let mut state = shared.lock();
         loop {
             if state.ended {
@@ -270,7 +537,11 @@ impl Channel for Link {
             }
             // A sink that takes nothing holds the senders back, and so does one that has not taken as many answers as
             // the requests the program may have in hand.
-            if state.outbound.len() < QUEUE && !(request && state.in_flight >= shared.max_requests)
+            if state.outbound.len() < QUEUE
+                && !(request && state.in_flight >= shared.max_requests)
+                && !model_request
+                    .as_ref()
+                    .is_some_and(|id| state.model_changes.contains_key(id))
             {
                 break;
             }
@@ -298,8 +569,16 @@ impl Channel for Link {
                 if let Some((key, id, session)) = prompt {
                     state.pending.insert(key, (id, session));
                 }
+                if let Some(id) = &model_request {
+                    state
+                        .model_requests
+                        .insert(id.clone(), Opening::from_request(&value));
+                }
                 drop(state);
                 if shared.write_line(&value).is_err() {
+                    if let Some(id) = &model_request {
+                        shared.lock().model_requests.remove(id);
+                    }
                     return Err(ProviderError::new(
                         Status::GUATIAO_ERR_GONE,
                         "the agent's program has ended",
@@ -348,15 +627,11 @@ fn read_output(shared: &Shared) {
                 continue;
             }
             // Whatever the program prints that is not one JSON value is not a message.
-            let Ok(mut value) = serde_json::from_slice::<Value>(line) else {
+            let Ok(value) = serde_json::from_slice::<Value>(line) else {
                 continue;
             };
-            let changed = {
-                let mut mapping = shared
-                    .mapping
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner);
-                mapping.inbound(&shared.replays, &mut value)
+            let Some((value, changed)) = shared.output(value) else {
+                continue;
             };
             let line = if changed {
                 value.to_string().into_bytes()
@@ -579,6 +854,7 @@ pub(crate) fn open(params: Params) -> Result<Object<dyn Channel>, ProviderError>
         hold,
         replays,
         session_ids,
+        model,
     } = params;
     let process = match spawner.spawn(spec) {
         Ok(process) => Arc::new(process),
@@ -599,6 +875,7 @@ pub(crate) fn open(params: Params) -> Result<Object<dyn Channel>, ProviderError>
         max_requests,
         replays,
         mapping: Mutex::new(session_ids.map_or_else(Mapping::default, Mapping::keeping)),
+        model,
     });
     let ending = Ending { spawner, hold };
     let started = (|| {
