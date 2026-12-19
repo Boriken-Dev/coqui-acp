@@ -247,6 +247,59 @@ fn a_cache_lifetime_sets_claude_codes_variables_and_default_leaves_them() {
 }
 
 #[test]
+fn a_starts_model_is_the_model_claude_code_is_started_with_over_the_configured_one() {
+    for (configured, asked, expected) in [
+        (None, Some("opus"), Some("--model=opus")),
+        (Some("sonnet"), Some("opus"), Some("--model=opus")),
+        (Some("sonnet"), None, Some("--model=sonnet")),
+        (None, None, None),
+    ] {
+        let dir = scratch("model");
+        let log = dir.join("log.jsonl");
+        let mut builder = StartRequest::builder().environment(
+            [
+                ("CLAUDE_CONFIG_DIR", dir.to_string_lossy().into_owned()),
+                (
+                    "COQUI_ACP_FAKE_CLAUDE_LOG",
+                    log.to_string_lossy().into_owned(),
+                ),
+            ]
+            .into_iter()
+            .collect::<coqui_acp_api::Environment>(),
+        );
+        if let Some(model) = asked {
+            builder = builder.model(model);
+        }
+        let provider = ClaudeProvider::new(ProviderSettings {
+            executable: fake(),
+            model: configured.map(str::to_string),
+            ..ProviderSettings::default()
+        });
+        let (channel, _received) = connect(&provider, builder.build(), &dir);
+        channel.close(0, "");
+        let started = logged(&log);
+        let args: Vec<&str> = started.last().expect("it was started")["args"]
+            .as_array()
+            .expect("arguments")
+            .iter()
+            .filter_map(|arg| arg.as_str())
+            .collect();
+        let models: Vec<&&str> = args
+            .iter()
+            .filter(|arg| arg.starts_with("--model"))
+            .collect();
+        assert_eq!(
+            models.first().map(|arg| **arg),
+            expected,
+            "{configured:?} {asked:?}: {args:?}"
+        );
+        assert!(models.len() <= 1, "{args:?}");
+        drop(channel);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
 fn it_describes_what_it_does_with_the_cache_hint_and_the_usage_it_reports() {
     let info = provider().describe().expect("described");
     assert_eq!(info.versions, vec![1, 2]);

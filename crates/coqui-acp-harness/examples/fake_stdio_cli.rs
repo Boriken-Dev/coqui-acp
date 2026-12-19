@@ -701,7 +701,7 @@ fn main() {
         ["login", rest @ ..] => login(rest),
         ["models"] => models(),
         ["acp", "--login", path] => agy_login(path),
-        ["agent", "stdio"] | ["acp"] => agent(),
+        ["agent", "stdio"] | ["agent", "-m", _, "stdio"] | ["acp"] => agent(),
         ["auth", "list"] => auth_list(),
         ["auth", "login", rest @ ..] => auth_login(rest),
         ["export", "--pure", id] => export(id),

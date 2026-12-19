@@ -117,6 +117,79 @@ fn the_suite_inside() {
     }
 }
 
+/// The model option the session a connection started on `request` opens has chosen.
+fn chosen_model(
+    provider: &CodexProvider,
+    request: coqui_acp_api::StartRequest,
+    dir: &Path,
+) -> String {
+    let (sender, received) = std::sync::mpsc::channel();
+    let channel = provider
+        .start(request, spawner(), Sink(sender).into_object())
+        .expect("it starts");
+    let answer = |id: u64| loop {
+        let bytes = received
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("an answer");
+        let message: serde_json::Value = serde_json::from_slice(&bytes).expect("JSON");
+        if message["id"] == id && message.get("method").is_none() {
+            break message;
+        }
+    };
+    let send =
+        |message: serde_json::Value| channel.send(message.to_string().as_bytes()).expect("taken");
+    send(
+        serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1}}),
+    );
+    answer(1);
+    send(
+        serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": "session/new",
+        "params": {"cwd": dir.to_string_lossy(), "mcpServers": []}}),
+    );
+    let opened = answer(2);
+    channel.close(0, "");
+    let options = opened["result"]["configOptions"]
+        .as_array()
+        .unwrap_or_else(|| panic!("config options in {opened}"));
+    let model = options
+        .iter()
+        .find(|option| option["id"] == "model")
+        .unwrap_or_else(|| panic!("a model option in {opened}"));
+    model["currentValue"].as_str().expect("a value").to_string()
+}
+
+#[test]
+fn a_starts_model_is_the_model_of_the_threads_codex_is_asked_to_start() {
+    for (configured, asked, expected) in [
+        (None, Some("gpt-asked"), "gpt-asked"),
+        (Some("gpt-configured"), Some("gpt-asked"), "gpt-asked"),
+        (Some("gpt-configured"), None, "gpt-configured"),
+    ] {
+        let dir = scratch("model");
+        let home = dir.join("home");
+        std::fs::create_dir_all(&home).expect("a home");
+        let mut builder = coqui_acp_api::StartRequest::builder().environment(
+            [("CODEX_HOME", home.to_string_lossy().into_owned())]
+                .into_iter()
+                .collect::<coqui_acp_api::Environment>(),
+        );
+        if let Some(model) = asked {
+            builder = builder.model(model);
+        }
+        let provider = CodexProvider::new(ProviderSettings {
+            executable: fake(),
+            model: configured.map(str::to_string),
+            ..ProviderSettings::default()
+        });
+        assert_eq!(
+            chosen_model(&provider, builder.build(), &dir),
+            expected,
+            "{configured:?} {asked:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 #[test]
 fn it_says_the_cache_hint_is_ignored_and_that_usage_needs_no_turn() {
     let info = provider().describe().expect("described");

@@ -42,7 +42,9 @@ mod relay;
 mod replay;
 
 pub use account_provider::{StdioAccountSettings, StdioAccounts};
-pub use def::{ExportSession, ImportSession, LoginCheck, SessionIds, SignIn, StdioDef, no_logins};
+pub use def::{
+    ExportSession, ImportSession, LoginCheck, ModelFlag, SessionIds, SignIn, StdioDef, no_logins,
+};
 
 use accounts::{Applied, HarnessDef};
 
@@ -265,7 +267,12 @@ impl AcpHarness for StdioProvider {
             vec![1]
         };
         // The program answers `initialize` itself: nothing is claimed of what it takes beyond the protocol.
-        Ok(HarnessInfo::new(self.def.accounts.name, versions))
+        let mut info = HarnessInfo::new(self.def.accounts.name, versions);
+        info.model = self
+            .def
+            .model
+            .map(|model| alloc::format!("passes it to the program as `{}`", model.flag));
+        Ok(info)
     }
 
     fn accounts(&self) -> Result<AccountCatalog, ProviderError> {
@@ -290,11 +297,12 @@ impl AcpHarness for StdioProvider {
             (Some(grant), Some(applied)) => self.hold(grant, applied, &spawner)?,
             _ => None,
         };
-        let spec = self.spec(
-            request.environment.expose(),
-            applied.as_ref(),
-            self.def.accounts.args,
-        );
+        let mut args: Vec<&str> = self.def.accounts.args.to_vec();
+        if let (Some(model), Some(flag)) = (request.model.as_deref(), self.def.model) {
+            let at = flag.at.min(args.len());
+            args.splice(at..at, [flag.flag, model]);
+        }
+        let spec = self.spec(request.environment.expose(), applied.as_ref(), &args);
         relay::open(relay::Params {
             spawner,
             spec,

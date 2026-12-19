@@ -330,6 +330,39 @@ fn a_key_account_clears_the_other_credentials_and_sets_its_own() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A start's model reaches the program as the harness's own option when it has one, and is ignored, as `describe` says,
+/// when it has none.
+#[test]
+fn a_starts_model_is_an_option_of_grok_and_ignored_by_antigravity() {
+    for (def, expected, said) in [
+        (
+            &grok::STDIO,
+            serde_json::json!(["agent", "-m", "grok-asked", "stdio"]),
+            true,
+        ),
+        (&antigravity::STDIO, serde_json::json!(["acp"]), false),
+    ] {
+        let dir = scratch("model");
+        let log = dir.join("fake.log");
+        let environment: Environment = [("COQUI_ACP_FAKE_STDIO_LOG", log.to_str().expect("text"))]
+            .into_iter()
+            .collect();
+        let request = StartRequest::builder()
+            .environment(environment)
+            .model("grok-asked")
+            .build();
+        let provider = provider(def);
+        assert_eq!(
+            provider.describe().expect("described").model.is_some(),
+            said
+        );
+        start_and_close(&provider, request, &dir);
+        let entries = logged(&log);
+        assert_eq!(entries.last().expect("a start")["args"], expected);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 fn names_without(entry: &serde_json::Value, name: &str) -> bool {
     !names_of(entry).iter().any(|n| {
         if cfg!(windows) {

@@ -228,7 +228,7 @@ fn sandbox_of(word: Option<&str>) -> &'static str {
 fn opened(thread: &Value, params: &Value) -> Value {
     json!({
         "thread": thread,
-        "model": MODEL,
+        "model": params["model"].as_str().unwrap_or(MODEL),
         "reasoningEffort": "low",
         "cwd": thread["cwd"],
         "approvalPolicy": params["approvalPolicy"].as_str().unwrap_or("untrusted"),

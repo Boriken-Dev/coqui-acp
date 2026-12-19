@@ -234,6 +234,93 @@ impl ProcessSpawner for Remote {
     }
 }
 
+/// Starts a connection on `request`, opens one session in `dir` and closes it, so that the stand-in has logged its start.
+fn open_session(provider: &PiProvider, request: StartRequest, dir: &std::path::Path) {
+    let (sender, received) = mpsc::channel();
+    let channel = provider
+        .start(request, spawner(), Sink(sender).into_object())
+        .expect("it starts");
+    let answer = |id: u64| loop {
+        let message = received
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("an answer");
+        if message["id"] == id && message.get("method").is_none() {
+            break message;
+        }
+    };
+    channel
+        .send(
+            serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1}})
+                .to_string()
+                .as_bytes(),
+        )
+        .expect("taken");
+    answer(1);
+    channel
+        .send(
+            serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": "session/new",
+                "params": {"cwd": dir.to_string_lossy(), "mcpServers": []}})
+            .to_string()
+            .as_bytes(),
+        )
+        .expect("taken");
+    let opened = answer(2);
+    assert!(opened["result"]["sessionId"].is_string(), "{opened}");
+    channel.close(0, "");
+}
+
+#[test]
+fn a_starts_model_is_the_model_pi_is_started_with_over_the_configured_one() {
+    for (configured, asked, expected) in [
+        (None, Some("stub/stub-fast"), Some("stub/stub-fast")),
+        (
+            Some("stub/stub-think"),
+            Some("stub/stub-fast"),
+            Some("stub/stub-fast"),
+        ),
+        (Some("stub/stub-think"), None, Some("stub/stub-think")),
+        (None, None, None),
+    ] {
+        let dir = scratch("model");
+        let log = dir.join("start.jsonl");
+        let mut builder = StartRequest::builder().environment(
+            [
+                ("PI_CODING_AGENT_DIR", dir.to_string_lossy().into_owned()),
+                ("COQUI_ACP_FAKE_PI_LOG", log.to_string_lossy().into_owned()),
+            ]
+            .into_iter()
+            .collect::<coqui_acp_api::Environment>(),
+        );
+        if let Some(model) = asked {
+            builder = builder.model(model);
+        }
+        let provider = PiProvider::new(ProviderSettings {
+            executable: fake(),
+            model: configured.map(str::to_string),
+            // The scratch directory lies under the home this test runs in.
+            allow_credential_roots: true,
+            ..ProviderSettings::default()
+        });
+        open_session(&provider, builder.build(), &dir);
+        let text = std::fs::read_to_string(&log).expect("the stand-in logged its start");
+        let started: serde_json::Value =
+            serde_json::from_str(text.lines().last().expect("a start")).expect("a log line");
+        let args: Vec<&str> = started["args"]
+            .as_array()
+            .expect("arguments")
+            .iter()
+            .filter_map(|arg| arg.as_str())
+            .collect();
+        let at = args.iter().position(|arg| *arg == "--model");
+        assert_eq!(
+            at.map(|at| args[at + 1]),
+            expected,
+            "{configured:?} {asked:?}: {args:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 #[test]
 fn a_spawner_that_runs_programs_elsewhere_is_refused_because_the_gate_is_a_local_file() {
     let (sender, _received) = mpsc::channel();

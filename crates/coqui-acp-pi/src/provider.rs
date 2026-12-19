@@ -308,6 +308,7 @@ impl AcpHarness for PiProvider {
         // A session's record is Pi's own, in its agent directory, not tied to what a connection was held to.
         info.resumes_wider = true;
         info.usage = agent.usage();
+        info.model = Some("passes it to Pi as --model, as provider/id".to_string());
         info.cache_lifetime = Some(
             "ignored: this provider passes Pi no setting for how long its prompt cache lives"
                 .to_string(),
@@ -331,6 +332,9 @@ impl AcpHarness for PiProvider {
         Self::local(&spawner)?;
         self.extensions_ok()?;
         let mut launch = self.launch(request.environment.expose());
+        if let Some(model) = request.model {
+            launch.model = Some(model);
+        }
         let spawner = Arc::new(spawner);
         let hold = self.apply(request.account.as_ref(), &spawner, &mut launch)?;
         let mut settings = self.settings.connection.serving();

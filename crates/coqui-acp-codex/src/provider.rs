@@ -269,6 +269,9 @@ impl AcpHarness for CodexProvider {
         let mut info = HarnessInfo::new("Codex", self.settings.connection.versions());
         info.takes = takes_of(&agent.takes());
         info.accounts = Some(AccountsLink::new(ACCOUNT_PROVIDER).sharing(["executable"]));
+        info.model = Some(
+            "gives it to Codex's app server as the model of each thread it starts".to_string(),
+        );
         if !self.settings.client_mcp_servers {
             info.takes.mcp_http = false;
             info.takes.mcp_sse = false;
@@ -296,6 +299,9 @@ impl AcpHarness for CodexProvider {
             self.launch(request.environment.expose(), &request.requirements)?;
         if let Some(why) = refusal {
             return Err(unsupported(&why));
+        }
+        if let Some(model) = request.model {
+            launch.model = Some(model);
         }
         let spawner = Arc::new(spawner);
         let applying = self.apply(request.account.as_ref(), &spawner, &mut launch)?;

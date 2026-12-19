@@ -31,7 +31,7 @@ use crate::stdio::accounts::{
     AcceptDef, Credential, Endpoint, HarnessDef, KindDef, Setting, SlotDef,
 };
 use crate::stdio::login::{self, Ctx};
-use crate::stdio::{StdioAccountSettings, StdioDef, StdioSettings};
+use crate::stdio::{ModelFlag, StdioAccountSettings, StdioDef, StdioSettings};
 
 /// The kind of a login made by `grok login`, kept in `auth.json`.
 pub const LOGIN: &str = "grok-login";
@@ -303,6 +303,8 @@ fn signed_in(environment: &Environment, _wait: Duration) -> SignedInCheck {
 pub static STDIO: StdioDef = StdioDef {
     accounts: &DEF,
     signed_in,
+    // `grok agent -m MODEL stdio`: the option belongs to `agent`, which `stdio` follows.
+    model: Some(ModelFlag { at: 1, flag: "-m" }),
     accounts_description: "Signs in to Grok, renews and watches its logins, and says its accounts report no plan usage.",
     logins,
     sign_in: Some(sign_in),

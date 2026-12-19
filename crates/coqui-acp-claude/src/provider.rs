@@ -344,6 +344,7 @@ impl AcpHarness for ClaudeProvider {
             CacheLifetime::Short,
             CacheLifetime::Long,
         ];
+        info.model = Some("passes it to Claude Code as --model".to_string());
         info.accounts = Some(AccountsLink::new(ACCOUNT_PROVIDER).sharing(["executable"]));
         Ok(info)
     }
@@ -365,6 +366,9 @@ impl AcpHarness for ClaudeProvider {
         )?;
         if let Some(why) = refusal {
             return Err(unsupported(&why));
+        }
+        if let Some(model) = request.model {
+            launch.model = Some(model);
         }
         let spawner = Arc::new(spawner);
         let files = Files::new(Arc::clone(&spawner));
