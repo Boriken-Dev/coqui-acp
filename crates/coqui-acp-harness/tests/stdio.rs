@@ -12,6 +12,11 @@ use std::process::Command;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use coqui_acp::sdk::schema::ProtocolVersion;
+use coqui_acp::sdk::schema::v1::{
+    InitializeRequest, JsonRpcMessage, LoadSessionRequest, NewSessionRequest, Request, RequestId,
+    ResumeSessionRequest,
+};
 #[cfg(feature = "antigravity")]
 use coqui_acp_api::LoginPrompter;
 use coqui_acp_api::contract::{AccountContract, Contract};
@@ -360,6 +365,189 @@ fn a_starts_model_is_an_option_of_grok_and_ignored_by_antigravity() {
         let entries = logged(&log);
         assert_eq!(entries.last().expect("a start")["args"], expected);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+// The stand-in uses Antigravity's launch arguments but has its own model advertisement.
+static MODEL_STDIO: StdioDef = StdioDef {
+    model: None,
+    ..antigravity::STDIO
+};
+
+fn model_case(advertisement: &str, model: Option<&str>, method: &str, setter: Option<&str>) {
+    let dir =
+        scratch(&format!("model-{advertisement}-{model:?}-{method}").replace(['/', '"'], "-"));
+    let log = dir.join("model.log");
+    let store = dir.join("opencode").join("fixture");
+    std::fs::create_dir_all(&store).expect("fixture store");
+    std::fs::write(store.join("ses_model.json"), "{}").expect("a session fixture");
+    let environment: Environment = [
+        ("COQUI_ACP_FAKE_MODEL_STATE", advertisement),
+        ("COQUI_ACP_FAKE_MODEL_LOG", log.to_str().expect("text")),
+        ("XDG_DATA_HOME", dir.to_str().expect("text")),
+    ]
+    .into_iter()
+    .collect();
+    let mut request = StartRequest::builder().environment(environment);
+    if let Some(model) = model {
+        request = request.model(model);
+    }
+    let (sender, received) = mpsc::channel();
+    let channel = provider(&MODEL_STDIO)
+        .start(
+            request.build(),
+            LocalSpawner::new().files(&dir).into_object(),
+            Sink(sender).into_object(),
+        )
+        .expect("it starts");
+    let send = |id: i64, method: &str, params: serde_json::Value| {
+        let request = JsonRpcMessage::wrap(Request {
+            id: RequestId::Number(id),
+            method: method.into(),
+            params: Some(params),
+        });
+        channel
+            .send(&serde_json::to_vec(&request).expect("request"))
+            .expect("taken");
+    };
+    let receive = |id| {
+        let answer = received
+            .recv_timeout(Duration::from_secs(30))
+            .expect("an answer");
+        assert_eq!(answer["id"], id, "{answer}");
+        assert!(answer.get("error").is_none(), "{answer}");
+        answer
+    };
+    let initialize =
+        serde_json::to_value(InitializeRequest::new(ProtocolVersion::V1)).expect("initialize");
+    send(1, "initialize", initialize.clone());
+    receive(1);
+    let params = match method {
+        "session/new" => serde_json::to_value(NewSessionRequest::new(&dir)),
+        "session/load" => serde_json::to_value(LoadSessionRequest::new("ses_model", &dir)),
+        "session/resume" => serde_json::to_value(ResumeSessionRequest::new("ses_model", &dir)),
+        _ => unreachable!(),
+    }
+    .expect("session open");
+    send(2, method, params);
+    let answer = receive(2);
+    let result = &answer["result"];
+    let session = if method == "session/new" {
+        result["sessionId"].as_str().expect("session id")
+    } else {
+        "ses_model"
+    };
+    let expected = if setter.is_some() {
+        "chosen"
+    } else {
+        "default"
+    };
+    if matches!(advertisement, "models" | "both") {
+        assert_eq!(result["models"]["currentModelId"], expected, "{answer}");
+    }
+    if matches!(advertisement, "config" | "grouped") {
+        assert_eq!(
+            result["configOptions"][1]["currentValue"], expected,
+            "{answer}"
+        );
+        assert_eq!(
+            result["configOptions"][0]["currentValue"],
+            setter.is_some(),
+            "{answer}"
+        );
+    }
+    if let Some(setter) = setter {
+        let requests = logged(&log);
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0]["method"], setter);
+        assert_eq!(requests[0]["params"]["sessionId"], session);
+        if setter == "session/set_model" {
+            assert_eq!(requests[0]["params"]["modelId"], "chosen");
+        } else {
+            assert_eq!(requests[0]["params"]["configId"], "picker");
+            assert_eq!(requests[0]["params"]["value"], "chosen");
+        }
+    }
+    // A later request also proves the internal response never escapes to the host.
+    send(3, "initialize", initialize);
+    receive(3);
+    if setter.is_none() {
+        assert!(!log.exists(), "an unwanted selection was sent");
+    }
+    channel.close(0, "");
+    drop(channel);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn after_new_selects_an_advertised_model() {
+    model_case(
+        "models",
+        Some("chosen"),
+        "session/new",
+        Some("session/set_model"),
+    );
+}
+
+#[test]
+fn after_new_selects_a_model_config_option() {
+    model_case(
+        "config",
+        Some("chosen"),
+        "session/new",
+        Some("session/set_config_option"),
+    );
+}
+
+#[test]
+fn after_new_selects_a_grouped_model_config_option() {
+    model_case(
+        "grouped",
+        Some("chosen"),
+        "session/new",
+        Some("session/set_config_option"),
+    );
+}
+
+#[test]
+fn after_new_prefers_models_to_config_options() {
+    model_case(
+        "both",
+        Some("chosen"),
+        "session/new",
+        Some("session/set_model"),
+    );
+}
+
+#[test]
+fn after_new_leaves_an_unlisted_model_alone() {
+    for advertisement in ["models", "config"] {
+        model_case(advertisement, Some("missing"), "session/new", None);
+    }
+}
+
+#[test]
+fn after_new_leaves_the_model_alone_when_none_is_requested() {
+    for advertisement in ["models", "config"] {
+        model_case(advertisement, None, "session/new", None);
+    }
+}
+
+#[test]
+fn after_new_leaves_a_session_without_model_advertising_alone() {
+    model_case("none", Some("chosen"), "session/new", None);
+}
+
+#[test]
+fn after_new_also_selects_models_on_load_and_resume() {
+    for method in ["session/load", "session/resume"] {
+        model_case("models", Some("chosen"), method, Some("session/set_model"));
+        model_case(
+            "config",
+            Some("chosen"),
+            method,
+            Some("session/set_config_option"),
+        );
     }
 }
 

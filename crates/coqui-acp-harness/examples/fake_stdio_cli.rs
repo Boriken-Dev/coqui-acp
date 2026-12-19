@@ -22,6 +22,8 @@
 //!
 //! `COQUI_ACP_FAKE_STDIO_LOG` names a file each start appends to: one line of JSON with the arguments and the names
 //! (never the values) of the environment, and the values of the two directory variables and of the endpoint variables.
+//! `COQUI_ACP_FAKE_MODEL_STATE` selects `models`, `config`, `grouped`, or `both` for the session's model advertisement;
+//! `COQUI_ACP_FAKE_MODEL_LOG` records each model selection request before it is answered.
 
 #![allow(
     clippy::std_instead_of_core,
@@ -35,6 +37,10 @@ use std::path::PathBuf;
 use std::process::exit;
 use std::time::Duration;
 
+use coqui_acp::sdk::schema::v1::{
+    SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectGroup,
+    SessionConfigSelectOption, SetSessionConfigOptionRequest, SetSessionConfigOptionResponse,
+};
 use serde_json::{Value, json};
 
 const DIRECTORY_VARIABLES: [&str; 3] = ["GROK_HOME", "PI_CODING_AGENT_DIR", "XDG_DATA_HOME"];
@@ -546,6 +552,52 @@ struct Asked {
     session: String,
 }
 
+fn config_options(current: &'static str, grouped: bool) -> Vec<SessionConfigOption> {
+    let choices = vec![
+        SessionConfigSelectOption::new("default", "Default"),
+        SessionConfigSelectOption::new("chosen", "Chosen"),
+    ];
+    let options = if grouped {
+        SessionConfigOption::select(
+            "picker",
+            "Model",
+            current,
+            vec![SessionConfigSelectGroup::new(
+                "provider", "Provider", choices,
+            )],
+        )
+    } else {
+        SessionConfigOption::select("picker", "Model", current, choices)
+    };
+    vec![
+        SessionConfigOption::boolean("other", "Other", current == "chosen"),
+        options.category(SessionConfigOptionCategory::Model),
+    ]
+}
+
+fn advertise_model(result: &mut Value, advertisement: &str) {
+    if matches!(advertisement, "models" | "both") {
+        // The SDK's schema does not include the legacy models state.
+        result["models"] = serde_json::from_str(r#"{"currentModelId":"default","availableModels":[{"modelId":"default","name":"Default"},{"modelId":"chosen","name":"Chosen"}]}"#).expect("model fixture");
+    }
+    if matches!(advertisement, "config" | "grouped" | "both") {
+        result["configOptions"] =
+            serde_json::to_value(config_options("default", advertisement == "grouped"))
+                .expect("config options");
+    }
+}
+
+fn log_model_request(message: &Value) {
+    if let Some(path) = std::env::var_os("COQUI_ACP_FAKE_MODEL_LOG") {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .expect("model log");
+        writeln!(file, "{message}").expect("model request logged");
+    }
+}
+
 fn agent() -> ! {
     // The directory variables name where the harness keeps its state: it must be there.
     for name in DIRECTORY_VARIABLES {
@@ -554,6 +606,7 @@ fn agent() -> ! {
     let mut waiting: Vec<(Value, String)> = Vec::new();
     let mut asked: BTreeMap<String, Asked> = BTreeMap::new();
     let mut permissions = 0u64;
+    let advertisement = std::env::var("COQUI_ACP_FAKE_MODEL_STATE").unwrap_or_default();
     let stdin = std::io::stdin();
     for line in stdin.lock().lines() {
         let Ok(line) = line else { break };
@@ -625,16 +678,47 @@ fn agent() -> ! {
                                 chunk(id, turn[1].as_str().unwrap_or_default());
                             }
                         }
-                        reply(json!({}));
+                        let mut result = Value::Object(serde_json::Map::new());
+                        advertise_model(&mut result, &advertisement);
+                        reply(result);
                     }
                     None => fail(-32602, "Session not found"),
                 }
             }
             "session/new" => {
                 if params["cwd"].is_string() {
-                    reply(json!({"sessionId": fresh()}));
+                    let mut result = json!({"sessionId": fresh()});
+                    advertise_model(&mut result, &advertisement);
+                    reply(result);
                 } else {
                     fail(-32602, "cwd is not text");
+                }
+            }
+            "session/set_model" => {
+                log_model_request(&message);
+                if params["modelId"] == "chosen" {
+                    reply(Value::Object(serde_json::Map::new()));
+                } else {
+                    fail(-32602, "model not listed");
+                }
+            }
+            "session/set_config_option" => {
+                log_model_request(&message);
+                let request: SetSessionConfigOptionRequest =
+                    serde_json::from_value(params.clone()).expect("config request");
+                if request.config_id.0.as_ref() == "picker"
+                    && request
+                        .value
+                        .as_value_id()
+                        .is_some_and(|value| value.0.as_ref() == "chosen")
+                {
+                    let result = SetSessionConfigOptionResponse::new(config_options(
+                        "chosen",
+                        advertisement == "grouped",
+                    ));
+                    reply(serde_json::to_value(result).expect("config response"));
+                } else {
+                    fail(-32602, "config value not listed");
                 }
             }
             "session/prompt" => {
