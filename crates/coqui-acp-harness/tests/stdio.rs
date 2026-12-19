@@ -29,7 +29,7 @@ use coqui_acp_api::{
 use coqui_acp_harness::LocalSpawner;
 use coqui_acp_harness::stdio::{ModelSelection, StdioDef};
 use coqui_acp_harness::stdio::{StdioAccountSettings, StdioAccounts, StdioProvider, StdioSettings};
-use coqui_acp_harness::vendors::{antigravity, grok};
+use coqui_acp_harness::vendors::{antigravity, grok, opencode};
 
 /// The credential the contract suite grants, which no argument list or environment may carry.
 const CANARY: &str = "coqui-acp-contract-canary-6b1d";
@@ -336,16 +336,16 @@ fn a_key_account_clears_the_other_credentials_and_sets_its_own() {
 }
 
 /// A start's model reaches the program as the harness's own option when it has one, and is ignored, as `describe` says,
-/// when it has none.
+/// when it has none; Antigravity sets it after `session/new` from what the program advertises.
 #[test]
-fn a_starts_model_is_an_option_of_grok_and_ignored_by_antigravity() {
+fn a_starts_model_is_an_option_of_grok_and_ignored_by_opencode() {
     for (def, expected, said) in [
         (
             &grok::STDIO,
             serde_json::json!(["agent", "-m", "grok-asked", "stdio"]),
             true,
         ),
-        (&antigravity::STDIO, serde_json::json!(["acp"]), false),
+        (&opencode::STDIO, serde_json::json!(["acp"]), false),
     ] {
         let dir = scratch("model");
         let log = dir.join("fake.log");

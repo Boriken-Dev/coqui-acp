@@ -83,8 +83,8 @@ fn signed_in(_environment: &Environment, _wait: Duration) -> SignedInCheck {
 pub static STDIO: StdioDef = StdioDef {
     accounts: &DEF,
     signed_in,
-    // `agy acp` has no option for a model: a start's model is ignored.
-    model: None,
+    // `agy acp` has no launch option for a model; it advertises the models in its `session/new` answer.
+    model: Some(crate::stdio::ModelSelection::AfterNew),
     accounts_description: "Antigravity keeps its own login.",
     logins: alloc::vec::Vec::new,
     sign_in: None,
