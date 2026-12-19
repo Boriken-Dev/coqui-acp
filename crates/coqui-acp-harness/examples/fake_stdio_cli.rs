@@ -23,6 +23,8 @@
 //! `COQUI_ACP_FAKE_STDIO_LOG` names a file each start appends to: one line of JSON with the arguments and the names
 //! (never the values) of the environment, and the values of the two directory variables and of the endpoint variables.
 //! `COQUI_ACP_FAKE_MODEL_STATE` selects `models`, `config`, `grouped`, or `both` for the session's model advertisement;
+//! `COQUI_ACP_FAKE_NEW_ANSWER` names a JSON file whose object `session/new` answers, with a fresh `sessionId`, and with it
+//! `session/set_model` accepts any id;
 //! `COQUI_ACP_FAKE_MODEL_LOG` records each model selection request before it is answered.
 
 #![allow(
@@ -688,6 +690,13 @@ fn agent() -> ! {
             "session/new" => {
                 if params["cwd"].is_string() {
                     let mut result = json!({"sessionId": fresh()});
+                    if let Some(path) = std::env::var_os("COQUI_ACP_FAKE_NEW_ANSWER") {
+                        let text = std::fs::read_to_string(path).expect("recorded answer");
+                        let mut recorded: Value =
+                            serde_json::from_str(&text).expect("recorded answer is JSON");
+                        recorded["sessionId"] = result["sessionId"].clone();
+                        result = recorded;
+                    }
                     advertise_model(&mut result, &advertisement);
                     reply(result);
                 } else {
@@ -696,7 +705,9 @@ fn agent() -> ! {
             }
             "session/set_model" => {
                 log_model_request(&message);
-                if params["modelId"] == "chosen" {
+                if params["modelId"] == "chosen"
+                    || std::env::var_os("COQUI_ACP_FAKE_NEW_ANSWER").is_some()
+                {
                     reply(Value::Object(serde_json::Map::new()));
                 } else {
                     fail(-32602, "model not listed");

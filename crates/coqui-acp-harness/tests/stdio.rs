@@ -841,3 +841,75 @@ fn what_is_applied_is_held_as_a_secret() {
     );
     assert!(!format!("{applied:?}").contains("grok-key-value-3f9a"));
 }
+
+/// Antigravity's own definition, given a recorded `session/new` answer of `agy acp`, which advertises both `models` and a
+/// `model` option: the start's effort-qualified model goes out as `session/set_model`, and the client sees it current.
+#[test]
+fn antigravity_sets_the_model_after_session_new_from_its_recorded_answer() {
+    let dir = scratch("agy-recorded");
+    let log = dir.join("model.log");
+    let answer =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/agy-1.6.0/session_new.json");
+    let environment: Environment = [
+        ("COQUI_ACP_FAKE_NEW_ANSWER", answer.to_str().expect("text")),
+        ("COQUI_ACP_FAKE_MODEL_LOG", log.to_str().expect("text")),
+    ]
+    .into_iter()
+    .collect();
+    let request = StartRequest::builder()
+        .environment(environment)
+        .model("claude-sonnet-5-5-high")
+        .build();
+    let (sender, received) = mpsc::channel();
+    let provider = provider(&antigravity::STDIO);
+    assert_eq!(
+        provider.describe().expect("described").model.as_deref(),
+        Some("sets it after the session starts")
+    );
+    let channel = provider
+        .start(
+            request,
+            LocalSpawner::new().files(&dir).into_object(),
+            Sink(sender).into_object(),
+        )
+        .expect("it starts");
+    let send = |id: i64, method: &str, params: serde_json::Value| {
+        let request = JsonRpcMessage::wrap(Request {
+            id: RequestId::Number(id),
+            method: method.into(),
+            params: Some(params),
+        });
+        channel
+            .send(&serde_json::to_vec(&request).expect("request"))
+            .expect("taken");
+    };
+    let receive = |id| {
+        let answer = received
+            .recv_timeout(Duration::from_secs(30))
+            .expect("an answer");
+        assert_eq!(answer["id"], id, "{answer}");
+        assert!(answer.get("error").is_none(), "{answer}");
+        answer
+    };
+    send(
+        1,
+        "initialize",
+        serde_json::to_value(InitializeRequest::new(ProtocolVersion::V1)).expect("initialize"),
+    );
+    receive(1);
+    send(
+        2,
+        "session/new",
+        serde_json::to_value(NewSessionRequest::new(&dir)).expect("session/new"),
+    );
+    let result = receive(2)["result"].clone();
+    assert_eq!(result["models"]["currentModelId"], "claude-sonnet-5-5-high");
+    let requests = logged(&log);
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert_eq!(requests[0]["method"], "session/set_model");
+    assert_eq!(requests[0]["params"]["modelId"], "claude-sonnet-5-5-high");
+    assert_eq!(requests[0]["params"]["sessionId"], result["sessionId"]);
+    channel.close(0, "");
+    drop(channel);
+    let _ = std::fs::remove_dir_all(&dir);
+}
