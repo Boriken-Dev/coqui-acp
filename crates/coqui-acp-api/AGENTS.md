@@ -157,8 +157,9 @@ What a host sends (`StartRequest`, `Requirement`, `SessionQuery`, `SessionImport
     pub requirements: Vec<Requirement>,     // what the connection is held to; each name once
     pub account: Option<AccountGrant>,      // the account to run on; its `id` is echoed into every usage report, never interpreted
     pub cache_lifetime: CacheLifetime,      // how long the prompt cache should live; Default
+    pub model: Option<String>,              // the model every session starts on, in the harness's own spelling, over its configured one; absent: the provider's own
 }
-StartRequest::new();  StartRequest::builder() -> StartRequestBuilder   // .environment(env) .working_root(r) .requirement(r) .account(grant) .cache_lifetime(l) .build()
+StartRequest::new();  StartRequest::builder() -> StartRequestBuilder   // .environment(env) .working_root(r) .requirement(r) .account(grant) .cache_lifetime(l) .model(m) .build()
 #[non_exhaustive] pub enum CacheLifetime { Default, Off, Short, Long }   // "default" "off" "short" "long"; the harness's own, no cache, about five minutes, about an hour
 
 #[non_exhaustive] pub struct Requirement { pub name: String, pub value: Option<Value> }
@@ -177,6 +178,7 @@ Environment::new(); .insert(name, value); .get(name); .iter(); .names(); .len();
 
 #[non_exhaustive] pub struct HarnessInfo { pub title: String, pub versions: Vec<u16>, pub takes: Takes, pub resumes_wider: bool,
     pub usage: UsageSupport, pub cache_lifetime: Option<String>, pub cache_choices: Vec<CacheLifetime>,
+    pub model: Option<String> /* what the harness does with `StartRequest::model`; absent: ignored */,
     pub accounts: Option<AccountsLink> }   // the lifetimes beyond Default it honours (a host names them); the account provider that makes its accounts
 HarnessInfo::new(title, versions)
 #[non_exhaustive] pub struct AccountsLink { pub provider: String /* the `account_provider` id, such as `claude_accounts` */, pub shared_settings: Vec<String> /* keys of the harness's settings the account provider is configured with the same values of */ }   AccountsLink::new(provider).sharing(keys)
@@ -218,6 +220,8 @@ pub const REPLAYED_AS_PROMPT: &str  // "replayed_as_prompt"
 `HarnessInfo::usage`: what the harness can report through ACP (`UsageSupport { sources, spend, needs_turn }`; empty `sources` is none), which `initialize` agrees with: a harness that reports any advertises the usage capability, one that reports none does not. `needs_turn` is true for a harness that learns its usage only during a turn (Claude Code): `_coqui_acp/usage` then answers what the connection last saw, a host keeps a timed retry instead of polling, and the capability carries `"needs_turn": true` (absent means false). False means a read re-reads the account, so a host may poll it (Codex). `needs_session` is true for a harness whose figures come from the process a session starts and need no turn (Antigravity): with a session open a read re-reads, with none it answers what the connection last saw and starts nothing, and the capability carries `"needs_session": true` (absent means false).
 
 `cache_lifetime` (`HarnessInfo`) says in a sentence what the harness does with `StartRequest::cache_lifetime` (Claude Code sets `CLAUDE_CODE_PROMPT_CACHE_TTL` and `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`); absent, it has no such control and ignores the hint. `cache_choices` names the lifetimes beyond `Default` it honours (Claude Code: Off, Short, Long); empty, none, and a host offers only those, under names of its own. `Off` is a value an older provider does not read, so a host sends it only to a provider that lists it. The hint never refuses a start.
+
+`model` (`HarnessInfo`) says in a sentence how the harness takes `StartRequest::model` (Claude Code and Pi `--model`, Codex the `model` of each `thread/start`, Grok `grok agent -m MODEL stdio`); absent, it has no way to take a model at start and ignores it (Antigravity's `agy acp` and OpenCode's `opencode acp` have no such option measured).
 
 `resumes_wider`: a session held to requirements can be reopened (`session/load` or `session/resume`) on a later connection started with fewer, and then has what that connection allows. A host that changes what a session may do starts a new connection with the new requirements and reopens the session there.
 

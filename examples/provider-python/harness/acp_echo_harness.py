@@ -52,7 +52,7 @@ HOSTS = ("network",)
 WORDS = ("sandboxed_scripts", "only_skills")
 
 #: The keys a request may have: one it does not declare is refused, never dropped.
-START_KEYS = {"environment", "working_roots", "requirements", "account", "cache_lifetime"}
+START_KEYS = {"environment", "working_roots", "requirements", "account", "cache_lifetime", "model"}
 IMPORT_KEYS = {"session_id", "working_directory", "history", "environment", "account"}
 EXPORT_KEYS = {"session_id", "working_directory", "environment", "account", "after", "max_bytes"}
 

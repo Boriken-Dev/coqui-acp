@@ -116,6 +116,13 @@
         },
         "description": "How long the model's prompt cache should live, when the harness has such a control.",
         "default": "default"
+      },
+      "model": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The model every session of the connection starts on, in the harness's own spelling, over the provider's configured model. Absent: the provider's own. A harness with no way to take a model at start ignores it and says so in [`HarnessInfo::model`]."
       }
     },
     "additionalProperties": false
@@ -651,6 +658,13 @@
         },
         "description": "The lifetimes beyond [`CacheLifetime::Default`] the harness honours; empty when the hint is ignored. A host offers these and no others, under names of its own.",
         "default": []
+      },
+      "model": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "What the harness does with [`StartRequest::model`], in a sentence for people (the flag it passes, say); absent when it has no way to take a model at start and ignores it."
       },
       "accounts": {
         "type": [

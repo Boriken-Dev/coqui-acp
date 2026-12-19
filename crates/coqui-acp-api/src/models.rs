@@ -94,6 +94,9 @@ pub struct HarnessInfo {
     /// ignored. A host offers these and no others, under names of its own.
     #[map(default)]
     pub cache_choices: Vec<CacheLifetime>,
+    /// What the harness does with [`StartRequest::model`], in a sentence for people (the flag it
+    /// passes, say); absent when it has no way to take a model at start and ignores it.
+    pub model: Option<String>,
     /// The account provider that signs people in to this harness's accounts, when there is one.
     /// A host reads it where it would otherwise have to guess the provider's id from the harness's.
     pub accounts: Option<AccountsLink>,
@@ -149,6 +152,7 @@ impl HarnessInfo {
             usage: UsageSupport::none(),
             cache_lifetime: None,
             cache_choices: Vec::new(),
+            model: None,
             accounts: None,
         }
     }
@@ -178,6 +182,10 @@ pub struct StartRequest {
     /// How long the model's prompt cache should live, when the harness has such a control.
     #[map(default)]
     pub cache_lifetime: CacheLifetime,
+    /// The model every session of the connection starts on, in the harness's own spelling, over
+    /// the provider's configured model. Absent: the provider's own. A harness with no way to take
+    /// a model at start ignores it and says so in [`HarnessInfo::model`].
+    pub model: Option<String>,
 }
 
 /// How long a connection's prompt cache should live: a hint a harness applies when it has a
@@ -245,6 +253,12 @@ impl StartRequestBuilder {
     /// How long the prompt cache should live.
     pub const fn cache_lifetime(mut self, lifetime: CacheLifetime) -> Self {
         self.0.cache_lifetime = lifetime;
+        self
+    }
+
+    /// The model every session of the connection starts on.
+    pub fn model(mut self, model: impl Into<String>) -> Self {
+        self.0.model = Some(model.into());
         self
     }
 

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `coqui-acp-api`: `StartRequest::model` (`.model(m)` on the builder) and `HarnessInfo::model`: a connection starts its sessions on the model the request names, over the provider's configured one, and `describe` says how the harness takes it, or nothing when it ignores it. `coqui-acp-claude` and `coqui-acp-pi` pass it as `--model`, `coqui-acp-codex` as the `model` of each `thread/start`, and Grok's stdio provider as `grok agent -m MODEL stdio` (new `StdioDef::model`, `ModelFlag`); Antigravity and OpenCode have no such option and ignore it.
 - `coqui-acp-api` adds the requirement `mcp_only` (`Narrowing::McpOnly`, `MCP_ONLY`): the agent has no built-in tool and calls only the tools of the MCP servers its host gives it. `coqui-acp-claude` holds it with `--tools=`, `--strict-mcp-config`, `--setting-sources=user` (new `ClaudeLaunch::tools`), `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`; `coqui-acp-codex` refuses it with the reason, like every other requirement it cannot hold.
 
 - `coqui-acp-api` adds `AccountStandards` to read the standards an account provides from its settings and the per-standard endpoint and credential overrides. The account contract checks providers that declare `x-provides`.
