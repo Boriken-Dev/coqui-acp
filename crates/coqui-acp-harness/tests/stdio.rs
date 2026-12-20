@@ -335,37 +335,28 @@ fn a_key_account_clears_the_other_credentials_and_sets_its_own() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A start's model reaches the program as the harness's own option when it has one, and is ignored, as `describe` says,
-/// when it has none; Antigravity sets it after `session/new` from what the program advertises.
+/// A start's model reaches the program as the harness's own option when it has one; Antigravity and OpenCode set it
+/// after `session/new` from what the program advertises.
 #[test]
-fn a_starts_model_is_an_option_of_grok_and_ignored_by_opencode() {
-    for (def, expected, said) in [
-        (
-            &grok::STDIO,
-            serde_json::json!(["agent", "-m", "grok-asked", "stdio"]),
-            true,
-        ),
-        (&opencode::STDIO, serde_json::json!(["acp"]), false),
-    ] {
-        let dir = scratch("model");
-        let log = dir.join("fake.log");
-        let environment: Environment = [("COQUI_ACP_FAKE_STDIO_LOG", log.to_str().expect("text"))]
-            .into_iter()
-            .collect();
-        let request = StartRequest::builder()
-            .environment(environment)
-            .model("grok-asked")
-            .build();
-        let provider = provider(def);
-        assert_eq!(
-            provider.describe().expect("described").model.is_some(),
-            said
-        );
-        start_and_close(&provider, request, &dir);
-        let entries = logged(&log);
-        assert_eq!(entries.last().expect("a start")["args"], expected);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+fn a_starts_model_is_an_option_of_grok() {
+    let dir = scratch("model");
+    let log = dir.join("fake.log");
+    let environment: Environment = [("COQUI_ACP_FAKE_STDIO_LOG", log.to_str().expect("text"))]
+        .into_iter()
+        .collect();
+    let request = StartRequest::builder()
+        .environment(environment)
+        .model("grok-asked")
+        .build();
+    let provider = provider(&grok::STDIO);
+    assert!(provider.describe().expect("described").model.is_some());
+    start_and_close(&provider, request, &dir);
+    let entries = logged(&log);
+    assert_eq!(
+        entries.last().expect("a start")["args"],
+        serde_json::json!(["agent", "-m", "grok-asked", "stdio"])
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // The stand-in uses Antigravity's launch arguments but has its own model advertisement.
@@ -908,6 +899,88 @@ fn antigravity_sets_the_model_after_session_new_from_its_recorded_answer() {
     assert_eq!(requests.len(), 1, "{requests:?}");
     assert_eq!(requests[0]["method"], "session/set_model");
     assert_eq!(requests[0]["params"]["modelId"], "claude-sonnet-5-5-high");
+    assert_eq!(requests[0]["params"]["sessionId"], result["sessionId"]);
+    channel.close(0, "");
+    drop(channel);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// OpenCode's own definition, given a recorded `session/new` answer of `opencode acp`, which advertises a `model` option
+/// and no `models`: the start's model goes out as `session/set_config_option`, and the client sees it current with the
+/// options the setter answered.
+#[test]
+fn opencode_sets_the_model_after_session_new_from_its_recorded_answer() {
+    let dir = scratch("opencode-recorded");
+    let log = dir.join("model.log");
+    let answer = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/opencode-2.6.6/session_new.json");
+    let environment: Environment = [
+        ("COQUI_ACP_FAKE_NEW_ANSWER", answer.to_str().expect("text")),
+        ("COQUI_ACP_FAKE_MODEL_LOG", log.to_str().expect("text")),
+    ]
+    .into_iter()
+    .collect();
+    let request = StartRequest::builder()
+        .environment(environment)
+        .model("opencode/hy4-flash-free")
+        .build();
+    let (sender, received) = mpsc::channel();
+    let provider = provider(&opencode::STDIO);
+    assert_eq!(
+        provider.describe().expect("described").model.as_deref(),
+        Some("sets it after the session starts")
+    );
+    let channel = provider
+        .start(
+            request,
+            LocalSpawner::new().files(&dir).into_object(),
+            Sink(sender).into_object(),
+        )
+        .expect("it starts");
+    let send = |id: i64, method: &str, params: serde_json::Value| {
+        let request = JsonRpcMessage::wrap(Request {
+            id: RequestId::Number(id),
+            method: method.into(),
+            params: Some(params),
+        });
+        channel
+            .send(&serde_json::to_vec(&request).expect("request"))
+            .expect("taken");
+    };
+    let receive = |id| {
+        let answer = received
+            .recv_timeout(Duration::from_secs(30))
+            .expect("an answer");
+        assert_eq!(answer["id"], id, "{answer}");
+        assert!(answer.get("error").is_none(), "{answer}");
+        answer
+    };
+    send(
+        1,
+        "initialize",
+        serde_json::to_value(InitializeRequest::new(ProtocolVersion::V1)).expect("initialize"),
+    );
+    receive(1);
+    send(
+        2,
+        "session/new",
+        serde_json::to_value(NewSessionRequest::new(&dir)).expect("session/new"),
+    );
+    let result = receive(2)["result"].clone();
+    let options = result["configOptions"].as_array().expect("options");
+    let current = |id: &str| {
+        options
+            .iter()
+            .find(|option| option["id"] == id)
+            .map(|option| option["currentValue"].clone())
+    };
+    assert_eq!(current("model"), Some("opencode/hy4-flash-free".into()));
+    assert!(current("effort").is_some(), "{options:?}");
+    let requests = logged(&log);
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert_eq!(requests[0]["method"], "session/set_config_option");
+    assert_eq!(requests[0]["params"]["configId"], "model");
+    assert_eq!(requests[0]["params"]["value"], "opencode/hy4-flash-free");
     assert_eq!(requests[0]["params"]["sessionId"], result["sessionId"]);
     channel.close(0, "");
     drop(channel);

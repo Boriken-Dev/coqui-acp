@@ -24,7 +24,7 @@
 //! (never the values) of the environment, and the values of the two directory variables and of the endpoint variables.
 //! `COQUI_ACP_FAKE_MODEL_STATE` selects `models`, `config`, `grouped`, or `both` for the session's model advertisement;
 //! `COQUI_ACP_FAKE_NEW_ANSWER` names a JSON file whose object `session/new` answers, with a fresh `sessionId`, and with it
-//! `session/set_model` accepts any id;
+//! `session/set_model` accepts any id and `session/set_config_option` sets any option of the answer, adding an `effort` option;
 //! `COQUI_ACP_FAKE_MODEL_LOG` records each model selection request before it is answered.
 
 #![allow(
@@ -609,6 +609,7 @@ fn agent() -> ! {
     let mut asked: BTreeMap<String, Asked> = BTreeMap::new();
     let mut permissions = 0u64;
     let advertisement = std::env::var("COQUI_ACP_FAKE_MODEL_STATE").unwrap_or_default();
+    let mut recorded_options: Option<Vec<Value>> = None;
     let stdin = std::io::stdin();
     for line in stdin.lock().lines() {
         let Ok(line) = line else { break };
@@ -695,6 +696,7 @@ fn agent() -> ! {
                         let mut recorded: Value =
                             serde_json::from_str(&text).expect("recorded answer is JSON");
                         recorded["sessionId"] = result["sessionId"].clone();
+                        recorded_options = recorded["configOptions"].as_array().cloned();
                         result = recorded;
                     }
                     advertise_model(&mut result, &advertisement);
@@ -717,7 +719,28 @@ fn agent() -> ! {
                 log_model_request(&message);
                 let request: SetSessionConfigOptionRequest =
                     serde_json::from_value(params.clone()).expect("config request");
-                if request.config_id.0.as_ref() == "picker"
+                if let Some(options) = recorded_options.as_mut() {
+                    // A recorded answer: the chosen value becomes current, and the option the agent adds once a model
+                    // is chosen (`effort`) appears.
+                    let value = params["value"].as_str().unwrap_or_default().to_owned();
+                    for option in options.iter_mut() {
+                        if option["id"] == params["configId"] {
+                            option["currentValue"] = Value::String(value.clone());
+                        }
+                    }
+                    if !options.iter().any(|option| option["id"] == "effort") {
+                        options.push(json!({
+                            "id": "effort", "name": "Effort", "category": "thought_level", "type": "select",
+                            "currentValue": "medium",
+                            "options": [
+                                {"value": "low", "name": "Low"},
+                                {"value": "medium", "name": "Medium"},
+                                {"value": "high", "name": "High"}
+                            ]
+                        }));
+                    }
+                    reply(json!({"configOptions": options}));
+                } else if request.config_id.0.as_ref() == "picker"
                     && request
                         .value
                         .as_value_id()

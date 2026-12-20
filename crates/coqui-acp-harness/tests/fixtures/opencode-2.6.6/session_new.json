@@ -1,0 +1,22 @@
+{
+  "sessionId": "00000000-0000-4000-8000-000000000000",
+  "configOptions": [
+    {
+      "id": "model", "name": "Model", "category": "model", "type": "select",
+      "currentValue": "opencode/big-pickle",
+      "options": [
+        {"value": "opencode/big-pickle", "name": "OpenCode Zen/Big Pickle"},
+        {"value": "opencode/hy4-flash-free", "name": "OpenCode Zen/HY4 Flash Free"},
+        {"value": "opencode/nemotron-4-free", "name": "OpenCode Zen/Nemotron 4 Free"}
+      ]
+    },
+    {
+      "id": "mode", "name": "Mode", "category": "mode", "type": "select",
+      "currentValue": "build",
+      "options": [
+        {"value": "build", "name": "build"},
+        {"value": "plan", "name": "plan"}
+      ]
+    }
+  ]
+}
