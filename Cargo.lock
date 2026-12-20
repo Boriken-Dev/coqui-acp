@@ -81,7 +81,7 @@ dependencies = [
 [[package]]
 name = "agentic-host"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/agentic-host?rev=26aaf5976d1316baf536e86024c3f62d6dcf97ae#26aaf5976d1316baf536e86024c3f62d6dcf97ae"
+source = "git+https://github.com/Boriken-Dev/agentic-host?rev=aa567289e26209a96fc5b594ecd97bd34f690075#aa567289e26209a96fc5b594ecd97bd34f690075"
 dependencies = [
  "guatiao",
 ]
@@ -1259,7 +1259,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1492,7 +1492,7 @@ dependencies = [
 [[package]]
 name = "guatiao"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=8cd80cf6ffac9bde25077475d1e4b83349550f6b#8cd80cf6ffac9bde25077475d1e4b83349550f6b"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=d9f211598cd37beda86e292fec5b62f920f9840c#d9f211598cd37beda86e292fec5b62f920f9840c"
 dependencies = [
  "guatiao-derive",
  "libloading",
@@ -1504,7 +1504,7 @@ dependencies = [
 [[package]]
 name = "guatiao-channel"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=8cd80cf6ffac9bde25077475d1e4b83349550f6b#8cd80cf6ffac9bde25077475d1e4b83349550f6b"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=d9f211598cd37beda86e292fec5b62f920f9840c#d9f211598cd37beda86e292fec5b62f920f9840c"
 dependencies = [
  "guatiao",
 ]
@@ -1512,7 +1512,7 @@ dependencies = [
 [[package]]
 name = "guatiao-derive"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=8cd80cf6ffac9bde25077475d1e4b83349550f6b#8cd80cf6ffac9bde25077475d1e4b83349550f6b"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=d9f211598cd37beda86e292fec5b62f920f9840c#d9f211598cd37beda86e292fec5b62f920f9840c"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1522,7 +1522,7 @@ dependencies = [
 [[package]]
 name = "guatiao-serde"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=8cd80cf6ffac9bde25077475d1e4b83349550f6b#8cd80cf6ffac9bde25077475d1e4b83349550f6b"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=d9f211598cd37beda86e292fec5b62f920f9840c#d9f211598cd37beda86e292fec5b62f920f9840c"
 dependencies = [
  "guatiao",
  "serde",
@@ -2314,7 +2314,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2678,7 +2678,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3028,7 +3028,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
