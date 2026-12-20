@@ -19,7 +19,7 @@ use agentic_host::spawner::{
     FileInfo, HarnessNotice, LinkState, ProcessExit, ProcessSpawner, READ_TIMED_OUT, SecretBytes,
     SpawnedProcess, SpawnerInfo, TerminalSize,
 };
-use agentic_host::{Environment, EnvironmentInfo, SpawnSpec, unsupported, vocab};
+use agentic_host::{Environment, EnvironmentInfo, SpawnSpec, vocab};
 
 use crate::lock;
 
@@ -223,11 +223,15 @@ impl Directory for MemDir {
     }
 
     fn remove_dir(&self, _relative: &str) -> Result<(), ProviderError> {
-        Err(unsupported("the stand-in removes no folders"))
+        Err(ProviderError::unsupported(
+            "the stand-in removes no folders",
+        ))
     }
 
     fn remove_dir_all(&self, _relative: &str) -> Result<(), ProviderError> {
-        Err(unsupported("the stand-in removes no folders"))
+        Err(ProviderError::unsupported(
+            "the stand-in removes no folders",
+        ))
     }
 
     fn remove_file(&self, relative: &str) -> Result<(), ProviderError> {
@@ -258,11 +262,11 @@ impl Directory for MemDir {
         _link: &str,
         _to_directory: bool,
     ) -> Result<(), ProviderError> {
-        Err(unsupported("the stand-in makes no links"))
+        Err(ProviderError::unsupported("the stand-in makes no links"))
     }
 
     fn read_link(&self, _relative: &str) -> Result<String, ProviderError> {
-        Err(unsupported("the stand-in makes no links"))
+        Err(ProviderError::unsupported("the stand-in makes no links"))
     }
 
     fn set_times(
@@ -645,7 +649,9 @@ impl ProcessSpawner for Spawner {
         _bytes: Secret<SecretBytes>,
         _private: bool,
     ) -> Result<(), ProviderError> {
-        Err(unsupported("the stand-in keeps no private files"))
+        Err(ProviderError::unsupported(
+            "the stand-in keeps no private files",
+        ))
     }
 
     fn read_file(
@@ -653,15 +659,21 @@ impl ProcessSpawner for Spawner {
         _path: &str,
         _max_bytes: u64,
     ) -> Result<Secret<SecretBytes>, ProviderError> {
-        Err(unsupported("the stand-in keeps no private files"))
+        Err(ProviderError::unsupported(
+            "the stand-in keeps no private files",
+        ))
     }
 
     fn file_info(&self, _path: &str) -> Result<Option<FileInfo>, ProviderError> {
-        Err(unsupported("the stand-in keeps no private files"))
+        Err(ProviderError::unsupported(
+            "the stand-in keeps no private files",
+        ))
     }
 
     fn remove_file(&self, _path: &str) -> Result<(), ProviderError> {
-        Err(unsupported("the stand-in keeps no private files"))
+        Err(ProviderError::unsupported(
+            "the stand-in keeps no private files",
+        ))
     }
 
     fn notice(&self, _notice: HarnessNotice) -> Result<(), ProviderError> {
@@ -798,7 +810,9 @@ impl Environment for MemoryEnvironment {
 
     fn spawner(&self) -> Result<Object<dyn ProcessSpawner>, ProviderError> {
         if lock(&self.info).spawner.is_none() {
-            return Err(unsupported("this environment runs no programs"));
+            return Err(ProviderError::unsupported(
+                "this environment runs no programs",
+            ));
         }
         Ok(Spawner {
             mem: Arc::clone(&self.mem),
@@ -808,7 +822,9 @@ impl Environment for MemoryEnvironment {
 
     fn open_dir(&self, path: &str) -> Result<Object<dyn Directory>, ProviderError> {
         if lock(&self.info).files.is_none() {
-            return Err(unsupported("this environment serves no files"));
+            return Err(ProviderError::unsupported(
+                "this environment serves no files",
+            ));
         }
         let at = join("/", path)?;
         if !self.mem.is_dir(&at) {
@@ -830,6 +846,6 @@ impl Environment for MemoryEnvironment {
         lock(&self.capability_answer)
             .clone()
             .map(CallAnswer::new)
-            .ok_or_else(|| unsupported("the stand-in offers no capability"))
+            .ok_or_else(|| ProviderError::unsupported("the stand-in offers no capability"))
     }
 }
