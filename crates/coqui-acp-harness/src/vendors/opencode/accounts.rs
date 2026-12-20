@@ -276,8 +276,8 @@ fn signed_in(environment: &Environment, _wait: Duration) -> SignedInCheck {
 pub static STDIO: StdioDef = StdioDef {
     accounts: &DEF,
     signed_in,
-    // `opencode acp` was not measured to take a model: a start's model is ignored.
-    model: None,
+    // `opencode acp` has no launch option for a model; it advertises a `model` option in its `session/new` answer.
+    model: Some(crate::stdio::ModelSelection::AfterNew),
     accounts_description: "Makes an OpenCode account from a provider's key, watches the sign-in OpenCode keeps in `auth.json`, and says its accounts report no plan usage.",
     logins,
     sign_in: Some(sign_in),
