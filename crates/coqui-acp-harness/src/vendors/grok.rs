@@ -435,10 +435,6 @@ impl Seen {
     }
 }
 
-fn internal(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_INTERNAL, why)
-}
-
 fn code_text(exit: &Exit) -> alloc::string::String {
     exit.code.map_or_else(
         || "was ended".to_string(),
@@ -468,14 +464,14 @@ fn browser_or_device(
     let mut seen = Seen::default();
     let exit = child.run(ctx, |line| seen.line(ctx, line, device))?;
     if exit.code != Some(0) {
-        return Err(internal(&alloc::format!(
+        return Err(ProviderError::internal(&alloc::format!(
             "`grok login` {}",
             code_text(&exit)
         )));
     }
     let text = ctx
         .read_settled(AUTH_FILE)
-        .map_err(|_| internal("`grok login` wrote no login file"))?;
+        .map_err(|_| ProviderError::internal("`grok login` wrote no login file"))?;
     let checked = check(ctx, program, dir)?;
     // `grok models` may have renewed the login: the newer copy is the one to keep.
     let text = ctx.read_settled(AUTH_FILE).unwrap_or(text);

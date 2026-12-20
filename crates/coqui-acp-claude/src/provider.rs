@@ -290,10 +290,6 @@ fn narrow(
     Ok(None)
 }
 
-fn unsupported(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_UNSUPPORTED, why)
-}
-
 /// What a call that applies an account holds: the account's files and who hears of them.
 struct Applying {
     hold: Option<Hold>,
@@ -365,7 +361,7 @@ impl AcpHarness for ClaudeProvider {
             &request.requirements,
         )?;
         if let Some(why) = refusal {
-            return Err(unsupported(&why));
+            return Err(ProviderError::unsupported(&why));
         }
         if let Some(model) = request.model {
             launch.model = Some(model);
@@ -438,7 +434,7 @@ impl AcpHarness for ClaudeProvider {
         #[cfg(not(feature = "history"))]
         {
             drop(spawner);
-            Err(unsupported(
+            Err(ProviderError::unsupported(
                 "this provider does not import a session into Claude Code yet",
             ))
         }
@@ -459,7 +455,7 @@ impl AcpHarness for ClaudeProvider {
         #[cfg(not(feature = "history"))]
         {
             drop(spawner);
-            Err(unsupported(
+            Err(ProviderError::unsupported(
                 "this provider does not export a Claude Code session yet",
             ))
         }

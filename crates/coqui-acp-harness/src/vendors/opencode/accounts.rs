@@ -346,10 +346,6 @@ pub fn logins() -> Vec<LoginMethodInfo> {
     vec![own_key, code, key]
 }
 
-fn bad(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_BAD_VALUE, why)
-}
-
 fn launch(program: &str, args: &[&str], dir: &str) -> Launch {
     let mut launch = Launch::new(program)
         .args(args.iter().copied())
@@ -372,7 +368,9 @@ fn typed_key(ctx: &Ctx<'_>, form: LoginForm) -> Result<alloc::string::String, Pr
         .unwrap_or_default()
         .to_string();
     if key.trim().is_empty() || key.chars().any(char::is_control) {
-        return Err(bad("login refused: no usable key was given"));
+        return Err(ProviderError::bad_value(
+            "login refused: no usable key was given",
+        ));
     }
     Ok(key)
 }
@@ -445,10 +443,6 @@ fn percent_decoded(text: &str) -> alloc::string::String {
     alloc::string::String::from_utf8_lossy(&out).into_owned()
 }
 
-fn internal(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_INTERNAL, why)
-}
-
 /// What one line of `opencode auth login` says, as far as a sign-in answers it.
 #[derive(Debug, PartialEq, Eq)]
 enum Said {
@@ -518,7 +512,7 @@ impl Shown {
                 if !url.starts_with("https://")
                     || url.chars().any(|c| c.is_whitespace() || c.is_control())
                 {
-                    return Err(internal(
+                    return Err(ProviderError::internal(
                         "OpenCode printed a page that is not an https address",
                     ));
                 }
@@ -530,7 +524,7 @@ impl Shown {
                 let key = typed_key(ctx, key_form())?;
                 input
                     .write(alloc::format!("{key}\r").as_bytes())
-                    .map_err(|_| internal("OpenCode no longer reads its input"))?;
+                    .map_err(|_| ProviderError::internal("OpenCode no longer reads its input"))?;
             }
             Said::Key | Said::Nothing => {}
         }
@@ -569,13 +563,13 @@ fn provider_login(
             .error
             .map(|error| alloc::format!(": {}", reason(&error, &[])))
             .unwrap_or_default();
-        return Err(bad(&alloc::format!(
+        return Err(ProviderError::bad_value(&alloc::format!(
             "login refused: `opencode auth login` ended without a sign-in{why}"
         )));
     }
     let text = ctx
         .read_settled(AUTH_FILE)
-        .map_err(|_| internal("`opencode auth login` wrote no sign-in file"))?;
+        .map_err(|_| ProviderError::internal("`opencode auth login` wrote no sign-in file"))?;
     let mut outcome = LoginOutcome::new(LOGIN, login::one("auth_json", &text));
     // Whether the provider accepts it is not known without a model turn.
     outcome.checked = false;
@@ -611,8 +605,9 @@ pub fn sign_in(
     let dir = request.state_dir.clone();
     match request.method.as_str() {
         "api-key" => {
-            let variable = text("variable")
-                .ok_or_else(|| bad("login refused: the variable the key is for is missing"))?;
+            let variable = text("variable").ok_or_else(|| {
+                ProviderError::bad_value("login refused: the variable the key is for is missing")
+            })?;
             check_variable_name(&variable)?;
             login::run(spawner, prompter, request.timeout_ms, move |ctx| {
                 api_key(ctx, &variable)
@@ -622,14 +617,18 @@ pub fn sign_in(
             let provider = text("provider")
                 .filter(|provider| argument(provider, 64))
                 .ok_or_else(|| {
-                    bad("login refused: the provider is missing or not an id or a name")
+                    ProviderError::bad_value(
+                        "login refused: the provider is missing or not an id or a name",
+                    )
                 })?;
             let method = text("method").filter(|method| !method.trim().is_empty());
             if method
                 .as_deref()
                 .is_some_and(|method| !argument(method, 80))
             {
-                return Err(bad("login refused: the login method is not a label"));
+                return Err(ProviderError::bad_value(
+                    "login refused: the login method is not a label",
+                ));
             }
             login::run(spawner, prompter, request.timeout_ms, move |ctx| {
                 provider_login(ctx, &program, &dir, &provider, method.as_deref())

@@ -35,10 +35,6 @@ fn outside() -> ProviderError {
     )
 }
 
-fn failed(what: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_INTERNAL, what)
-}
-
 /// Whether `name` is one a Windows device answers to, with or without an extension.
 fn is_device(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or(name).trim_end();
@@ -158,7 +154,8 @@ impl PrivateDir {
     pub fn write(&self, path: &str, bytes: &[u8], private: bool) -> Result<(), ProviderError> {
         let full = self.locate(path)?;
         let parent = full.parent().ok_or_else(outside)?;
-        std::fs::create_dir_all(parent).map_err(|_| failed("cannot make the directory"))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|_| ProviderError::internal("cannot make the directory"))?;
         let base = self.base()?;
         if !std::fs::canonicalize(parent)
             .map_err(|_| outside())?
@@ -197,15 +194,16 @@ impl PrivateDir {
         }
         let mut file = options
             .open(&temp)
-            .map_err(|_| failed("cannot write the file"))?;
+            .map_err(|_| ProviderError::internal("cannot write the file"))?;
         let done = (|| {
             let inside = std::fs::canonicalize(&temp).map_err(|_| outside())?;
             if !inside.starts_with(base) {
                 return Err(outside());
             }
             file.write_all(bytes)
-                .map_err(|_| failed("cannot write the file"))?;
-            std::fs::rename(&temp, full).map_err(|_| failed("cannot write the file"))
+                .map_err(|_| ProviderError::internal("cannot write the file"))?;
+            std::fs::rename(&temp, full)
+                .map_err(|_| ProviderError::internal("cannot write the file"))
         })();
         if done.is_err() {
             let _ = std::fs::remove_file(&temp);
@@ -227,15 +225,15 @@ impl PrivateDir {
             .create(true)
             .truncate(false)
             .open(full)
-            .map_err(|_| failed("cannot write the file"))?;
+            .map_err(|_| ProviderError::internal("cannot write the file"))?;
         let meta = file
             .metadata()
-            .map_err(|_| failed("cannot write the file"))?;
+            .map_err(|_| ProviderError::internal("cannot write the file"))?;
         self.opened(full, &meta)?;
         file.set_len(0)
-            .map_err(|_| failed("cannot write the file"))?;
+            .map_err(|_| ProviderError::internal("cannot write the file"))?;
         file.write_all(bytes)
-            .map_err(|_| failed("cannot write the file"))
+            .map_err(|_| ProviderError::internal("cannot write the file"))
     }
 
     /// The content of `path`, at most `max_bytes`.
@@ -257,7 +255,7 @@ impl PrivateDir {
         let mut bytes = Vec::new();
         file.take(max_bytes.saturating_add(1))
             .read_to_end(&mut bytes)
-            .map_err(|_| failed("cannot read the file"))?;
+            .map_err(|_| ProviderError::internal("cannot read the file"))?;
         if bytes.len() as u64 > max_bytes {
             return Err(ProviderError::new(
                 Status::GUATIAO_ERR_BAD_VALUE,
@@ -310,7 +308,7 @@ impl PrivateDir {
                         Err(e)
                     }
                 })
-                .map_err(|e| failed(&e.to_string())),
+                .map_err(|e| ProviderError::internal(&e.to_string())),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             _ => Err(outside()),
         }

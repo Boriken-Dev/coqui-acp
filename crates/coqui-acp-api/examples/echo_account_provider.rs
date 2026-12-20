@@ -153,10 +153,6 @@ fn credential() -> Value {
     json!({"type": "string", "writeOnly": true, "x-sensitive": true})
 }
 
-fn bad(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_BAD_VALUE, why)
-}
-
 /// What the echo makes.
 fn offer(settings: &EchoSettings) -> AccountOffer {
     let url = json!({"type": "string", "format": "uri"});
@@ -310,7 +306,7 @@ fn check_id(grant: &AccountGrant) -> Result<(), ProviderError> {
     if is_account_id(&grant.id) {
         Ok(())
     } else {
-        Err(bad(
+        Err(ProviderError::bad_value(
             "an account id is 1 to 128 bytes with no control character",
         ))
     }
@@ -323,21 +319,25 @@ fn read_grant(
     spawner: &Object<dyn ProcessSpawner>,
 ) -> Result<(), ProviderError> {
     if !is_account_id(&grant.id) {
-        return Err(bad(
+        return Err(ProviderError::bad_value(
             "an account id is 1 to 128 bytes with no control character",
         ));
     }
     if offer.kind(&grant.kind).is_none() {
-        return Err(bad("the echo makes no account of that kind"));
+        return Err(ProviderError::bad_value(
+            "the echo makes no account of that kind",
+        ));
     }
     let settings = plain(&grant.settings);
     let Some(entries) = settings.as_object() else {
-        return Err(bad("the settings are not an object"));
+        return Err(ProviderError::bad_value("the settings are not an object"));
     };
     for (key, value) in entries {
         let url = value.as_str().is_some_and(coqui_acp_api::is_http_url);
         if key != "base_url" || !url {
-            return Err(bad("the settings do not fit the kind's schema"));
+            return Err(ProviderError::bad_value(
+                "the settings do not fit the kind's schema",
+            ));
         }
     }
     let held = grant.credentials.expose();
@@ -347,13 +347,15 @@ fn read_grant(
         "api_key"
     };
     if held.len() != 1 || held.get(wanted).is_none_or(str::is_empty) {
-        return Err(bad(
+        return Err(ProviderError::bad_value(
             "a credential is missing, or one the kind does not take was given",
         ));
     }
     if grant.kind == FILE_KIND {
         if grant.state_dir.is_none() {
-            return Err(bad("this kind needs a directory and none was granted"));
+            return Err(ProviderError::bad_value(
+                "this kind needs a directory and none was granted",
+            ));
         }
         if !spawner.describe()?.files {
             return Err(ProviderError::new(
@@ -542,7 +544,7 @@ fn run_login(
             })),
         )
     };
-    let refused = |why: &str| bad(&format!("login refused: {why}"));
+    let refused = |why: &str| ProviderError::bad_value(&format!("login refused: {why}"));
     let outcome = match method {
         "scripted" => {
             signing.prompt(|p| p.say("Signing in as the echo does"))?;
@@ -628,7 +630,7 @@ impl AccountProvider for EchoAccounts {
 
     fn provides(&self, account: AccountRef) -> Result<Vec<String>, ProviderError> {
         if !is_account_id(&account.id) {
-            return Err(bad(
+            return Err(ProviderError::bad_value(
                 "an account id is 1 to 128 bytes with no control character",
             ));
         }
@@ -641,7 +643,7 @@ impl AccountProvider for EchoAccounts {
         offer(&self.settings)
             .kind(kind)
             .map(|info| info.provides.clone())
-            .ok_or_else(|| bad("the echo makes no account of that kind"))
+            .ok_or_else(|| ProviderError::bad_value("the echo makes no account of that kind"))
     }
 
     fn login(
@@ -661,7 +663,9 @@ impl AccountProvider for EchoAccounts {
             .iter()
             .any(|m| m.id == request.method)
         {
-            return Err(bad("the echo has no such login method"));
+            return Err(ProviderError::bad_value(
+                "the echo has no such login method",
+            ));
         }
         let deadline = Instant::now() + Duration::from_millis(request.timeout_ms);
         let spawner = Arc::new(spawner);

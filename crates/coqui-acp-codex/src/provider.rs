@@ -197,10 +197,6 @@ fn narrow(requirements: &[Requirement]) -> Result<Option<String>, ProviderError>
     }))
 }
 
-fn unsupported(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_UNSUPPORTED, why)
-}
-
 /// What a call that applies an account holds: the account's files and who hears of them.
 struct Applying {
     hold: Option<Hold>,
@@ -298,7 +294,7 @@ impl AcpHarness for CodexProvider {
         let (mut launch, refusal) =
             self.launch(request.environment.expose(), &request.requirements)?;
         if let Some(why) = refusal {
-            return Err(unsupported(&why));
+            return Err(ProviderError::unsupported(&why));
         }
         if let Some(model) = request.model {
             launch.model = Some(model);
@@ -371,7 +367,7 @@ impl AcpHarness for CodexProvider {
         #[cfg(not(feature = "history"))]
         {
             drop(spawner);
-            Err(unsupported(
+            Err(ProviderError::unsupported(
                 "this provider does not import a session into Codex yet",
             ))
         }
@@ -392,7 +388,7 @@ impl AcpHarness for CodexProvider {
         #[cfg(not(feature = "history"))]
         {
             drop(spawner);
-            Err(unsupported(
+            Err(ProviderError::unsupported(
                 "this provider does not export a Codex thread yet",
             ))
         }

@@ -21,7 +21,7 @@ use coqui_acp_api::{
 use coqui_acp_harness::ThroughSpawner;
 use coqui_acp_harness::account::{Accounts, Files, SecretText, rfc3339_ms};
 use coqui_acp_harness::cli::{Cli, Next, address_in, host_of, plain, run};
-use coqui_acp_harness::login::{Job, asked, gone, reason, supervise};
+use coqui_acp_harness::login::{Job, asked, reason, supervise};
 use coqui_acp_harness::process::Launch;
 use coqui_acp_harness::provider::{settings_as, track};
 use serde_json::Value;
@@ -49,10 +49,6 @@ const OUTPUT: usize = 1 << 16;
 
 fn failure(status: Status, why: &str) -> ProviderError {
     ProviderError::new(status, why)
-}
-
-fn internal(why: &str) -> ProviderError {
-    failure(Status::GUATIAO_ERR_INTERNAL, why)
 }
 
 /// A command line of Claude Code for the account commands: every credential variable removed, then `set`.
@@ -86,10 +82,12 @@ pub(crate) fn status(
     let done = match job {
         Some(job) => job.run(spawn, &launch, None, limit, OUTPUT)?,
         None => run(spawn, &launch, None, limit, OUTPUT)
-            .map_err(|_| internal("Claude Code could not be started"))?,
+            .map_err(|_| ProviderError::internal("Claude Code could not be started"))?,
     };
     if done.timed_out {
-        return Err(internal("Claude Code did not answer `auth status` in time"));
+        return Err(ProviderError::internal(
+            "Claude Code did not answer `auth status` in time",
+        ));
     }
     let text = String::from_utf8_lossy(&done.stdout).into_owned();
     let json: Option<Value> = serde_json::from_str(&text).ok();
@@ -307,7 +305,7 @@ fn ask_code(
                 .spawn(move || {
                     let _ = sender.send(asked(prompter.ask(form)));
                 })
-                .map_err(|_| internal("no thread to ask on"))?,
+                .map_err(|_| ProviderError::internal("no thread to ask on"))?,
         );
     }
     loop {
@@ -326,7 +324,9 @@ fn ask_code(
                 )));
             }
             Err(mpsc::TryRecvError::Disconnected) => {
-                return Err(internal("the form was dropped without an answer"));
+                return Err(ProviderError::internal(
+                    "the form was dropped without an answer",
+                ));
             }
             Err(mpsc::TryRecvError::Empty) => {}
         }
@@ -363,7 +363,7 @@ fn wait_after_code(
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             cli.kill();
-            return Err(internal(&format!(
+            return Err(ProviderError::internal(&format!(
                 "Claude Code did not finish signing in after the code was sent: {}",
                 reason(after_code, &secret_refs)
             )));
@@ -427,7 +427,7 @@ fn web(
             }
             Next::Idle => job.check()?,
             Next::Ended => {
-                return Err(internal(
+                return Err(ProviderError::internal(
                     "Claude Code ended without printing a page to sign in at",
                 ));
             }
@@ -463,7 +463,7 @@ fn web(
             if cli.wait(Duration::from_secs(5)).is_some() {
                 break;
             }
-            return Err(internal(
+            return Err(ProviderError::internal(
                 "Claude Code stopped reading before the code was given",
             ));
         }
@@ -504,7 +504,9 @@ fn web(
         .read(CREDENTIALS_FILE)?
         .unwrap_or_else(|| SecretText::new(String::new()));
     if !accounts::usable(&text) {
-        return Err(internal("Claude Code signed in but wrote no login"));
+        return Err(ProviderError::internal(
+            "Claude Code signed in but wrote no login",
+        ));
     }
     let expires = accounts::expires(&text);
     let mut credentials = Credentials::new();
@@ -575,7 +577,7 @@ pub(crate) fn renew(
     let lost = |hold: &coqui_acp_harness::account::Hold| {
         hold.look()?;
         match hold.lost() {
-            Some(why) => Err(gone(&format!("the login is lost: {why}"))),
+            Some(why) => Err(ProviderError::gone(&format!("the login is lost: {why}"))),
             None => Ok(()),
         }
     };
@@ -617,7 +619,9 @@ pub(crate) fn renew(
     let checked = status(&spawn, executable, &applied.set, command_limit, None)?;
     lost(&hold)?;
     if !checked.exited_ok {
-        return Err(internal("Claude Code could not check the login"));
+        return Err(ProviderError::internal(
+            "Claude Code could not check the login",
+        ));
     }
     let after = hold.credentials()?;
     let expires_at = hold.expires_at();

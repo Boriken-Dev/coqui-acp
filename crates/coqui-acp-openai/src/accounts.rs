@@ -22,14 +22,16 @@ use coqui_acp_api::{
     LoginOutcome, LoginPrompter, LoginRequest, ModelListing, ProcessSpawner, RenewReport,
     RenewRequest, SignedInCheck, SignedInQuery, WatchRequest,
 };
-use coqui_acp_harness::login::{asked, gone, supervise};
+use coqui_acp_harness::login::{asked, supervise};
 
-use crate::account::{self, KIND, SET_KEY, Settings, refused};
+use crate::account::{self, KIND, SET_KEY, Settings};
 use crate::{ADDRESS, CREDENTIAL};
 
 fn check_kind(kind: &str) -> Result<(), ProviderError> {
     if kind != KIND {
-        return Err(refused("this provider keeps no account of that kind"));
+        return Err(ProviderError::bad_value(
+            "this provider keeps no account of that kind",
+        ));
     }
     Ok(())
 }
@@ -43,7 +45,7 @@ fn key_of_grant(grant: &AccountGrant) -> Result<(Settings, &str), ProviderError>
         .expose()
         .get(CREDENTIAL)
         .filter(|key| !key.is_empty())
-        .ok_or_else(|| refused("the account holds no key"))?;
+        .ok_or_else(|| ProviderError::bad_value("the account holds no key"))?;
     Ok((settings, key))
 }
 
@@ -76,7 +78,9 @@ impl AccountProvider for OpenAiAccounts {
         prompter: Object<dyn LoginPrompter>,
     ) -> Result<LoginOutcome, ProviderError> {
         if request.method != SET_KEY {
-            return Err(refused("OpenAI has no such way to sign in"));
+            return Err(ProviderError::bad_value(
+                "OpenAI has no such way to sign in",
+            ));
         }
         let settings = Settings::read(&request.inputs)?;
         let form = key_form(
@@ -92,7 +96,7 @@ impl AccountProvider for OpenAiAccounts {
             Box::new(move |_, prompter, _| {
                 let answer = asked(prompter.ask(form))?;
                 if started.elapsed() >= timeout {
-                    return Err(gone("login timed out"));
+                    return Err(ProviderError::gone("login timed out"));
                 }
                 let mut credentials = Credentials::new();
                 credentials.insert(CREDENTIAL, key_of(&answer)?);

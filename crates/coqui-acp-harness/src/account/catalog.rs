@@ -6,7 +6,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use coqui_acp_api::guatiao::library::ProviderError;
-use coqui_acp_api::guatiao::{FromValue, Schema, Status, ToValue, Value};
+use coqui_acp_api::guatiao::{FromValue, Schema, ToValue, Value};
 use coqui_acp_api::{
     ASK, AccountCatalog, AccountKindInfo, AccountOffer, Credentials, HARNESS_LOGIN, LoginMethodInfo,
 };
@@ -18,12 +18,6 @@ use crate::provider::settings_as;
 #[map(crate = ::coqui_acp_api::guatiao, deny_unknown_fields)]
 pub struct NoSettings {}
 
-/// `BAD_VALUE` with `why`.
-#[must_use]
-pub fn bad(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_BAD_VALUE, why)
-}
-
 /// Whether `settings` is the empty map the harness's own login takes.
 ///
 /// # Errors
@@ -32,7 +26,7 @@ pub fn bad(why: &str) -> ProviderError {
 pub fn takes_no_settings(settings: &Value) -> Result<(), ProviderError> {
     settings_as::<NoSettings>(settings)
         .map(drop)
-        .map_err(|_| bad("that kind takes no settings"))
+        .map_err(|_| ProviderError::bad_value("that kind takes no settings"))
 }
 
 /// A kind `id` named `title`, with the `settings` schema its accounts hold.

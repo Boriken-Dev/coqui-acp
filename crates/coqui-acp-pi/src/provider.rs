@@ -131,10 +131,6 @@ impl From<ProviderSettings> for PiProvider {
     }
 }
 
-fn unsupported(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_UNSUPPORTED, why)
-}
-
 /// The reason for the first requirement Pi cannot be held to; none is held. Pi has no sandbox and no read-only mode, a
 /// session's mode is the gate's and not a requirement's, and the person's own extensions, skills and MCP servers load unless
 /// the provider is `isolated`; the project's own resources never load (`--no-approve`).
@@ -218,7 +214,7 @@ impl PiProvider {
     ) -> Result<Option<Hold>, ProviderError> {
         let files = Files::new(Arc::clone(spawner));
         if applied.needs_files && !files.available() {
-            return Err(unsupported(&format!(
+            return Err(ProviderError::unsupported(&format!(
                 "this spawner has no private files, which a {} account needs",
                 grant.kind
             )));
@@ -262,7 +258,7 @@ impl PiProvider {
         if spawner.describe()?.local {
             Ok(())
         } else {
-            Err(unsupported(
+            Err(ProviderError::unsupported(
                 "Pi is started with a permission gate written on this machine, and this spawner runs programs elsewhere",
             ))
         }
@@ -327,7 +323,7 @@ impl AcpHarness for PiProvider {
         sink: Object<dyn ChannelSink>,
     ) -> Result<Object<dyn Channel>, ProviderError> {
         if let Some(why) = narrow(&request.requirements)? {
-            return Err(unsupported(&why));
+            return Err(ProviderError::unsupported(&why));
         }
         Self::local(&spawner)?;
         self.extensions_ok()?;
@@ -403,7 +399,7 @@ impl AcpHarness for PiProvider {
         #[cfg(not(feature = "history"))]
         {
             drop(spawner);
-            Err(unsupported(
+            Err(ProviderError::unsupported(
                 "this provider does not import a session into Pi yet",
             ))
         }
@@ -424,7 +420,7 @@ impl AcpHarness for PiProvider {
         #[cfg(not(feature = "history"))]
         {
             drop(spawner);
-            Err(unsupported(
+            Err(ProviderError::unsupported(
                 "this provider does not export a Pi session yet",
             ))
         }

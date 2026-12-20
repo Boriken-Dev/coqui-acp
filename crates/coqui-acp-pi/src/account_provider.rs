@@ -12,7 +12,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use coqui_acp_api::guatiao::library::{Object, ProviderError};
-use coqui_acp_api::guatiao::{FromValue, Provider, Schema, Status, ToValue};
+use coqui_acp_api::guatiao::{FromValue, Provider, Schema, ToValue};
 use coqui_acp_api::{
     AccountKeeper, AccountModelsQuery, AccountOffer, AccountProvider, AccountProviderInfo,
     AccountRef, AccountUsage, AccountUsageQuery, AccountWatch, Credentials, HARNESS_LOGIN,
@@ -144,13 +144,15 @@ impl AccountProvider for PiAccounts {
         prompter: Object<dyn LoginPrompter>,
     ) -> Result<LoginOutcome, ProviderError> {
         if request.method != KEY_METHOD {
-            return Err(bad(DEF.login_unsupported));
+            return Err(ProviderError::bad_value(DEF.login_unsupported));
         }
         let variable = to_json(&request.inputs)
             .get("variable")
             .and_then(serde_json::Value::as_str)
             .map(ToString::to_string)
-            .ok_or_else(|| bad("login refused: the variable the key is for is missing"))?;
+            .ok_or_else(|| {
+                ProviderError::bad_value("login refused: the variable the key is for is missing")
+            })?;
         check_variable_name(&variable)?;
         // Nothing runs: the key is asked for and kept, and Pi reads it from the variable when an agent starts on the account.
         supervise(
@@ -167,7 +169,9 @@ impl AccountProvider for PiAccounts {
                     .unwrap_or_default()
                     .to_string();
                 if key.trim().is_empty() || key.chars().any(char::is_control) {
-                    return Err(bad("login refused: no usable key was given"));
+                    return Err(ProviderError::bad_value(
+                        "login refused: no usable key was given",
+                    ));
                 }
                 let mut credentials = Credentials::new();
                 credentials.insert("api_key", key);
@@ -254,10 +258,6 @@ impl AccountProvider for PiAccounts {
         }
         Ok(listing)
     }
-}
-
-fn bad(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_BAD_VALUE, why)
 }
 
 /// The models Pi lists once started on `launch`, with no turn.

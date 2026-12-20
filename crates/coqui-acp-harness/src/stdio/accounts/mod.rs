@@ -6,8 +6,8 @@
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
+use coqui_acp_api::guatiao::Secret;
 use coqui_acp_api::guatiao::library::ProviderError;
-use coqui_acp_api::guatiao::{Secret, Status};
 use coqui_acp_api::{
     Accepted, AcceptedSlot, AccountCatalog, AccountGrant, AccountKindInfo, AccountRef,
     EndpointSlot, Environment, HARNESS_LOGIN,
@@ -337,10 +337,6 @@ pub fn catalog(def: &HarnessDef) -> AccountCatalog {
     catalog
 }
 
-fn bad(why: impl Into<String>) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_BAD_VALUE, &why.into())
-}
-
 /// Whether `name` is one a consumer of the AOS specification owns: `AOS_*`, `*_OVERLAY_ROOT` and `*_OVERLAY_STATE`,
 /// whatever the ASCII case.
 fn is_reserved_variable(name: &str) -> bool {
@@ -364,12 +360,12 @@ pub fn check_variable_name(name: &str) -> Result<(), ProviderError> {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
     if !usable {
-        return Err(bad(
+        return Err(ProviderError::bad_value(
             "the variable is not an environment variable name: ASCII letters, digits and underscores, no digit first",
         ));
     }
     if is_reserved_variable(name) {
-        return Err(bad(alloc::format!(
+        return Err(ProviderError::bad_value(&alloc::format!(
             "`{name}` is a variable the host owns (`AOS_*`, `*_OVERLAY_ROOT`, `*_OVERLAY_STATE`)"
         )));
     }
@@ -448,7 +444,7 @@ fn settings_of(grant: &AccountGrant) -> Result<Map<String, Value>, ProviderError
     match crate::provider::to_json(&grant.settings) {
         Value::Object(map) => Ok(map),
         Value::Null => Ok(Map::new()),
-        _ => Err(bad("the settings are not an object")),
+        _ => Err(ProviderError::bad_value("the settings are not an object")),
     }
 }
 
@@ -467,21 +463,28 @@ pub fn apply(def: &HarnessDef, grant: &AccountGrant) -> Result<Option<Applied>, 
     let settings = settings_of(grant)?;
     for (name, value) in &settings {
         let Some(setting) = kind.settings.iter().find(|s| s.name == name) else {
-            return Err(bad(alloc::format!("`{name}` is no setting of {}", kind.id)));
+            return Err(ProviderError::bad_value(&alloc::format!(
+                "`{name}` is no setting of {}",
+                kind.id
+            )));
         };
         let Some(text) = value.as_str() else {
-            return Err(bad(alloc::format!("the setting `{name}` is not text")));
+            return Err(ProviderError::bad_value(&alloc::format!(
+                "the setting `{name}` is not text"
+            )));
         };
         if text.len() > MAX_TEXT || text.contains('\0') {
-            return Err(bad(alloc::format!("the setting `{name}` is not usable")));
+            return Err(ProviderError::bad_value(&alloc::format!(
+                "the setting `{name}` is not usable"
+            )));
         }
         if setting.url && !coqui_acp_api::is_http_url(text) {
-            return Err(bad(alloc::format!(
+            return Err(ProviderError::bad_value(&alloc::format!(
                 "the setting `{name}` is not an absolute http or https URL"
             )));
         }
         if !setting.choices.is_empty() && !setting.choices.contains(&text) {
-            return Err(bad(alloc::format!(
+            return Err(ProviderError::bad_value(&alloc::format!(
                 "the setting `{name}` is none of the values {} takes",
                 kind.id
             )));
@@ -494,7 +497,7 @@ pub fn apply(def: &HarnessDef, grant: &AccountGrant) -> Result<Option<Applied>, 
     }
     for setting in kind.settings.iter().filter(|s| s.required) {
         if !settings.contains_key(setting.name) {
-            return Err(bad(alloc::format!(
+            return Err(ProviderError::bad_value(&alloc::format!(
                 "the setting `{}` is missing",
                 setting.name
             )));
@@ -503,25 +506,27 @@ pub fn apply(def: &HarnessDef, grant: &AccountGrant) -> Result<Option<Applied>, 
     let credentials = grant.credentials.expose();
     for (key, value) in credentials {
         if !kind.credentials.iter().any(|c| c.key == key) {
-            return Err(bad(alloc::format!(
+            return Err(ProviderError::bad_value(&alloc::format!(
                 "`{key}` is no credential of {}",
                 kind.id
             )));
         }
         if value.len() > MAX_TEXT || value.contains('\0') {
-            return Err(bad(alloc::format!("the credential `{key}` is not usable")));
+            return Err(ProviderError::bad_value(&alloc::format!(
+                "the credential `{key}` is not usable"
+            )));
         }
     }
     for needed in kind.credentials.iter().filter(|c| c.required) {
         if credentials.get(needed.key).is_none_or(str::is_empty) {
-            return Err(bad(alloc::format!(
+            return Err(ProviderError::bad_value(&alloc::format!(
                 "the credential `{}` is missing",
                 needed.key
             )));
         }
     }
     if kind.state_dir && grant.state_dir.is_none() {
-        return Err(bad(alloc::format!(
+        return Err(ProviderError::bad_value(&alloc::format!(
             "a {} account needs a state_dir",
             kind.id
         )));

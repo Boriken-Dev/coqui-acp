@@ -23,7 +23,7 @@ use coqui_acp_api::{
 };
 use coqui_acp_harness::ThroughSpawner;
 use coqui_acp_harness::account::{
-    Accounts, Files, Hold, Watched, bad, fingerprint, harness_catalog, jwt_expiry, kind_info,
+    Accounts, Files, Hold, Watched, fingerprint, harness_catalog, jwt_expiry, kind_info,
     method_info, provide_standards, provider_offer, same_name, sole_credential, takes_no_settings,
     typed_method,
 };
@@ -406,7 +406,9 @@ pub(crate) fn check(account: &AccountRef) -> Result<(), ProviderError> {
     }
     endpoint(&info.id, &account.settings)?;
     if account.state_dir.as_deref().is_none_or(str::is_empty) {
-        return Err(bad("that kind needs a directory to run in"));
+        return Err(ProviderError::bad_value(
+            "that kind needs a directory to run in",
+        ));
     }
     Ok(())
 }
@@ -445,7 +447,7 @@ fn plan_as(grant: &AccountGrant, in_place: bool) -> Result<Option<Plan>, Provide
     let credentials = grant.credentials.expose();
     if grant.kind == HARNESS_LOGIN {
         if !credentials.is_empty() {
-            return Err(bad("that kind takes no credential"));
+            return Err(ProviderError::bad_value("that kind takes no credential"));
         }
         return Ok(None);
     }
@@ -457,7 +459,9 @@ fn plan_as(grant: &AccountGrant, in_place: bool) -> Result<Option<Plan>, Provide
     let secret = sole_credential(credentials, key);
     let there = in_place && grant.kind == CHATGPT && credentials.is_empty();
     if secret.is_none() && !there {
-        return Err(bad("the credential is missing or not the kind's"));
+        return Err(ProviderError::bad_value(
+            "the credential is missing or not the kind's",
+        ));
     }
     let mut applied = Plan {
         remove: VARIABLES.iter().map(|v| (*v).to_string()).collect(),

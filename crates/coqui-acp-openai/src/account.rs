@@ -4,7 +4,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use coqui_acp_api::guatiao::library::ProviderError;
-use coqui_acp_api::guatiao::{FromValue, Schema, Status, ToValue, Value};
+use coqui_acp_api::guatiao::{FromValue, Schema, ToValue, Value};
 use coqui_acp_api::reader::ureq::http::uri::Authority;
 use coqui_acp_api::service::check_address;
 use coqui_acp_api::standard::OPENAI_API;
@@ -38,22 +38,21 @@ struct Form {
     settings: Settings,
 }
 
-pub(crate) fn refused(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_BAD_VALUE, why)
-}
-
 impl Settings {
     pub(crate) fn read(value: &Value) -> Result<Self, ProviderError> {
-        let mut settings = Self::from_value(value).map_err(|why| refused(&why.to_string()))?;
+        let mut settings =
+            Self::from_value(value).map_err(|why| ProviderError::bad_value(&why.to_string()))?;
         settings.base_url = settings
             .base_url
             .as_deref()
             .map(str::trim)
             .filter(|url| !url.is_empty())
             .map(|url| {
-                check_address(url).map_err(|why| refused(&why.to_string()))?;
+                check_address(url).map_err(|why| ProviderError::bad_value(&why.to_string()))?;
                 if url.contains(['?', '#']) {
-                    return Err(refused("the API base URL takes no query or fragment"));
+                    return Err(ProviderError::bad_value(
+                        "the API base URL takes no query or fragment",
+                    ));
                 }
                 Ok(url.trim_end_matches('/').to_owned())
             })

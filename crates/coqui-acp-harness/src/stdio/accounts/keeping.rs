@@ -16,15 +16,11 @@ use coqui_acp_api::{
     RenewReport, RenewRequest, WatchRequest,
 };
 
-use super::{Applied, HarnessDef, KindDef, apply, bad, identity_of, login_usable};
+use super::{Applied, HarnessDef, KindDef, apply, identity_of, login_usable};
 use crate::ThroughSpawner;
 use crate::account::{Accounts, Files, Hold, Watching};
 use crate::cli;
 use crate::process::Launch;
-
-fn unsupported(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_UNSUPPORTED, why)
-}
 
 /// The accounts of one harness, as an account provider keeps them. One lives as long as the provider.
 #[derive(Debug)]
@@ -83,7 +79,7 @@ impl Keeping {
         self.def
             .kind(&grant.kind)
             .filter(|kind| kind.provides_some())
-            .ok_or_else(|| bad("this provider keeps no account of that kind"))
+            .ok_or_else(|| ProviderError::bad_value("this provider keeps no account of that kind"))
     }
 
     /// The look at `grant`'s login file, which writes nothing: `None` for a kind with no file to look at.
@@ -96,7 +92,7 @@ impl Keeping {
     ) -> Result<Option<Hold>, ProviderError> {
         let files = Files::new(Arc::clone(spawner));
         if applied.needs_files && !files.available() {
-            return Err(unsupported(&alloc::format!(
+            return Err(ProviderError::unsupported(&alloc::format!(
                 "this spawner has no private files, which a {} account needs",
                 grant.kind
             )));
@@ -133,17 +129,19 @@ impl Keeping {
         let grant = &request.account;
         let kind = self.own(grant)?;
         if !(kind.rotates && kind.state_dir) {
-            return Err(unsupported(
+            return Err(ProviderError::unsupported(
                 "this kind of account keeps its credential in no file that a program renews, so there is nothing to watch",
             ));
         }
         let Some(applied) = apply(self.def, grant)? else {
-            return Err(unsupported("this account has no file to watch"));
+            return Err(ProviderError::unsupported(
+                "this account has no file to watch",
+            ));
         };
         let spawner = Arc::new(spawner);
         match self.look(grant, &applied, &spawner, Some(keeper))? {
             Some(hold) => Ok(Watching::begin(hold, poll)),
-            None => Err(unsupported(
+            None => Err(ProviderError::unsupported(
                 "this account holds no login yet, so there is nothing to watch",
             )),
         }
@@ -213,17 +211,17 @@ impl Keeping {
         let grant = &request.account;
         let kind = self.own(grant)?;
         let Some(applied) = apply(self.def, grant)? else {
-            return Err(unsupported(
+            return Err(ProviderError::unsupported(
                 "the harness's own login is the harness's to renew",
             ));
         };
         let args = match (kind.renews, self.def.renew_args) {
             (true, Some(args)) => args,
-            _ => return Err(unsupported(kind.renew_unsupported)),
+            _ => return Err(ProviderError::unsupported(kind.renew_unsupported)),
         };
         let spawner = Arc::new(spawner);
         let Some(hold) = self.look(grant, &applied, &spawner, None)? else {
-            return Err(unsupported(kind.renew_unsupported));
+            return Err(ProviderError::unsupported(kind.renew_unsupported));
         };
         let renewed = self.renew_with(&hold, &spawner, grant, &applied, (program, args, limit));
         hold.finish();

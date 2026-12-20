@@ -21,9 +21,8 @@ use coqui_acp_api::{
     OPEN_URL, PASTE_CODE, PROXY,
 };
 use coqui_acp_harness::account::{
-    Accounts, Files, Hold, Watched, bad, harness_catalog, kind_info, method_info,
-    provide_standards, provider_offer, rfc3339_ms, same_name, sole_credential, takes_no_settings,
-    typed_method,
+    Accounts, Files, Hold, Watched, harness_catalog, kind_info, method_info, provide_standards,
+    provider_offer, rfc3339_ms, same_name, sole_credential, takes_no_settings, typed_method,
 };
 use coqui_acp_harness::provider::{Address, own_kind, resolve, schema_of, settings_as};
 use serde_json::Value;
@@ -450,7 +449,9 @@ pub(crate) fn check(account: &AccountRef) -> Result<(), ProviderError> {
     }
     endpoint(&account.settings)?;
     if info.state_dir && account.state_dir.as_deref().is_none_or(str::is_empty) {
-        return Err(bad("that kind needs a directory to run in"));
+        return Err(ProviderError::bad_value(
+            "that kind needs a directory to run in",
+        ));
     }
     Ok(())
 }
@@ -496,7 +497,7 @@ fn plan_as(grant: &AccountGrant, in_place: bool) -> Result<Plan, ProviderError> 
     let credentials: &Credentials = grant.credentials.expose();
     if grant.kind == HARNESS_LOGIN {
         if !credentials.is_empty() {
-            return Err(bad("that kind takes no credential"));
+            return Err(ProviderError::bad_value("that kind takes no credential"));
         }
         return Ok(Plan {
             set: Vec::new(),
@@ -516,7 +517,9 @@ fn plan_as(grant: &AccountGrant, in_place: bool) -> Result<Plan, ProviderError> 
     if matches!(grant.kind.as_str(), LOGIN | CONSOLE) {
         let there = in_place && credentials.is_empty();
         if !there && sole_credential(credentials, FILE_KEY).is_none() {
-            return Err(bad("the login's credentials are missing or not the kind's"));
+            return Err(ProviderError::bad_value(
+                "the login's credentials are missing or not the kind's",
+            ));
         }
         let dir = grant.state_dir.clone().unwrap_or_default();
         set.push(("CLAUDE_CONFIG_DIR".to_string(), dir.clone()));
@@ -536,7 +539,9 @@ fn plan_as(grant: &AccountGrant, in_place: bool) -> Result<Plan, ProviderError> 
         };
         let variable = secret_key_variable(&grant.kind);
         let Some(value) = sole_credential(credentials, key) else {
-            return Err(bad("the credential is missing or not the kind's"));
+            return Err(ProviderError::bad_value(
+                "the credential is missing or not the kind's",
+            ));
         };
         set.push((variable.to_string(), value.to_string()));
     }

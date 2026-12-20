@@ -20,33 +20,27 @@ use coqui_acp_api::{
     RenewRequest, WatchRequest,
 };
 
-use coqui_acp_harness::login::{asked, gone, supervise};
+use coqui_acp_harness::login::{asked, supervise};
 
 use crate::account::{self, API_KEY, CLIENT_ID, KIND, REFRESH_TOKEN, SET_KEY, SIGN_IN, Settings};
 use crate::{sso, usage};
-
-fn refused(why: impl AsRef<str>) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_BAD_VALUE, why.as_ref())
-}
-
-fn unsupported(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_UNSUPPORTED, why)
-}
 
 /// The proxy's address and the key of `grant`, read as an account of this kind.
 fn proxy_of(grant: &AccountGrant) -> Result<(String, String), ProviderError> {
     grant.check_id()?;
     if grant.kind != KIND {
-        return Err(refused("this provider keeps no account of that kind"));
+        return Err(ProviderError::bad_value(
+            "this provider keeps no account of that kind",
+        ));
     }
     let base = Settings::from_value(&grant.settings)
-        .map_err(|why| refused(why.to_string()))?
+        .map_err(|why| ProviderError::bad_value(&why.to_string()))?
         .base_url;
     let key = grant
         .credentials
         .expose()
         .get(API_KEY)
-        .ok_or_else(|| refused("the account holds no key"))?
+        .ok_or_else(|| ProviderError::bad_value("the account holds no key"))?
         .to_owned();
     Ok((base, key))
 }
@@ -70,7 +64,9 @@ impl AccountProvider for LiteLlmAccounts {
     fn provides(&self, account: AccountRef) -> Result<Vec<String>, ProviderError> {
         account.check_id()?;
         if account.kind != KIND {
-            return Err(refused("this provider keeps no account of that kind"));
+            return Err(ProviderError::bad_value(
+                "this provider keeps no account of that kind",
+            ));
         }
         // The proxy serves both APIs on the one address, whatever the account's settings say.
         Ok(account::provides())
@@ -83,10 +79,12 @@ impl AccountProvider for LiteLlmAccounts {
         prompter: Object<dyn LoginPrompter>,
     ) -> Result<LoginOutcome, ProviderError> {
         if request.method != SIGN_IN && request.method != SET_KEY {
-            return Err(refused("LiteLLM has no such way to sign in"));
+            return Err(ProviderError::bad_value(
+                "LiteLLM has no such way to sign in",
+            ));
         }
-        let settings =
-            Settings::from_value(&request.inputs).map_err(|why| refused(why.to_string()))?;
+        let settings = Settings::from_value(&request.inputs)
+            .map_err(|why| ProviderError::bad_value(&why.to_string()))?;
         let host = settings
             .base_url
             .split("://")
@@ -110,7 +108,7 @@ impl AccountProvider for LiteLlmAccounts {
                 Box::new(move |_, prompter, _| {
                     let answer = asked(prompter.ask(form))?;
                     if started.elapsed() >= timeout {
-                        return Err(gone("login timed out"));
+                        return Err(ProviderError::gone("login timed out"));
                     }
                     let mut credentials = Credentials::new();
                     credentials.insert(API_KEY, key_of(&answer)?);
@@ -184,9 +182,11 @@ impl AccountProvider for LiteLlmAccounts {
         drop((spawner, keeper));
         request.account.check_id()?;
         if request.account.kind != KIND {
-            return Err(refused("this provider keeps no account of that kind"));
+            return Err(ProviderError::bad_value(
+                "this provider keeps no account of that kind",
+            ));
         }
-        Err(unsupported(
+        Err(ProviderError::unsupported(
             "a key at a proxy is in no file a program renews: it is renewed when the proxy says it expired",
         ))
     }
@@ -206,7 +206,7 @@ impl AccountProvider for LiteLlmAccounts {
         &self,
         _: coqui_acp_api::SignedInQuery,
     ) -> Result<coqui_acp_api::SignedInCheck, ProviderError> {
-        Err(unsupported(
+        Err(ProviderError::unsupported(
             "a LiteLLM proxy has no login the program keeps for itself",
         ))
     }

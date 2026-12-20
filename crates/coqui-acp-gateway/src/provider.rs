@@ -8,7 +8,7 @@ use core::time::Duration;
 use std::time::Instant;
 
 use coqui_acp_api::guatiao::library::{Object, ProviderError};
-use coqui_acp_api::guatiao::{Provider, Status, ToValue};
+use coqui_acp_api::guatiao::{Provider, ToValue};
 use coqui_acp_api::service::{CREDENTIAL, anthropic_models, key_form, key_of, openai_models};
 use coqui_acp_api::standard::{ANTHROPIC_API, OPENAI_API};
 use coqui_acp_api::{
@@ -17,25 +17,19 @@ use coqui_acp_api::{
     LoginPrompter, LoginRequest, ModelListing, ProcessSpawner, RenewReport, RenewRequest,
     WatchRequest,
 };
-use coqui_acp_harness::login::{asked, gone, supervise};
+use coqui_acp_harness::login::{asked, supervise};
 
 use crate::account::{ACCOUNT_KIND, Settings, offer};
 
 const AUTH_TOKEN_CREDENTIAL: &str = "auth_token";
 
-fn bad_value(why: impl AsRef<str>) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_BAD_VALUE, why.as_ref())
-}
-
-fn unsupported(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_UNSUPPORTED, why)
-}
-
 fn check_kind(kind: &str) -> Result<(), ProviderError> {
     if kind == ACCOUNT_KIND {
         Ok(())
     } else {
-        Err(bad_value("this provider keeps no account of that kind"))
+        Err(ProviderError::bad_value(
+            "this provider keeps no account of that kind",
+        ))
     }
 }
 
@@ -60,7 +54,7 @@ impl AccountProvider for ApiGatewayAccounts {
         check_kind(&account.kind)?;
         // The account's own list: the address speaks whichever standards the person named.
         Ok(Settings::from_value(&account.settings)
-            .map_err(|error| bad_value(error.to_string()))?
+            .map_err(|error| ProviderError::bad_value(&error.to_string()))?
             .standards)
     }
 
@@ -71,10 +65,12 @@ impl AccountProvider for ApiGatewayAccounts {
         prompter: Object<dyn LoginPrompter>,
     ) -> Result<LoginOutcome, ProviderError> {
         if request.method != ACCOUNT_KIND {
-            return Err(bad_value("an API gateway has no such way to sign in"));
+            return Err(ProviderError::bad_value(
+                "an API gateway has no such way to sign in",
+            ));
         }
-        let settings =
-            Settings::from_value(&request.inputs).map_err(|error| bad_value(error.to_string()))?;
+        let settings = Settings::from_value(&request.inputs)
+            .map_err(|error| ProviderError::bad_value(&error.to_string()))?;
         let label = settings
             .base_url
             .split("://")
@@ -97,7 +93,7 @@ impl AccountProvider for ApiGatewayAccounts {
             Box::new(move |_, prompter, _| {
                 let answer = asked(prompter.ask(form))?;
                 if started.elapsed() >= timeout {
-                    return Err(gone("login timed out"));
+                    return Err(ProviderError::gone("login timed out"));
                 }
                 let mut credentials = Credentials::new();
                 credentials.insert(CREDENTIAL, key_of(&answer)?);
@@ -117,7 +113,9 @@ impl AccountProvider for ApiGatewayAccounts {
         drop(spawner);
         request.account.check_id()?;
         check_kind(&request.account.kind)?;
-        Err(unsupported("a key you were given is not renewed here"))
+        Err(ProviderError::unsupported(
+            "a key you were given is not renewed here",
+        ))
     }
 
     fn watch(
@@ -129,7 +127,9 @@ impl AccountProvider for ApiGatewayAccounts {
         drop((spawner, keeper));
         request.account.check_id()?;
         check_kind(&request.account.kind)?;
-        Err(unsupported("a gateway key has no login to watch"))
+        Err(ProviderError::unsupported(
+            "a gateway key has no login to watch",
+        ))
     }
 
     fn usage(
@@ -152,7 +152,7 @@ impl AccountProvider for ApiGatewayAccounts {
         &self,
         _: coqui_acp_api::SignedInQuery,
     ) -> Result<coqui_acp_api::SignedInCheck, ProviderError> {
-        Err(unsupported(
+        Err(ProviderError::unsupported(
             "an address keeps no login of its own: it is signed in by its key",
         ))
     }
@@ -182,12 +182,12 @@ impl AccountProvider for ApiGatewayAccounts {
             )));
         };
         let settings = Settings::from_value_or(&grant.settings, &grant.provides)
-            .map_err(|error| bad_value(error.to_string()))?;
+            .map_err(|error| ProviderError::bad_value(&error.to_string()))?;
         let key = grant
             .credentials
             .expose()
             .get(CREDENTIAL)
-            .ok_or_else(|| bad_value("the account holds no key"))?
+            .ok_or_else(|| ProviderError::bad_value("the account holds no key"))?
             .to_string();
         let address = settings.address_for(standard);
         if standard == ANTHROPIC_API {

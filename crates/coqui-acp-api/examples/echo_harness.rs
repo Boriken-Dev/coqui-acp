@@ -291,15 +291,14 @@ fn lock(store: &Store) -> MutexGuard<'_, BTreeMap<String, Kept>> {
 
 /// The lines of `history` after its header; an empty history has none.
 fn read_history(history: &str) -> Result<Vec<Value>, ProviderError> {
-    let bad = |why: &str| ProviderError::new(Status::GUATIAO_ERR_BAD_VALUE, why);
     let mut lines = history.lines().filter(|line| !line.trim().is_empty());
     let Some(header) = lines.next() else {
         return Ok(Vec::new());
     };
-    let header: Value =
-        serde_json::from_str(header).map_err(|_| bad("the history's header is not JSON"))?;
+    let header: Value = serde_json::from_str(header)
+        .map_err(|_| ProviderError::bad_value("the history's header is not JSON"))?;
     if header["format"] != HISTORY_FORMAT || !header["version"].is_u64() {
-        return Err(bad(
+        return Err(ProviderError::bad_value(
             "the history has no header naming its format and version",
         ));
     }
@@ -312,16 +311,20 @@ fn read_history(history: &str) -> Result<Vec<Value>, ProviderError> {
     let lines: Vec<&str> = lines.collect();
     let given = header["digest"].as_str();
     if given.is_some_and(|digest| digest != digest_of(lines.iter().copied())) {
-        return Err(bad("the history's body does not match its header's digest"));
+        return Err(ProviderError::bad_value(
+            "the history's body does not match its header's digest",
+        ));
     }
     lines
         .into_iter()
         .map(|line| {
-            let line: Value =
-                serde_json::from_str(line).map_err(|_| bad("a history line is not JSON"))?;
+            let line: Value = serde_json::from_str(line)
+                .map_err(|_| ProviderError::bad_value("a history line is not JSON"))?;
             match line["method"].as_str() {
                 Some("session/prompt" | "session/update") => Ok(line),
-                _ => Err(bad("a history line is neither a prompt nor an update")),
+                _ => Err(ProviderError::bad_value(
+                    "a history line is neither a prompt nor an update",
+                )),
             }
         })
         .collect()
@@ -1219,10 +1222,6 @@ fn catalog() -> AccountCatalog {
     catalog
 }
 
-fn bad(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_BAD_VALUE, why)
-}
-
 /// Checks an account's id, kind, settings and credentials, without touching a spawner.
 fn read_account(
     catalog: &AccountCatalog,
@@ -1231,12 +1230,14 @@ fn read_account(
     settings: &guatiao::Value,
 ) -> Result<(), ProviderError> {
     if !is_account_id(id) {
-        return Err(bad(
+        return Err(ProviderError::bad_value(
             "an account id is 1 to 128 bytes with no control character",
         ));
     }
     if catalog.kind(kind).is_none() {
-        return Err(bad("the echo takes no account of that kind"));
+        return Err(ProviderError::bad_value(
+            "the echo takes no account of that kind",
+        ));
     }
     let settings = plain(settings);
     let allowed: &[&str] = if kind == HARNESS_LOGIN {
@@ -1245,12 +1246,14 @@ fn read_account(
         &["base_url"]
     };
     let Some(entries) = settings.as_object() else {
-        return Err(bad("the settings are not an object"));
+        return Err(ProviderError::bad_value("the settings are not an object"));
     };
     for (key, value) in entries {
         let url = value.as_str().is_some_and(coqui_acp_api::is_http_url);
         if !allowed.contains(&key.as_str()) || (key == "base_url" && !url) {
-            return Err(bad("the settings do not fit the kind's schema"));
+            return Err(ProviderError::bad_value(
+                "the settings do not fit the kind's schema",
+            ));
         }
     }
     Ok(())
@@ -1270,13 +1273,15 @@ fn read_grant(
         _ => &[],
     };
     if held.len() != wanted.len() || wanted.iter().any(|k| held.get(k).is_none_or(str::is_empty)) {
-        return Err(bad(
+        return Err(ProviderError::bad_value(
             "a credential is missing, or one the kind does not take was given",
         ));
     }
     if grant.kind == FILE_KIND {
         if grant.state_dir.is_none() {
-            return Err(bad("this kind needs a directory and none was granted"));
+            return Err(ProviderError::bad_value(
+                "this kind needs a directory and none was granted",
+            ));
         }
         if !spawner.describe()?.files {
             return Err(ProviderError::new(

@@ -56,7 +56,7 @@ use coqui_acp_api::{
 mod catalog;
 
 pub use catalog::{
-    NoSettings, bad, harness_catalog, kind_info, method_info, provide_standards, provider_offer,
+    NoSettings, harness_catalog, kind_info, method_info, provide_standards, provider_offer,
     sole_credential, takes_no_settings, typed_method,
 };
 

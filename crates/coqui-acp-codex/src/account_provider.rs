@@ -13,7 +13,7 @@ use std::ffi::OsString;
 use std::sync::{Mutex, PoisonError};
 
 use coqui_acp_api::guatiao::library::{Object, ProviderError};
-use coqui_acp_api::guatiao::{FromValue, Provider, Schema, Status, ToValue};
+use coqui_acp_api::guatiao::{FromValue, Provider, Schema, ToValue};
 use coqui_acp_api::standard::CODEX;
 use coqui_acp_api::{
     AccountKeeper, AccountModelsQuery, AccountOffer, AccountProvider, AccountProviderInfo,
@@ -172,10 +172,6 @@ impl CodexAccounts {
     }
 }
 
-fn unsupported(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_UNSUPPORTED, why)
-}
-
 impl AccountProvider for CodexAccounts {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         let mut info = AccountProviderInfo::new("Codex accounts");
@@ -232,16 +228,18 @@ impl AccountProvider for CodexAccounts {
             .kind(&grant.kind)
             .is_some_and(|kind| kind.rotates && kind.state_dir)
         {
-            return Err(unsupported(
+            return Err(ProviderError::unsupported(
                 "this kind of account keeps its credential in no file that a program renews, so there is nothing to watch",
             ));
         }
         let Some(applied) = accounts::plan(grant)? else {
-            return Err(unsupported("this account has no file to watch"));
+            return Err(ProviderError::unsupported(
+                "this account has no file to watch",
+            ));
         };
         let files = Files::new(Arc::new(spawner));
         if !files.available() {
-            return Err(unsupported(
+            return Err(ProviderError::unsupported(
                 "this spawner serves no private files, which the login is kept in",
             ));
         }

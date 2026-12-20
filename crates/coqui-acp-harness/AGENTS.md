@@ -95,7 +95,6 @@ pub fn harness_catalog(full: AccountCatalog) -> AccountCatalog   // what the har
 pub fn provider_offer(full: AccountCatalog, usage: &[&str]) -> AccountOffer   // every kind but `harness-login`, the sign-in methods, `local`, and the kinds whose usage it reads
 pub fn takes_no_settings(settings: &guatiao::Value) -> Result<(), ProviderError>;  pub struct NoSettings {}   // the harness's own login takes none
 pub fn sole_credential<'a>(credentials: &'a Credentials, key: &str) -> Option<&'a str>   // the text of `key` when it is the only credential and not empty
-pub fn bad(why: &str) -> ProviderError   // BAD_VALUE
 pub struct SecretText;   // a credential as text: wiped when dropped, Debug shows its length; Deref<Target = str>
 pub enum FileState { Missing, Text(SecretText), Planted /* longer than MAX_FILE_BYTES, a link, not a file */ }
 pub struct Files;   // Clone; the held spawner's file methods
@@ -125,7 +124,7 @@ pub fn cli::plain(text) -> String;  pub fn cli::host_of(url) -> Option<String>; 
 pub fn cli::address_in(text, hosts: &[&str]) -> Option<String>   // OSC 8 link, else the first http(s) address once something follows it; never one on this machine; with `hosts`, only on one of them or under one
 pub fn login::supervise(spawner: Arc<Object<dyn ProcessSpawner>>, prompter: Object<dyn LoginPrompter>, timeout_ms: u64, work: Work) -> Result<LoginOutcome, ProviderError>   // Work: FnOnce(&Arc<Object<dyn ProcessSpawner>>, &Arc<Object<dyn LoginPrompter>>, &Job): the prompter is shared so the work can ask on a thread of its own
 pub struct login::Job;  Job::start(&dyn Spawn, &Launch) -> Result<Arc<Cli>>;  Job::run(&dyn Spawn, &Launch, input, limit, max_bytes) -> Result<Done>;  Job::check() -> Result<()>      // GONE once the supervisor has answered
-pub fn login::asked(result) -> result  // a prompter's GONE is `login cancelled`;  login::gone(why);  login::reason(output, typed: &[&str]) -> String   // a command's last line: no address (with or without a scheme), and nothing that echoes a value typed, whole or its first or last four characters
+pub fn login::asked(result) -> result  // a prompter's GONE is `login cancelled`;  login::reason(output, typed: &[&str]) -> String   // a command's last line: no address (with or without a scheme), and nothing that echoes a value typed, whole or its first or last four characters
 ```
 
 `supervise` runs the work on a thread of its own (tracked by `threads_done`) and answers when it does, or `GONE` `login cancelled` / `login timed out` when the person cancels or `timeout_ms` passes, after killing every command the work started through `Job::start` or `Job::run` (a command started as the supervisor answers is killed too); the work asks and starts nothing more once it has answered. When the supervisor answers first it gives the work one second to let go of the spawner and prompter, so a caller told of the end finds them gone unless the work is blocked in the host's prompter. `ThroughSpawner::link_wait(d)` bounds how long a read waits for a link that is down (five minutes by default).

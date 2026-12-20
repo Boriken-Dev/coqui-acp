@@ -43,10 +43,6 @@ fn failure(status: Status, why: &str) -> ProviderError {
     ProviderError::new(status, why)
 }
 
-fn internal(why: &str) -> ProviderError {
-    failure(Status::GUATIAO_ERR_INTERNAL, why)
-}
-
 /// A command line of Codex for the account commands: every credential variable removed, then `set`.
 pub(crate) fn command(executable: &OsString, args: &[&str], dir: &str) -> Launch {
     command_after(executable, &[], args, dir)
@@ -93,12 +89,12 @@ pub(crate) fn save(
     let done = match job {
         Some(job) => job.run(spawn, &launch, Some(input.as_bytes()), limit, OUTPUT),
         None => run(spawn, &launch, Some(input.as_bytes()), limit, OUTPUT)
-            .map_err(|_| internal("Codex could not be started")),
+            .map_err(|_| ProviderError::internal("Codex could not be started")),
     };
     input.wipe();
     let done = done?;
     if done.timed_out {
-        return Err(internal(
+        return Err(ProviderError::internal(
             "Codex did not finish saving the credential in time",
         ));
     }
@@ -285,7 +281,7 @@ fn deliver(callback: &Expected, address: &SecretText) -> Result<(), ProviderErro
     })?;
     callback
         .relay(&target)
-        .map_err(|why| internal(&format!("the callback was not delivered: {why}")))
+        .map_err(|why| ProviderError::internal(&format!("the callback was not delivered: {why}")))
 }
 
 #[expect(
@@ -322,7 +318,7 @@ fn web(
             }
             Next::Idle => job.check()?,
             Next::Ended => {
-                return Err(internal(
+                return Err(ProviderError::internal(
                     "Codex ended without printing a page to sign in at",
                 ));
             }
@@ -394,7 +390,7 @@ fn web(
     job.check()?;
     let exit = cli.wait(Duration::from_secs(5));
     if exit.is_none_or(|exit| exit.code != Some(0)) {
-        return Err(internal(&format!(
+        return Err(ProviderError::internal(&format!(
             "Codex's sign-in did not finish: {}",
             reason(&printed, &[])
         )));
@@ -403,7 +399,9 @@ fn web(
         .read(AUTH_FILE)?
         .unwrap_or_else(|| SecretText::new(String::new()));
     if !accounts::usable(&text) {
-        return Err(internal("Codex signed in but wrote no login"));
+        return Err(ProviderError::internal(
+            "Codex signed in but wrote no login",
+        ));
     }
     let mut credentials = Credentials::new();
     credentials.insert(FILE_KEY, text.to_string());
@@ -523,7 +521,7 @@ pub(crate) fn renew(
     launch.config_overrides.clone_from(&applied.config);
     let spawn = ThroughSpawner::shared(spawner);
     let answer = CodexSession::refresh_account(&launch, &spawn, session)
-        .map_err(|_| internal("Codex could not be asked to refresh the login"))?;
+        .map_err(|_| ProviderError::internal("Codex could not be asked to refresh the login"))?;
     lost(&hold)?;
     if answer.get("account").is_none_or(Value::is_null) {
         return Err(failure(

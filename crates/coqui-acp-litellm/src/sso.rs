@@ -59,10 +59,6 @@ fn failure(status: Status, why: impl AsRef<str>) -> ProviderError {
     ProviderError::new(status, why.as_ref())
 }
 
-fn internal(why: impl AsRef<str>) -> ProviderError {
-    failure(Status::GUATIAO_ERR_INTERNAL, why)
-}
-
 fn base64url(bytes: &[u8]) -> String {
     data_encoding::BASE64URL_NOPAD.encode(bytes)
 }
@@ -71,7 +67,7 @@ fn base64url(bytes: &[u8]) -> String {
 fn random_text(bytes: usize) -> Result<String, ProviderError> {
     let mut random = vec![0_u8; bytes];
     getrandom::fill(&mut random)
-        .map_err(|_| internal("the system has no randomness to sign in with"))?;
+        .map_err(|_| ProviderError::internal("the system has no randomness to sign in with"))?;
     Ok(base64url(&random))
 }
 
@@ -186,7 +182,11 @@ fn await_code(
                 std::thread::sleep(Duration::from_millis(100));
                 continue;
             }
-            Err(_) => return Err(internal("the address that waits for the proxy failed")),
+            Err(_) => {
+                return Err(ProviderError::internal(
+                    "the address that waits for the proxy failed",
+                ));
+            }
         };
         let _ = stream.set_nonblocking(false);
         let Some((path, query)) = requested(&mut stream) else {
@@ -239,9 +239,9 @@ pub fn sign_in(
     deadline: Instant,
 ) -> Result<(Tokens, String), ProviderError> {
     let found = http::get_json(&format!("{base}{DISCOVERY}"), None)
-        .map_err(|why| internal(why.to_string()))?;
+        .map_err(|why| ProviderError::internal(&why.to_string()))?;
     if found.status != 200 {
-        return Err(internal(format!(
+        return Err(ProviderError::internal(&format!(
             "the proxy offers no sign-in of this kind ({}): LiteLLM's CLI sign-in is a beta the proxy has to turn on and be recent enough for; use a key instead",
             found.status
         )));
@@ -251,14 +251,17 @@ pub fn sign_in(
         .get("resource")
         .and_then(Value::as_str)
         .map_or_else(|| base.to_owned(), str::to_owned);
-    let listener = TcpListener::bind("127.0.0.1:0")
-        .map_err(|_| internal("no address on this computer to receive the proxy's answer"))?;
-    listener
-        .set_nonblocking(true)
-        .map_err(|_| internal("no address on this computer to receive the proxy's answer"))?;
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(|_| {
+        ProviderError::internal("no address on this computer to receive the proxy's answer")
+    })?;
+    listener.set_nonblocking(true).map_err(|_| {
+        ProviderError::internal("no address on this computer to receive the proxy's answer")
+    })?;
     let port = listener
         .local_addr()
-        .map_err(|_| internal("no address on this computer to receive the proxy's answer"))?
+        .map_err(|_| {
+            ProviderError::internal("no address on this computer to receive the proxy's answer")
+        })?
         .port();
     let redirect = format!("http://127.0.0.1:{port}{CALLBACK}");
     let registered = http::post_json(
@@ -271,9 +274,9 @@ pub fn sign_in(
             "response_types": ["code"],
         }),
     )
-    .map_err(|why| internal(why.to_string()))?;
+    .map_err(|why| ProviderError::internal(&why.to_string()))?;
     if !(200..300).contains(&registered.status) {
-        return Err(internal(refused_by(
+        return Err(ProviderError::internal(&refused_by(
             "to register this application",
             &registered,
         )));
@@ -283,7 +286,7 @@ pub fn sign_in(
         .get("client_id")
         .and_then(Value::as_str)
         .filter(|id| !id.is_empty())
-        .ok_or_else(|| internal("the proxy registered no client"))?
+        .ok_or_else(|| ProviderError::internal("the proxy registered no client"))?
         .to_owned();
     let verifier = random_text(32)?;
     let state = random_text(16)?;
@@ -317,14 +320,17 @@ pub fn sign_in(
             ("resource", &resource),
         ],
     )
-    .map_err(|why| internal(why.to_string()))?;
+    .map_err(|why| ProviderError::internal(&why.to_string()))?;
     if !(200..300).contains(&granted.status) {
         return Err(failure(
             Status::GUATIAO_ERR_BAD_VALUE,
             format!("login refused: {}", refused_by("the code", &granted)),
         ));
     }
-    Ok((tokens_of(&granted).map_err(internal)?, client))
+    Ok((
+        tokens_of(&granted).map_err(|why| ProviderError::internal(&why))?,
+        client,
+    ))
 }
 
 /// Why a renewal made no key.

@@ -57,7 +57,7 @@ impl Job {
         if state.abandoned {
             drop(state);
             cli.kill();
-            return Err(gone("the sign-in has ended"));
+            return Err(ProviderError::gone("the sign-in has ended"));
         }
         state.started.push(Arc::clone(&cli));
         Ok(cli)
@@ -93,7 +93,7 @@ impl Job {
             .unwrap_or_else(PoisonError::into_inner)
             .abandoned
         {
-            Err(gone("the sign-in has ended"))
+            Err(ProviderError::gone("the sign-in has ended"))
         } else {
             Ok(())
         }
@@ -111,12 +111,6 @@ impl Job {
     }
 }
 
-/// `GUATIAO_ERR_GONE` with `why`.
-#[must_use]
-pub fn gone(why: &str) -> ProviderError {
-    ProviderError::new(Status::GUATIAO_ERR_GONE, why)
-}
-
 /// A prompter's answer, with its refusal read as the person cancelling: `GONE` `login cancelled`.
 ///
 /// # Errors
@@ -125,7 +119,7 @@ pub fn gone(why: &str) -> ProviderError {
 pub fn asked<T>(result: Result<T, ProviderError>) -> Result<T, ProviderError> {
     result.map_err(|error| {
         if error.status == Status::GUATIAO_ERR_GONE {
-            gone("login cancelled")
+            ProviderError::gone("login cancelled")
         } else {
             error
         }
@@ -206,7 +200,7 @@ pub fn supervise(
             // the prompter before answering. Its answer, if it makes one, is not ours.
             let _ = receiver.recv_timeout(LET_GO);
             drop(prompter);
-            return Err(gone(why));
+            return Err(ProviderError::gone(why));
         }
     }
 }
