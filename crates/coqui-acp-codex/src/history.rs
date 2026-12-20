@@ -14,6 +14,7 @@ use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use coqui_acp_api::guatiao::{Date, Timestamp};
 use coqui_acp_harness::event::context_block;
 use coqui_acp_history::conversation::{
     Boundary, Call, Conversation, Item, Recorder, Stamp, call_note, clean_id, derived_uuid,
@@ -694,6 +695,7 @@ pub fn import(
 }
 
 /// The year, month, day, hour, minute and second of an RFC 3339 time, as written.
+/// The offset and fraction do not form part of a rollout's name; a leap second is kept as written.
 fn civil(time: &str) -> Option<(u32, u32, u32, u32, u32, u32)> {
     let bytes = time.as_bytes();
     let number = |from: usize, to: usize| -> Option<u32> {
@@ -717,20 +719,19 @@ fn civil(time: &str) -> Option<(u32, u32, u32, u32, u32, u32)> {
     ))
 }
 
-/// Seconds since 1970 of an RFC 3339 time given in UTC or with an offset, ignoring the fraction.
+/// Seconds since 1970 of the written date and clock, ignoring the offset and fraction.
 fn epoch(time: &str) -> i64 {
     let Some((year, month, day, hour, minute, second)) = civil(time) else {
         return 0;
     };
-    let (year, month, day) = (i64::from(year), i64::from(month), i64::from(day));
-    let shifted = if month <= 2 { year - 1 } else { year };
-    let era = shifted.div_euclid(400);
-    let year_of_era = shifted - era * 400;
-    let month_index = (month + 9) % 12;
-    let day_of_year = (153 * month_index + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    let days = era * 146_097 + day_of_era - 719_468;
-    days * 86_400 + i64::from(hour) * 3600 + i64::from(minute) * 60 + i64::from(second)
+    let Ok(month_start) = Date::try_new(year as i32, month as u8, 1) else {
+        return 0;
+    };
+    month_start.to_timestamp().seconds()
+        + (i64::from(day) - 1) * 86_400
+        + i64::from(hour) * 3600
+        + i64::from(minute) * 60
+        + i64::from(second)
 }
 
 struct Rollout<'a> {
@@ -1372,7 +1373,7 @@ pub fn import_file(
     }
     let mut options = options.clone();
     if options.started.is_none() && doc.header.created_at.is_none() {
-        options.started = Some(now());
+        options.started = Some(now()?);
     }
     let imported = import(doc, &cwd.to_string_lossy(), id, &options)?;
     let path = home.join("sessions").join(&imported.path);
@@ -1391,29 +1392,32 @@ pub fn import_file(
 }
 
 /// The time now as RFC 3339 in UTC, to the second.
-fn now() -> String {
+fn now() -> Result<String, Error> {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(0));
-    let days = seconds.div_euclid(86_400) + 719_468;
-    let era = days.div_euclid(146_097);
-    let day_of_era = days - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_index = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    let month = if month_index < 10 {
-        month_index + 3
-    } else {
-        month_index - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    let rest = seconds.rem_euclid(86_400);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.000Z",
-        rest / 3600,
-        rest % 3600 / 60,
-        rest % 60
-    )
+    Timestamp::from_unix(seconds, 0)
+        .map(|at| format!("{}.000Z", at.to_utc()))
+        .map_err(|_| refused("the start time is not an RFC 3339 time"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn epoch_crosses_year_end_and_leap_day() {
+        for (text, seconds) in [
+            ("2026-12-31T23:59:59Z", 1_798_761_599),
+            ("2027-01-01T00:00:00Z", 1_798_761_600),
+            ("2028-02-28T23:59:59Z", 1_835_395_199),
+            ("2028-02-29T00:00:00Z", 1_835_395_200),
+            ("2028-02-29T23:59:59Z", 1_835_481_599),
+            ("2028-03-01T00:00:00Z", 1_835_481_600),
+        ] {
+            assert_eq!(epoch(text), seconds, "{text}");
+        }
+        assert_eq!(epoch("2028-02-29T23:59:59.999+07:00"), 1_835_481_599);
+        assert_eq!(epoch("2016-12-31T23:59:60Z"), 1_483_228_800);
+    }
 }

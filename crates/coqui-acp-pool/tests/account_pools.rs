@@ -250,6 +250,14 @@ fn times_are_said_in_utc() {
     assert_eq!(utc(1_800_000_000), "2027-01-15 08:00 UTC");
     assert_eq!(utc(951_782_400), "2000-02-29 00:00 UTC");
     assert_eq!(utc(-1), "1969-12-31 23:59 UTC");
+    assert_eq!(utc(1_798_761_599), "2026-12-31 23:59 UTC");
+    assert_eq!(utc(1_798_761_600), "2027-01-01 00:00 UTC");
+    assert_eq!(utc(1_835_395_199), "2028-02-28 23:59 UTC");
+    assert_eq!(utc(1_835_395_200), "2028-02-29 00:00 UTC");
+    assert_eq!(utc(1_835_481_599), "2028-02-29 23:59 UTC");
+    assert_eq!(utc(1_835_481_600), "2028-03-01 00:00 UTC");
+    assert_eq!(utc(-62_167_219_201), "-001-12-31 23:59 UTC");
+    assert_eq!(utc(253_402_300_800), "10000-01-01 00:00 UTC");
     assert_eq!(after(0), "in 0 min");
     assert_eq!(after(61), "in 2 min");
     assert_eq!(after(3600), "in 1 h");

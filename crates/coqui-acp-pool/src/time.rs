@@ -3,6 +3,8 @@
 use alloc::format;
 use alloc::string::String;
 
+use coqui_acp_api::guatiao::Timestamp;
+
 /// `in 2 h 10 min`, for a wait of `seconds` (rounded up to the minute; a wait that is over is `in 0 min`).
 #[must_use]
 pub fn after(seconds: i64) -> String {
@@ -17,26 +19,20 @@ pub fn after(seconds: i64) -> String {
 /// `2026-11-20 15:04 UTC` for a time in Unix seconds.
 #[must_use]
 pub fn utc(seconds: i64) -> String {
-    let days = seconds.div_euclid(86_400);
-    let of_day = seconds.rem_euclid(86_400);
-    // The proleptic Gregorian calendar from a day count (Howard Hinnant's `civil_from_days`).
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let day_of_era = shifted.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
-    let month = if shifted_month < 10 {
-        shifted_month + 3
-    } else {
-        shifted_month - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    // Gregorian dates repeat every 400 years. Reduce to a cycle within Timestamp's
+    // range so even seconds outside the years 0000 to 9999 retain their date.
+    const CYCLE_SECONDS: i64 = 146_097 * 86_400;
+    let at = Timestamp::from_unix(seconds.rem_euclid(CYCLE_SECONDS), 0)
+        .expect("one Gregorian cycle from 1970 is representable")
+        .to_utc();
+    let date = at.date();
+    let time = at.time();
+    let year = i64::from(date.year()) + seconds.div_euclid(CYCLE_SECONDS) * 400;
     format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02} UTC",
-        of_day / 3600,
-        of_day % 3600 / 60
+        "{year:04}-{:02}-{:02} {:02}:{:02} UTC",
+        date.month(),
+        date.day(),
+        time.hour(),
+        time.minute()
     )
 }
