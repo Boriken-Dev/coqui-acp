@@ -591,7 +591,7 @@ fn now_ms() -> u64 {
 /// code, holding `claude.ai` prints the `claude.ai` authorize page, holding `callback` finishes the sign-in on its
 /// own once the page is printed, as the browser's redirect to the command's local server does, reading no code, holding
 /// `hang` prints a line after reading the code and never ends, and holding `readline` loops reading lines until a
-/// `code#state` arrives while standard input remains open (printing Claude Code's problem line to standard error for
+/// `code#state` arrives while standard input remains open (appending each line it reads to `fake-stdin.log` and printing Claude Code's problem line to standard error for
 /// any incomplete line) and stays idle if input closes prematurely.
 /// Standard input is read for the code and never echoed or logged.
 fn auth(args: &[String], config: &Path) -> i32 {
@@ -630,6 +630,17 @@ fn auth(args: &[String], config: &Path) -> i32 {
             }
             if login_mode == "readline" {
                 loop {
+                    if !code.trim().is_empty() {
+                        // What the program was handed, for a test to read: this is a stand-in, never a real login.
+                        use std::io::Write as _;
+                        if let Ok(mut file) = std::fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(config.join("fake-stdin.log"))
+                        {
+                            let _ = writeln!(file, "{}", code.trim());
+                        }
+                    }
                     let valid = code
                         .trim()
                         .split_once('#')

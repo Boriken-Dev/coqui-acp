@@ -462,7 +462,8 @@ impl LoginPrompter for Prompter {
                 let secret = property.get("writeOnly") == Some(&json!(true))
                     || property.get("x-sensitive") == Some(&json!(true));
                 if secret {
-                    secrets.insert(name.clone(), format!("{CANARY}-login-{name}"));
+                    // A `#` in the middle: a provider whose code is a `code#state` pair takes it as whole.
+                    secrets.insert(name.clone(), format!("{CANARY}-login-{name}#state"));
                 } else {
                     values.insert(name.clone(), json!("contract"));
                 }

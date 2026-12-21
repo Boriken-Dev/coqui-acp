@@ -37,6 +37,24 @@ pub(crate) const LOGIN_FINISH_TIMEOUT_MS: u64 = 120_000;
 /// How many times a pasted code is asked and sent when Claude Code refuses the line on standard error.
 pub(crate) const MAX_CODE_ATTEMPTS: usize = 3;
 
+/// How many questions one sign-in asks in all, answers `web` turned back itself included, so the form cannot repeat
+/// without end.
+const MAX_ASKS: usize = 2 * MAX_CODE_ATTEMPTS;
+
+/// What the code form says about which code it wants, shown with every ask.
+const CODE_HELP: &str = "The code is long and has a # in the middle. A short number that Claude emails you is entered on the claude.ai page, not here.";
+
+/// What a pasted answer without a `#` most likely is, as a sentence for the form; Claude Code never sees it.
+fn not_the_code(answer: &str) -> String {
+    let digits =
+        (4..=8).contains(&answer.len()) && answer.bytes().all(|byte| byte.is_ascii_digit());
+    if digits {
+        "That is the verification code Claude emailed you. Enter it on the claude.ai page, then paste the long code the page shows after you authorize.".to_string()
+    } else {
+        "That is not the whole code. Copy all of it, including the # in the middle.".to_string()
+    }
+}
+
 /// How long after a line on standard error `web` waits to confirm the command did not exit before re-asking.
 const STDERR_SETTLE: Duration = Duration::from_millis(50);
 
@@ -290,15 +308,16 @@ fn ask_code(
     let (sender, receiver) = mpsc::channel();
     {
         let prompter = Arc::clone(prompter);
-        let form = match problem {
-            Some(problem) => LoginForm::secret_described(
-                "Paste the code the page shows",
-                "code",
-                "Code",
-                problem,
-            ),
-            None => LoginForm::secret("Paste the code the page shows", "code"),
+        let description = match problem {
+            Some(problem) => format!("{problem} {CODE_HELP}"),
+            None => CODE_HELP.to_string(),
         };
+        let form = LoginForm::secret_described(
+            "Paste the code the page shows after you authorize",
+            "code",
+            "Code",
+            &description,
+        );
         track(
             std::thread::Builder::new()
                 .name("coqui-acp-login-ask".into())
@@ -441,7 +460,8 @@ fn web(
     let mut after_code = String::new();
     let mut secrets: Vec<SecretText> = Vec::new();
     let mut problem: Option<String> = None;
-    for attempt in 1..=MAX_CODE_ATTEMPTS {
+    let mut attempt = 0;
+    for asks in 1..=MAX_ASKS {
         let code = match ask_code(prompter, job, cli, &mut printed, problem.as_deref())? {
             AskOutcome::Code(code) => code,
             AskOutcome::Ended => break,
@@ -454,6 +474,22 @@ fn web(
                 "login refused: no code was given",
             ));
         }
+        // Both methods show a code made of the authorization code, a `#` and the state, and the redirect flow asks for
+        // none (its command ends before any answer); an answer without a `#` is never what Claude Code waits for, so
+        // it is turned back before it is sent, and does not count as one of Claude Code's refusals.
+        if !code.contains('#') {
+            let why = not_the_code(&code);
+            if asks >= MAX_ASKS {
+                cli.kill();
+                return Err(failure(
+                    Status::GUATIAO_ERR_BAD_VALUE,
+                    &format!("login refused: {why}"),
+                ));
+            }
+            problem = Some(why);
+            continue;
+        }
+        attempt += 1;
         secrets.push(code);
         let mut line = format!("{}\n", &**secrets.last().expect("just pushed"));
         let written = cli.write(line.as_bytes());

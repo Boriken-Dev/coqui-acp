@@ -27,6 +27,16 @@ use coqui_acp_harness::LocalSpawner;
 
 const CANARY: &str = "sk-canary-7f3a91c04b";
 
+/// A whole pasted code: the authorization code, a `#` and the state.
+fn whole() -> String {
+    format!("{CANARY}#stand-in-state")
+}
+
+/// A code with its state cut off: it has the `#`, so it reaches Claude Code, which refuses it.
+fn half() -> String {
+    format!("{CANARY}#")
+}
+
 fn profile() -> PathBuf {
     let tests = std::env::current_exe().expect("the test knows where it is");
     tests
@@ -312,7 +322,7 @@ fn login(
 #[test]
 fn a_subscription_sign_in_relays_the_page_and_the_code_and_reads_the_login_it_wrote() {
     let dir = scratch("signin");
-    let person = Person::new(CANARY);
+    let person = Person::new(&whole());
     let outcome = login(&provider(), "subscription", &dir, &person).expect("signed in");
     assert_eq!(outcome.kind, "claude-login");
     assert!(outcome.checked && outcome.expires_at.is_some());
@@ -360,7 +370,7 @@ fn a_subscription_sign_in_relays_the_page_and_the_code_and_reads_the_login_it_wr
 fn a_subscription_sign_in_the_browser_finishes_needs_no_code() {
     let dir = scratch("signin-redirect");
     std::fs::write(dir.join("fake-login"), "callback").unwrap();
-    let person = Person::new(CANARY);
+    let person = Person::new(&whole());
     let started = std::time::Instant::now();
     let outcome = provider()
         .login(
@@ -379,7 +389,7 @@ fn a_subscription_sign_in_the_browser_finishes_needs_no_code() {
 fn a_subscription_sign_in_accepts_the_claude_ai_authorize_page() {
     let dir = scratch("signin-claude-ai");
     std::fs::write(dir.join("fake-login"), "claude.ai").unwrap();
-    let person = Person::new(CANARY);
+    let person = Person::new(&whole());
     let outcome = login(&provider(), "subscription", &dir, &person).expect("signed in");
     assert_eq!(outcome.kind, "claude-login");
     let shown = person.shown.lock().unwrap().clone();
@@ -428,7 +438,7 @@ fn a_sign_in_that_never_ends_after_the_code_fails_within_the_limit_with_its_outp
     });
     let asked_at = Arc::new(Mutex::new(None));
     let prompter = TimedPerson {
-        inner: Person::new(CANARY),
+        inner: Person::new(&whole()),
         asked_at: Arc::clone(&asked_at),
     };
     let error = bounded
@@ -461,7 +471,7 @@ fn a_sign_in_completes_when_the_cli_reads_code_state_with_input_kept_open() {
         login_finish_timeout_ms: 30_000,
         ..AccountSettings::default()
     });
-    let person = Person::new(&format!("{CANARY}#stand-in-state"));
+    let person = Person::new(&whole());
     let outcome = provider
         .login(
             LoginRequest::new("subscription", dir.to_string_lossy()).timeout_ms(300_000),
@@ -484,7 +494,7 @@ fn a_sign_in_completes_when_the_cli_reads_code_state_with_input_kept_open() {
         .login(
             LoginRequest::new("subscription", incomplete.to_string_lossy()).timeout_ms(30_000),
             spawner(&incomplete),
-            Person::new(CANARY).into_object(),
+            Person::new(&half()).into_object(),
         )
         .expect_err("incomplete code must fail within the post-code limit");
     assert!(
@@ -544,10 +554,7 @@ fn a_refused_code_asks_again_with_the_problem_and_a_whole_code_completes_the_sig
     std::fs::write(dir.join("fake-login"), "readline").unwrap();
     let descriptions = Arc::new(Mutex::new(Vec::new()));
     let prompter = SequencePerson {
-        answers: vec![
-            Ok(CANARY.to_string()),
-            Ok(format!("{CANARY}#stand-in-state")),
-        ],
+        answers: vec![Ok(half()), Ok(whole())],
         descriptions: Arc::clone(&descriptions),
     };
     let provider = ClaudeAccounts::new(AccountSettings {
@@ -572,7 +579,12 @@ fn a_refused_code_asks_again_with_the_problem_and_a_whole_code_completes_the_sig
     assert!(outcome.checked && outcome.expires_at.is_some());
     let seen = descriptions.lock().unwrap().clone();
     assert_eq!(seen.len(), 2, "expected initial ask + one retry: {seen:?}");
-    assert!(seen[0].is_none(), "initial form has no problem: {seen:?}");
+    assert!(
+        seen[0]
+            .as_deref()
+            .is_some_and(|text| text.starts_with("The code is long and has a #")),
+        "initial form says which code: {seen:?}"
+    );
     assert!(
         seen[1]
             .as_deref()
@@ -623,7 +635,7 @@ fn three_refused_codes_fail_with_the_problem_well_before_the_post_code_limit() {
     std::fs::write(dir.join("fake-login"), "readline").unwrap();
     let descriptions = Arc::new(Mutex::new(Vec::new()));
     let prompter = CountingPerson {
-        secret: CANARY.to_string(),
+        secret: half(),
         descriptions: Arc::clone(&descriptions),
     };
     let bounded = ClaudeAccounts::new(AccountSettings {
@@ -655,7 +667,7 @@ fn three_refused_codes_fail_with_the_problem_well_before_the_post_code_limit() {
     assert!(!error.message().contains(CANARY));
     let seen = descriptions.lock().unwrap().clone();
     assert_eq!(seen.len(), 3, "expected at most 3 attempts: {seen:?}");
-    assert!(seen[0].is_none());
+    assert!(seen[0].is_some());
     for retry in &seen[1..] {
         assert!(
             retry
@@ -664,6 +676,91 @@ fn three_refused_codes_fail_with_the_problem_well_before_the_post_code_limit() {
             "retry form must carry problem text: {seen:?}"
         );
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_emailed_number_or_a_partial_code_is_turned_back_unsent_and_a_whole_code_signs_in() {
+    struct Sequence {
+        answers: Vec<String>,
+        descriptions: Arc<Mutex<Vec<(String, String)>>>,
+    }
+
+    impl LoginPrompter for Sequence {
+        fn say(&self, _text: &str) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn open_url(&self, _open: OpenUrl) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn ask(&self, form: LoginForm) -> Result<LoginAnswer, ProviderError> {
+            let schema = coqui_acp_harness::provider::to_json(&form.schema);
+            let mut descriptions = self.descriptions.lock().unwrap();
+            let index = descriptions.len();
+            descriptions.push((
+                form.title.to_string(),
+                schema["properties"]["code"]["description"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+            ));
+            drop(descriptions);
+            let mut secrets = Credentials::new();
+            secrets.insert("code", self.answers[index].clone());
+            Ok(LoginAnswer::new(
+                coqui_acp_api::guatiao::Value::from(Map::new()),
+                secrets,
+            ))
+        }
+
+        fn cancelled(&self) -> Result<bool, ProviderError> {
+            Ok(false)
+        }
+    }
+
+    let dir = scratch("signin-readline-emailed");
+    std::fs::write(dir.join("fake-login"), "readline").unwrap();
+    let descriptions = Arc::new(Mutex::new(Vec::new()));
+    let prompter = Sequence {
+        answers: vec!["482913".into(), "abcdefghijkl".into(), whole()],
+        descriptions: Arc::clone(&descriptions),
+    };
+    let provider = ClaudeAccounts::new(AccountSettings {
+        executable: fake(),
+        login_finish_timeout_ms: 30_000,
+        ..AccountSettings::default()
+    });
+    let outcome = provider
+        .login(
+            LoginRequest::new("subscription", dir.to_string_lossy()).timeout_ms(60_000),
+            spawner(&dir),
+            prompter.into_object(),
+        )
+        .expect("a whole code after two turned-back answers must sign in");
+    assert!(outcome.checked && outcome.expires_at.is_some());
+    let seen = descriptions.lock().unwrap().clone();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    for (title, description) in &seen {
+        assert_eq!(title, "Paste the code the page shows after you authorize");
+        assert!(
+            description.contains("has a # in the middle") && description.contains("claude.ai page")
+        );
+    }
+    assert!(
+        seen[1]
+            .1
+            .starts_with("That is the verification code Claude emailed you."),
+        "{seen:?}"
+    );
+    assert!(
+        seen[2].1.starts_with("That is not the whole code."),
+        "{seen:?}"
+    );
+    // Only the whole code reached the program: the number and the partial code were never written to it.
+    let read = std::fs::read_to_string(dir.join("fake-stdin.log")).unwrap();
+    assert_eq!(read.trim(), whole(), "the program read: {read}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -777,7 +874,7 @@ fn an_api_key_and_a_gateway_token_are_not_this_providers_and_every_verb_refuses_
             Heard::default().into_object(),
         );
         assert_eq!(models.expect_err("models").status, bad, "{kind}");
-        let error = login(&provider, method, &dir, &Person::new(CANARY)).expect_err("login");
+        let error = login(&provider, method, &dir, &Person::new(&whole())).expect_err("login");
         assert_eq!(error.status, bad, "{method}");
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -786,12 +883,17 @@ fn an_api_key_and_a_gateway_token_are_not_this_providers_and_every_verb_refuses_
 #[test]
 fn a_method_it_cannot_run_is_unsupported_with_the_reason_and_an_unknown_one_is_bad_value() {
     let dir = scratch("methods");
-    let error = login(&provider(), "long-lived-token", &dir, &Person::new(CANARY))
-        .expect_err("unsupported");
+    let error = login(
+        &provider(),
+        "long-lived-token",
+        &dir,
+        &Person::new(&whole()),
+    )
+    .expect_err("unsupported");
     assert_eq!(error.status, Status::GUATIAO_ERR_UNSUPPORTED);
     assert!(error.message().contains("terminal"));
     let error =
-        login(&provider(), "no-such-method", &dir, &Person::new(CANARY)).expect_err("unknown");
+        login(&provider(), "no-such-method", &dir, &Person::new(&whole())).expect_err("unknown");
     assert_eq!(error.status, Status::GUATIAO_ERR_BAD_VALUE);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -827,7 +929,7 @@ fn a_command_a_sign_in_started_is_ended_when_the_sign_in_is() {
         .login(
             LoginRequest::new("subscription", dir.to_string_lossy()).timeout_ms(700),
             spawner(&dir),
-            Person::new(CANARY).into_object(),
+            Person::new(&whole()).into_object(),
         )
         .expect_err("it ran out of time");
     assert_eq!(error.status, Status::GUATIAO_ERR_GONE);
