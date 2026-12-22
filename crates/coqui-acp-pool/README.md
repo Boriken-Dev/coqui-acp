@@ -15,9 +15,11 @@ file, holds no secret, has no clock (every time is an argument, in Unix seconds)
 
 - `Strategy`: `priority` (the default: highest priority first, equal ones in the listed order), `headroom` (least used first, use not
   reported counting as 500 permille; then fewest runs, least recently used, priority) and `round_robin` (the member after the last
-  that took a turn, kept while the session's prompt cache is warm).
+  that took a turn, kept while the session's prompt cache is warm); a pool may list several (`["priority", "headroom"]`: the highest
+  priority and, among equals, the one with the most left), each settling the ties of the ones before it. `Strategies` and `check_strategies` read and check a list.
 - Per member: `priority`, `max_concurrent`, `stop_permille`, an opaque `group` (the harness) and labels. Every bound is a `Settings`
   value with a default and no floor, and `Settings::non_defaults` shows a changed one.
+- `rank`: the whole order a turn would take, the members that can serve best first, then those that cannot with their reasons, and the soonest refill; it changes nothing.
 - `decide`: a member that is unavailable, at its cap of runs, refused by a limit, over a bucket that covers the model (exhausted, or at
   its stop point, with the window still open) or held is passed over, each with a `Reason`. Usage that is not reported leaves a member
   usable and marked `usage_known = false`; `Usage::Pending` says a report is still to come, and the library never waits.

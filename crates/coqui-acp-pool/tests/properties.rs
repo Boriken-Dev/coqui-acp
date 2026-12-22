@@ -11,7 +11,7 @@ mod support;
 
 use coqui_acp_api::{Coverage, Status};
 use coqui_acp_pool::{
-    Ask, Member, Memory, Pool, Reason, Settings, Standing, Strategy as Pick, Usage, decide,
+    Ask, Member, Memory, Pool, Reason, Settings, Standing, Strategy as Pick, Usage, decide, rank,
 };
 use proptest::prelude::*;
 use support::{NOW, report};
@@ -192,6 +192,54 @@ proptest! {
             prop_assert!(!chosen.moved);
         } else if let Ok(chosen) = result {
             prop_assert!(chosen.moved);
+        }
+    }
+}
+
+fn lists() -> impl Strategy<Value = Vec<Pick>> {
+    proptest::collection::vec(
+        prop_oneof![
+            Just(Pick::Priority),
+            Just(Pick::Headroom),
+            Just(Pick::RoundRobin),
+            Just(Pick::LeastRecent),
+        ],
+        0..4,
+    )
+}
+
+proptest! {
+    #[test]
+    fn rank_first_is_what_decide_picks_for_a_new_session_under_every_list_of_strategies(
+        specs in proptest::collection::vec(spec(), 0..8),
+        strategies in lists(),
+        seen in proptest::collection::vec(proptest::option::of(0i64..500), 8),
+    ) {
+        let (pool, standings) = build(&specs, Pick::Priority);
+        let pool = pool.strategies(strategies);
+        let standings: Vec<Standing> = standings
+            .into_iter()
+            .zip(seen)
+            .map(|(standing, last)| last.map_or(standing.clone(), |last| standing.last_used(NOW - last)))
+            .collect();
+        let mut memory = Memory::new();
+        let ask = Ask::new(NOW);
+        let ranking = rank(&pool, &memory, &standings, &ask);
+        prop_assert_eq!(ranking.order.len() + ranking.skipped.len(), specs.len());
+        prop_assert_eq!(ranking.order.len(), specs.iter().filter(|each| can_serve(each)).count());
+        match decide(&pool, &mut memory, &standings, &ask) {
+            Ok(chosen) => {
+                let first = ranking.order.first().expect("one serves");
+                prop_assert_eq!(&first.member, &chosen.member);
+                prop_assert_eq!(first.index, chosen.index);
+                prop_assert_eq!(first.usage_known, chosen.usage_known);
+                prop_assert_eq!(first.usage_pending, chosen.usage_pending);
+                prop_assert_eq!(&ranking.skipped, &chosen.skipped);
+            }
+            Err(none) => {
+                prop_assert!(ranking.order.is_empty());
+                prop_assert_eq!(ranking.soonest, none.soonest);
+            }
         }
     }
 }

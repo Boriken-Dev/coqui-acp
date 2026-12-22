@@ -31,6 +31,17 @@ that is not reported counts as available and is marked so. Among the members tha
 
 Members equal on every key of the strategy go in the listed order, under every strategy.
 
+A pool may list several strategies, in order: each settles the ties the ones before it left. `["priority", "headroom"]` is the highest
+priority and, among equals, the one with the most left; a lower priority is taken only when every higher one cannot serve. In a list a
+strategy is only its key (`priority` the priority, `headroom` the use for the model asked, `least_recent` the last use), and after the
+last the ties go as that strategy alone settles them, so a pool with one strategy orders as above. An empty list is `priority`.
+`round_robin` orders every member by its cursor, so it stands alone or last, and a strategy is named once; `check_strategies` reports
+the others. A configuration writes the list as names or as one text with commas (`priority,headroom`).
+
+`rank` answers the whole order without choosing: the members that can serve, best first, then those that cannot with their reasons, and
+the soonest refill. It moves no cursor and remembers nothing, and `decide` is built on the same ordering, so for a session that is
+starting the first of `rank` is the member `decide` takes.
+
 A running session stays on its member while it can serve, even if an earlier member has refilled; a later new session takes the
 earlier one. Every bound is a setting with a default and no floor, and a setting that is not its default can be listed.
 

@@ -6,7 +6,7 @@ use core::fmt;
 use coqui_acp_api::standard::is_standard;
 
 use crate::accounts::automatic_standard;
-use crate::settings::Settings;
+use crate::settings::{Settings, Strategy};
 
 /// The host's names, so a pool's own can be checked against them.
 pub trait Known {
@@ -42,6 +42,11 @@ pub enum PoolIssue {
         /// The most a pool may hold.
         max: usize,
     },
+    /// A strategy named twice in the list.
+    StrategyNamedTwice(Strategy),
+    /// `round_robin` is neither the only strategy nor the last: it orders every member by its cursor, so a strategy after it
+    /// would never decide anything.
+    RoundRobinNotLast,
 }
 
 impl fmt::Display for PoolIssue {
@@ -62,6 +67,10 @@ impl fmt::Display for PoolIssue {
             Self::UnknownMember(name) => write!(out, "{name} is not a known member"),
             Self::DuplicateMember(name) => write!(out, "{name} is named twice"),
             Self::TooManyMembers { max } => write!(out, "a pool holds at most {max} members"),
+            Self::StrategyNamedTwice(strategy) => write!(out, "the strategy {strategy} is named twice"),
+            Self::RoundRobinNotLast => out.write_str(
+                "round_robin orders every member by its cursor, so it stands alone or comes last in the list",
+            ),
         }
     }
 }
@@ -113,6 +122,29 @@ pub fn check_pool<S: AsRef<str>>(
         if members[..at].iter().any(|each| each.as_ref() == member) {
             return Err(PoolIssue::DuplicateMember(member.to_string()));
         }
+    }
+    Ok(())
+}
+
+/// Checks a pool's list of strategies: none named twice, and `round_robin` only alone or last (it orders all members by a cursor, so
+/// a strategy after it would never decide anything). The empty list, the default, passes.
+///
+/// # Errors
+///
+/// The first thing wrong: a strategy named twice, else `round_robin` before the last.
+pub fn check_strategies(strategies: &[Strategy]) -> Result<(), PoolIssue> {
+    for (at, strategy) in strategies.iter().enumerate() {
+        if strategies[..at].contains(strategy) {
+            return Err(PoolIssue::StrategyNamedTwice(*strategy));
+        }
+    }
+    if strategies
+        .iter()
+        .rev()
+        .skip(1)
+        .any(|strategy| *strategy == Strategy::RoundRobin)
+    {
+        return Err(PoolIssue::RoundRobinNotLast);
     }
     Ok(())
 }

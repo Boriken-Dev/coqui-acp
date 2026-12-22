@@ -49,14 +49,21 @@ impl fmt::Display for Strategy {
     }
 }
 
-/// A strategy name no strategy has.
+/// A word that is no strategy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct UnknownStrategy;
+pub struct UnknownStrategy {
+    /// The word that was read.
+    pub word: String,
+}
 
 impl fmt::Display for UnknownStrategy {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        out.write_str("a strategy is priority, headroom, round_robin or least_recent")
+        write!(
+            out,
+            "{:?} is not a strategy; the strategies are priority, headroom, round_robin and least_recent",
+            self.word
+        )
     }
 }
 
@@ -71,8 +78,94 @@ impl FromStr for Strategy {
             "headroom" => Ok(Self::Headroom),
             "round_robin" => Ok(Self::RoundRobin),
             "least_recent" => Ok(Self::LeastRecent),
-            _ => Err(UnknownStrategy),
+            _ => Err(UnknownStrategy {
+                word: text.to_string(),
+            }),
         }
+    }
+}
+
+/// An ordered list of strategies, as a configuration or a command line writes it: one name, a list of names, or one text with
+/// commas (`priority,headroom`). They apply in order: each settles the ties the ones before it left. An empty list means the
+/// default, [`Strategy::Priority`].
+///
+/// [`Display`](fmt::Display) writes the comma form, which [`FromStr`] reads back.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct Strategies(Vec<Strategy>);
+
+impl Strategies {
+    /// Reads a list of names, in order.
+    ///
+    /// # Errors
+    ///
+    /// The first word that is no strategy.
+    pub fn from_names<I, S>(names: I) -> Result<Self, UnknownStrategy>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        names
+            .into_iter()
+            .map(|name| name.as_ref().trim().parse())
+            .collect::<Result<Vec<_>, _>>()
+            .map(Self)
+    }
+
+    /// The strategies, in order.
+    #[must_use]
+    pub fn as_slice(&self) -> &[Strategy] {
+        &self.0
+    }
+
+    /// The strategies, in order.
+    #[must_use]
+    pub fn into_vec(self) -> Vec<Strategy> {
+        self.0
+    }
+}
+
+impl FromStr for Strategies {
+    type Err = UnknownStrategy;
+
+    /// One name or names separated by commas; spaces around a name do not count, and a text with no name is the empty list.
+    fn from_str(text: &str) -> Result<Self, UnknownStrategy> {
+        if text.trim().is_empty() {
+            return Ok(Self::default());
+        }
+        Self::from_names(text.split(','))
+    }
+}
+
+impl fmt::Display for Strategies {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (at, strategy) in self.0.iter().enumerate() {
+            if at > 0 {
+                out.write_str(",")?;
+            }
+            out.write_str(strategy.name())?;
+        }
+        Ok(())
+    }
+}
+
+impl From<Strategy> for Strategies {
+    fn from(strategy: Strategy) -> Self {
+        Self(alloc::vec![strategy])
+    }
+}
+
+impl FromIterator<Strategy> for Strategies {
+    fn from_iter<I: IntoIterator<Item = Strategy>>(strategies: I) -> Self {
+        Self(strategies.into_iter().collect())
+    }
+}
+
+impl IntoIterator for Strategies {
+    type Item = Strategy;
+    type IntoIter = alloc::vec::IntoIter<Strategy>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
     }
 }
 

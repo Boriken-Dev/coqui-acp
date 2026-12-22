@@ -83,8 +83,9 @@ impl<T> Member<T> {
 pub struct Pool<T> {
     /// The pool's name; the key of its [`Memory`](crate::Memory).
     pub name: String,
-    /// How it orders the members that can serve.
-    pub strategy: Strategy,
+    /// How it orders the members that can serve, in order: each settles the ties the ones before it left. Empty means the
+    /// default, [`Strategy::Priority`].
+    pub strategies: Vec<Strategy>,
     /// Its bounds.
     pub settings: Settings,
     /// The members, in the order they are listed.
@@ -97,16 +98,24 @@ impl<T> Pool<T> {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            strategy: Strategy::default(),
+            strategies: alloc::vec![Strategy::default()],
             settings: Settings::default(),
             members: Vec::new(),
         }
     }
 
-    /// Sets the strategy.
+    /// Sets one strategy.
     #[must_use]
-    pub const fn strategy(mut self, strategy: Strategy) -> Self {
-        self.strategy = strategy;
+    pub fn strategy(mut self, strategy: Strategy) -> Self {
+        self.strategies = alloc::vec![strategy];
+        self
+    }
+
+    /// Sets the strategies, in order: each settles the ties the ones before it left (`["priority", "headroom"]` is the highest
+    /// priority and, among equals, the one with the most left). An empty list means the default, [`Strategy::Priority`].
+    #[must_use]
+    pub fn strategies(mut self, strategies: impl IntoIterator<Item = Strategy>) -> Self {
+        self.strategies = strategies.into_iter().collect();
         self
     }
 

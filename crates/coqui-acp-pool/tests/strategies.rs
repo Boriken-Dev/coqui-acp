@@ -34,7 +34,7 @@ fn plain(count: usize) -> Vec<Standing> {
 
 #[test]
 fn priority_is_the_default_and_with_no_priorities_it_is_the_listed_order() {
-    assert_eq!(Pool::<()>::new("p").strategy, Strategy::Priority);
+    assert_eq!(Pool::<()>::new("p").strategies, [Strategy::Priority]);
     let pool = pool_of("p", Strategy::Priority, &["a", "b", "c"]);
     let mut memory = Memory::new();
     for _ in 0..3 {

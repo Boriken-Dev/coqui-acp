@@ -4,7 +4,7 @@
 //! [`Availability`], [`Starter`], [`Ledger`]); the library decides.
 //!
 //! - [`decide`] takes a [`Pool`], a [`Memory`], one [`Standing`] for each member and an [`Ask`], and answers a [`Chosen`] or
-//!   [`NoneLeft`]. [`Strategy`] orders the members that can serve: `priority` (the default), `headroom`, `round_robin` and `least_recent`; members equal on every key of a strategy go in the pool's listed order.
+//!   [`NoneLeft`]. [`Strategy`] orders the members that can serve: `priority` (the default), `headroom`, `round_robin` and `least_recent`; members equal on every key of a strategy go in the pool's listed order. A pool holds a list of them ([`Pool::strategies`]), each settling the ties the ones before it left, and [`Strategies`] reads one from a configuration; [`rank`] answers the whole order.
 //! - [`Switchboard`] runs the seams around it: [`Switchboard::assign`] starts a new session, [`Switchboard::at_turn`] moves a running
 //!   one when its turn ends out of usage (the same group first), with the history cleaned by [`clean`] and a continuation by
 //!   [`resume`].
@@ -51,11 +51,11 @@ mod time;
 #[cfg(feature = "std")]
 pub use cache::SharedCache;
 pub use cache::{Cache, DEFAULT_MAX_ENTRIES};
-pub use check::{Known, PoolIssue, check_pool};
+pub use check::{Known, PoolIssue, check_pool, check_strategies};
 pub use clean::{
     Cleaned, Cleaning, DEFAULT_CONTINUATION, DEFAULT_MAX_WINDOW, Removed, Resume, clean, resume,
 };
-pub use decide::{Ask, Chosen, NoneLeft, Why, decide, lifetime_span};
+pub use decide::{Ask, Chosen, NoneLeft, Ranked, Ranking, Why, decide, lifetime_span, rank};
 #[cfg(feature = "std")]
 pub use memory::SharedMemory;
 pub use memory::{Keeper, Memory, Remembered};
@@ -64,7 +64,7 @@ pub use pool::{Member, Pool};
 pub use seams::{
     Availability, Basics, Carried, Carry, Holds, Ledger, Occupancy, Started, Starter, UsageSource,
 };
-pub use settings::{NonDefault, Settings, Strategy, UnknownStrategy};
+pub use settings::{NonDefault, Settings, Strategies, Strategy, UnknownStrategy};
 pub use standing::{Hold, Reason, Skipped, Standing, Usage};
 pub use switchboard::{Assigned, AtTurn, Ended, HowEnded, Moved, Switchboard, Unassigned};
 pub use time::{after, utc};

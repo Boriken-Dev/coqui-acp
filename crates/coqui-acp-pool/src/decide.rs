@@ -1,5 +1,6 @@
 //! The decision: which member of a pool takes a turn.
 
+use alloc::borrow::Cow;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -233,24 +234,17 @@ pub fn decide<T>(
     standings: &[Standing],
     ask: &Ask<'_>,
 ) -> Result<Chosen, NoneLeft> {
-    let fallback = Standing::new();
-    let standing = |at: usize| standings.get(at).unwrap_or(&fallback);
-    let reasons: Vec<Option<Reason>> = pool
-        .members
-        .iter()
-        .enumerate()
-        .map(|(at, member)| judge(member, standing(at), &pool.settings, ask.model, ask.now))
-        .collect();
+    let judged = Judged::of(pool, standings, ask);
+    let reasons = &judged.reasons;
+    let current = judged.current;
+    let group = judged.group;
+    let standing = |at: usize| standing_at(standings, at);
     let eligible = |at: usize| reasons[at].is_none();
-    let current = ask
-        .current
-        .and_then(|name| pool.members.iter().position(|each| each.id == name));
     let cold = ask
         .idle
         .is_none_or(|idle| idle >= lifetime_span(ask.lifetime));
-    let group = current.map(|at| pool.members[at].group.as_str());
     let finish = |memory: &mut Memory, taken: usize, why: Why, left: Option<String>| {
-        let read = reading(standing(taken), ask.model, ask.now);
+        let read = reading(&standing(taken), ask.model, ask.now);
         let member = &pool.members[taken];
         if why == Why::Kept {
             memory.touch(&pool.name, &member.id, ask.now);
@@ -266,50 +260,33 @@ pub fn decide<T>(
             usage_known: read.permille.is_some(),
             usage_pending: read.pending,
             same_group: group.is_none_or(|group| group == member.group),
-            skipped: reasons
-                .iter()
-                .enumerate()
-                .filter_map(|(at, reason)| {
-                    reason.as_ref().map(|reason| Skipped {
-                        member: pool.members[at].id.clone(),
-                        reason: reason.clone(),
-                    })
-                })
-                .collect(),
+            skipped: skipped_of(pool, reasons),
         }
     };
     if let Some(at) = current
         && eligible(at)
         && ask.stick
-        && (pool.strategy != Strategy::RoundRobin || !cold)
+        && (!pool.strategies.contains(&Strategy::RoundRobin) || !cold)
     {
         return Ok(finish(memory, at, Why::Kept, None));
     }
-    let mut order = order_of(pool, memory, standings, ask, current);
-    if let Some(group) = group {
-        // Stable: the strategy's order holds inside each part.
-        order.sort_by_key(|at| pool.members[*at].group != group);
-    }
+    let order = judged.sequence(pool, memory, standings, ask);
     let Some(taken) = order.into_iter().find(|at| eligible(*at)) else {
         return Err(NoneLeft {
             pool: pool.name.clone(),
             model: ask.model.map(str::to_string),
-            reasons: reasons
+            reasons: pool
+                .members
                 .iter()
-                .enumerate()
-                .map(|(at, reason)| Skipped {
-                    member: pool.members[at].id.clone(),
+                .zip(reasons)
+                .map(|(member, reason)| Skipped {
+                    member: member.id.clone(),
                     reason: reason
                         .clone()
                         .unwrap_or_else(|| Reason::Unavailable("nothing holds it back".into())),
                 })
                 .collect(),
-            soonest: reasons
-                .iter()
-                .flatten()
-                .filter(|reason| reason.is_allowance())
-                .filter_map(Reason::until)
-                .min(),
+            soonest: soonest_of(reasons),
             now: ask.now,
         });
     };
@@ -325,7 +302,150 @@ pub fn decide<T>(
     Ok(finish(memory, taken, why, left))
 }
 
-/// Every member's position, in the order the strategy would take them.
+/// Every member that can serve a turn, best first, then those that cannot, with the soonest refill. It changes nothing: no cursor
+/// moves and nothing is remembered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Ranking {
+    /// The members that can serve, best first: the order [`decide`] takes its first from.
+    pub order: Vec<Ranked>,
+    /// The members that cannot serve, with the reason, in the pool's order.
+    pub skipped: Vec<Skipped>,
+    /// When the soonest allowance refills, in Unix seconds, among the members an allowance holds back (as [`NoneLeft::soonest`]).
+    pub soonest: Option<i64>,
+}
+
+/// A member that can serve, in a [`Ranking`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Ranked {
+    /// The member's id.
+    pub member: String,
+    /// Its position in the pool.
+    pub index: usize,
+    /// Whether the member's usage was reported for the model. Unknown usage leaves it usable.
+    pub usage_known: bool,
+    /// Whether its report was asked for and has not come.
+    pub usage_pending: bool,
+}
+
+/// The whole order a turn `ask` describes would take the members in: those that can serve, best first (the strategy's order, the
+/// current member's group before the others), then those that cannot, each with its reason.
+///
+/// For a session that is starting the first of [`Ranking::order`] is the member [`decide`] picks; both are built on one ordering.
+/// A running session that sticks to its member is `decide`'s own rule, and `rank` leaves it out: it answers the strategy's order.
+/// `rank` reads `memory` (a round-robin cursor, the last use of each member) and never writes it.
+#[must_use]
+pub fn rank<T>(pool: &Pool<T>, memory: &Memory, standings: &[Standing], ask: &Ask<'_>) -> Ranking {
+    let judged = Judged::of(pool, standings, ask);
+    let order = judged
+        .sequence(pool, memory, standings, ask)
+        .into_iter()
+        .filter(|at| judged.reasons[*at].is_none())
+        .map(|at| {
+            let read = reading(&standing_at(standings, at), ask.model, ask.now);
+            Ranked {
+                member: pool.members[at].id.clone(),
+                index: at,
+                usage_known: read.permille.is_some(),
+                usage_pending: read.pending,
+            }
+        })
+        .collect();
+    Ranking {
+        order,
+        skipped: skipped_of(pool, &judged.reasons),
+        soonest: soonest_of(&judged.reasons),
+    }
+}
+
+/// The standing of member `at`; a missing one is a member with nothing known against it.
+fn standing_at(standings: &[Standing], at: usize) -> Cow<'_, Standing> {
+    standings
+        .get(at)
+        .map_or_else(|| Cow::Owned(Standing::new()), Cow::Borrowed)
+}
+
+/// What stops each member, and where the session stands among them.
+struct Judged<'a> {
+    reasons: Vec<Option<Reason>>,
+    current: Option<usize>,
+    group: Option<&'a str>,
+}
+
+impl<'a> Judged<'a> {
+    fn of<T>(pool: &'a Pool<T>, standings: &[Standing], ask: &Ask<'_>) -> Self {
+        let reasons = pool
+            .members
+            .iter()
+            .enumerate()
+            .map(|(at, member)| {
+                let standing = standing_at(standings, at);
+                judge(member, &standing, &pool.settings, ask.model, ask.now)
+            })
+            .collect();
+        let current = ask
+            .current
+            .and_then(|name| pool.members.iter().position(|each| each.id == name));
+        Self {
+            reasons,
+            current,
+            group: current.map(|at| pool.members[at].group.as_str()),
+        }
+    }
+
+    /// Every member's position in the order a turn takes them: the strategy's, the current member's group first.
+    fn sequence<T>(
+        &self,
+        pool: &Pool<T>,
+        memory: &Memory,
+        standings: &[Standing],
+        ask: &Ask<'_>,
+    ) -> Vec<usize> {
+        let mut order = order_of(pool, memory, standings, ask, self.current);
+        if let Some(group) = self.group {
+            // Stable: the strategy's order holds inside each part.
+            order.sort_by_key(|at| pool.members[*at].group != group);
+        }
+        order
+    }
+}
+
+/// Every member that cannot serve, with the reason, in the pool's order.
+fn skipped_of<T>(pool: &Pool<T>, reasons: &[Option<Reason>]) -> Vec<Skipped> {
+    reasons
+        .iter()
+        .enumerate()
+        .filter_map(|(at, reason)| {
+            reason.as_ref().map(|reason| Skipped {
+                member: pool.members[at].id.clone(),
+                reason: reason.clone(),
+            })
+        })
+        .collect()
+}
+
+/// The soonest refill among the allowances that hold members back.
+fn soonest_of(reasons: &[Option<Reason>]) -> Option<i64> {
+    reasons
+        .iter()
+        .flatten()
+        .filter(|reason| reason.is_allowance())
+        .filter_map(Reason::until)
+        .min()
+}
+
+/// The strategies a pool applies: its list, or the default when the list is empty.
+fn applied<T>(pool: &Pool<T>) -> &[Strategy] {
+    if pool.strategies.is_empty() {
+        &[Strategy::Priority]
+    } else {
+        &pool.strategies
+    }
+}
+
+/// Every member's position, in the order the strategies would take them: each settles the ties the ones before it left, and what is
+/// still tied after the last goes as that strategy alone settles its ties.
 fn order_of<T>(
     pool: &Pool<T>,
     memory: &Memory,
@@ -335,49 +455,100 @@ fn order_of<T>(
 ) -> Vec<usize> {
     let count = pool.members.len();
     let mut order: Vec<usize> = (0..count).collect();
-    let fallback = Standing::new();
-    match pool.strategy {
-        Strategy::Priority => {
-            order.sort_by_key(|at| (Reverse(pool.members[*at].priority), *at));
-        }
-        Strategy::Headroom => {
-            let key = |at: usize| {
-                let standing = standings.get(at).unwrap_or(&fallback);
-                let member = &pool.members[at];
-                let used = reading(standing, ask.model, ask.now)
-                    .permille
-                    .unwrap_or(pool.settings.unknown_permille);
-                let last = standing
-                    .last_used
-                    .into_iter()
-                    .chain(memory.last_used(&pool.name, &member.id))
-                    .max();
-                (used, standing.active, last, Reverse(member.priority), at)
-            };
-            order.sort_by_key(|at| key(*at));
-        }
-        Strategy::LeastRecent => {
-            let key = |at: usize| {
-                let standing = standings.get(at).unwrap_or(&fallback);
-                let member = &pool.members[at];
-                let last = standing
-                    .last_used
-                    .into_iter()
-                    .chain(memory.last_used(&pool.name, &member.id))
-                    .max();
-                (last, Reverse(member.priority), at)
-            };
-            order.sort_by_key(|at| key(*at));
-        }
-        Strategy::RoundRobin => {
-            let after = memory
-                .last(&pool.name)
-                .and_then(|name| pool.members.iter().position(|each| each.id == name))
-                .or(current);
-            if let Some(after) = after {
-                order = (1..=count).map(|step| (after + step) % count).collect();
+    let keys = Keys {
+        pool,
+        memory,
+        standings,
+        ask,
+    };
+    let strategies = applied(pool);
+    // A cursor orders all members, and is the same for every comparison.
+    let rotation: Vec<usize> = if strategies.contains(&Strategy::RoundRobin) {
+        let after = memory
+            .last(&pool.name)
+            .and_then(|name| pool.members.iter().position(|each| each.id == name))
+            .or(current);
+        let mut rotation: Vec<usize> = (0..count).collect();
+        if let Some(after) = after {
+            for (step, at) in (1..=count).map(|step| (step, (after + step) % count)) {
+                rotation[at] = step;
             }
         }
-    }
+        rotation
+    } else {
+        Vec::new()
+    };
+    order.sort_by(|a, b| {
+        for strategy in strategies {
+            let found = match strategy {
+                Strategy::Priority => keys.priority(*a).cmp(&keys.priority(*b)),
+                Strategy::Headroom => keys.used(*a).cmp(&keys.used(*b)),
+                Strategy::LeastRecent => keys.last_used(*a).cmp(&keys.last_used(*b)),
+                Strategy::RoundRobin => rotation[*a].cmp(&rotation[*b]),
+            };
+            if found.is_ne() {
+                return found;
+            }
+        }
+        match strategies.last() {
+            Some(Strategy::Headroom) => keys.after_headroom(*a).cmp(&keys.after_headroom(*b)),
+            Some(Strategy::LeastRecent) => keys
+                .after_least_recent(*a)
+                .cmp(&keys.after_least_recent(*b)),
+            _ => a.cmp(b),
+        }
+    });
     order
+}
+
+/// The sort keys the strategies share: a strategy in a list measures one of them, and what a single strategy settles its ties
+/// with after that is the `after_` key.
+struct Keys<'a, T> {
+    pool: &'a Pool<T>,
+    memory: &'a Memory,
+    standings: &'a [Standing],
+    ask: &'a Ask<'a>,
+}
+
+impl<T> Keys<'_, T> {
+    /// What `priority` measures: the highest first.
+    fn priority(&self, at: usize) -> Reverse<i32> {
+        Reverse(self.pool.members[at].priority)
+    }
+
+    /// What `headroom` measures: the use for the model asked, unknown counting as the setting.
+    fn used(&self, at: usize) -> u16 {
+        let standing = standing_at(self.standings, at);
+        reading(&standing, self.ask.model, self.ask.now)
+            .permille
+            .unwrap_or(self.pool.settings.unknown_permille)
+    }
+
+    /// What `least_recent` measures: the last use, never used first.
+    fn last_used(&self, at: usize) -> Option<i64> {
+        let standing = standing_at(self.standings, at);
+        standing
+            .last_used
+            .into_iter()
+            .chain(
+                self.memory
+                    .last_used(&self.pool.name, &self.pool.members[at].id),
+            )
+            .max()
+    }
+
+    /// What `headroom` goes on with when use is equal: fewest runs, least recently used, priority, listed.
+    fn after_headroom(&self, at: usize) -> (u32, Option<i64>, Reverse<i32>, usize) {
+        (
+            standing_at(self.standings, at).active,
+            self.last_used(at),
+            self.priority(at),
+            at,
+        )
+    }
+
+    /// What `least_recent` goes on with when the last use is equal: priority, listed.
+    fn after_least_recent(&self, at: usize) -> (Reverse<i32>, usize) {
+        (self.priority(at), at)
+    }
 }
