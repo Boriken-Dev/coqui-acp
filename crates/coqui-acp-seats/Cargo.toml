@@ -1,0 +1,40 @@
+[package]
+name = "coqui-acp-seats"
+description = "The count of runs on each sign-in, shared by every process of one database: seats taken, renewed and released in one write on SQLite or PostgreSQL"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["acp", "agent", "pool", "concurrency", "database"]
+categories = ["concurrency", "database"]
+exclude = [".*", "*.local.*"]
+# Nothing is published until the owner chooses a release.
+publish = false
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+# The operations need a database; the caller turns on the one it keeps its data in.
+default = []
+sqlite = ["coqui-db/sqlite"]
+postgres = ["coqui-db/postgres"]
+
+[dependencies]
+coqui-db.workspace = true
+guatiao = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+# `choose` in the examples and the tests is the pool's own decision.
+coqui-acp-pool = { path = "../coqui-acp-pool" }
+# `testing::TestSchema`: a schema of the tests' own on the PostgreSQL test server.
+coqui-db = { workspace = true, features = ["testing"] }
+# The SQLite file two connections share.
+tempfile = "3"
+
+[lints]
+workspace = true
