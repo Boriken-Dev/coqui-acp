@@ -268,4 +268,48 @@ impl<'a> Held<'_, 'a> {
         }
         Ok(dead)
     }
+
+    /// Moves `since` and `expires` of each of `runs`' seats back by `by`, in the database, so a test sees a seat lapse
+    /// without waiting; answers how many seats it moved. The clock stays the database's: nothing is read from the
+    /// caller's.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TtlOutOfRange`] when an instant would fall before the first the database keeps; [`Error::Database`].
+    #[cfg(feature = "testing")]
+    pub fn age<S: AsRef<str>>(
+        &mut self,
+        runs: &[S],
+        by: core::time::Duration,
+    ) -> Result<u64, Error> {
+        const NANOS: u32 = 1_000_000_000;
+        let back = |at: Timestamp| -> Result<Timestamp, Error> {
+            let whole = i64::try_from(by.as_secs()).map_err(|_| Error::TtlOutOfRange)?;
+            let (nanos, borrow) = match at.nanoseconds().checked_sub(by.subsec_nanos()) {
+                Some(nanos) => (nanos, 0),
+                None => (at.nanoseconds() + NANOS - by.subsec_nanos(), 1),
+            };
+            let seconds = at
+                .seconds()
+                .checked_sub(whole)
+                .and_then(|seconds| seconds.checked_sub(borrow))
+                .ok_or(Error::TtlOutOfRange)?;
+            Timestamp::from_unix(seconds, nanos).map_err(|_| Error::TtlOutOfRange)
+        };
+        let found = self.tx.find(
+            &self.seats.seats,
+            &Filter::in_list("run", runs.iter().map(AsRef::as_ref)),
+            &Order::by_key(),
+            usize::MAX,
+        )?;
+        let mut moved = 0;
+        for stored in found {
+            let mut seat = stored.row;
+            seat.since = back(seat.since)?;
+            seat.expires = back(seat.expires)?;
+            self.tx.put(&self.seats.seats, &seat)?;
+            moved += 1;
+        }
+        Ok(moved)
+    }
 }

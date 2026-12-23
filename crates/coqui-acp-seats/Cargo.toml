@@ -23,6 +23,8 @@ rustdoc-args = ["--cfg", "docsrs"]
 default = []
 sqlite = ["coqui-db/sqlite"]
 postgres = ["coqui-db/postgres"]
+# `Held::age`, for a caller's tests: moves a seat back in time in the database, so one lapses without a wait.
+testing = []
 
 [dependencies]
 coqui-db.workspace = true
@@ -35,6 +37,8 @@ coqui-acp-pool = { path = "../coqui-acp-pool" }
 coqui-db = { workspace = true, features = ["testing"] }
 # The SQLite file two connections share.
 tempfile = "3"
+# The tests age seats instead of waiting for them to lapse.
+coqui-acp-seats = { path = ".", features = ["testing"] }
 
 [lints]
 workspace = true

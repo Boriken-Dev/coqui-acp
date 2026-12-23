@@ -15,7 +15,7 @@ use std::thread;
 use coqui_acp_pool::{NoneLeft, Reason};
 use coqui_acp_seats::{Error, Holder, Seats, TakeError};
 use coqui_db::ErrorKind;
-use support::{HOST, holder, live, minute, open, pool, runs, second, take};
+use support::{HOST, holder, lapse, live, minute, open, pool, runs, take};
 
 /// Whether `outcome` is the pool's refusal of an account at its cap.
 fn at_capacity(outcome: &Result<coqui_acp_seats::Taken, TakeError<NoneLeft>>) -> bool {
@@ -84,10 +84,10 @@ on_each_database!(
         let seats = Seats::new();
         let (first, other) = (open(&fixture, &seats), open(&fixture, &seats));
         let pool = pool(&["ana-claude"], Some(1));
-        take(&first, &seats, "a", &holder("runner-a"), second(), &pool).unwrap();
+        take(&first, &seats, "a", &holder("runner-a"), minute(), &pool).unwrap();
         let refused = take(&other, &seats, "b", &holder("runner-b"), minute(), &pool);
         assert!(at_capacity(&refused), "{refused:?}");
-        thread::sleep(Duration::from_millis(1_300));
+        lapse(&first, &seats, &["a"]);
         assert!(live(&other, &seats).is_empty(), "a lapsed seat is not live");
         let taken = take(&other, &seats, "b", &holder("runner-b"), minute(), &pool).unwrap();
         assert_eq!(taken.seat.run, "b");
@@ -174,7 +174,7 @@ on_each_database!(renew_answers_what_is_no_longer_held, |fixture| {
         .unwrap()
         .seat;
     take(&first, &seats, "released", &runner, minute(), &pool).unwrap();
-    take(&first, &seats, "lapsed", &runner, second(), &pool).unwrap();
+    take(&first, &seats, "lapsed", &runner, minute(), &pool).unwrap();
     take(
         &other,
         &seats,
@@ -187,7 +187,7 @@ on_each_database!(renew_answers_what_is_no_longer_held, |fixture| {
     first
         .write(|tx| seats.hold(tx, &[])?.release(&runner.id, &["released"]))
         .unwrap();
-    thread::sleep(Duration::from_millis(1_300));
+    lapse(&first, &seats, &["lapsed"]);
     let asked = ["lapsed", "held", "never", "released", "theirs"];
     let lost = other
         .write(|tx| seats.hold(tx, &[])?.renew(&runner.id, &asked, minute()))

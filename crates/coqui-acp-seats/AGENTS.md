@@ -6,6 +6,7 @@ Header-file-style reference for the `coqui-acp-seats` crate: every public item w
 | --- | --- | --- |
 | `sqlite` | the operations (`Seats::hold`, `Held`, `Seats::tables`, `Seats::live`, `Seats::counts`) on SQLite: coqui-db's `sqlite` (rusqlite, bundled; needs a C compiler) | no |
 | `postgres` | the same on PostgreSQL: coqui-db's `postgres` (tokio-postgres, rustls with ring) | no |
+| `testing` | `Held::age`, for a caller's tests: with `sqlite` or `postgres`; nothing of it is in a build without it | no |
 
 Neither database is chosen for the caller: a program turns on the one it keeps its data in, or both, and the code is the same on each. Without either the crate has its values (`Lifetime`, `Holder`, `Room`, `Seat`, `Error`) and the schema (`Seats::new`, `Seats::schema`), and no operation. MSRV Rust 1.89. Dependencies: `coqui-db` (its `records`, which bring `guatiao`) and `guatiao` (`derive`). No `unsafe` (`#![forbid(unsafe_code)]`), no `static`, no logger, nothing printed. Version `0.0.0-alpha.0`, not published; the API may change in any release before 1.0.
 
@@ -69,6 +70,16 @@ Every write goes through `hold`, in a write transaction (`Store::write`, or a `D
 **`release`** removes the seats of `runs` that `holder` holds, lapsed or not, and answers how many. Errors: `BlankHolder`, `Database`.
 
 **`drop_dead`** removes the seats of `host`'s processes that `is_alive(pid, pid_started)` says are gone, and answers them; seats of every other host are never read. `is_alive` is asked once per process in the call; it is the caller's (the crate looks at no process) and must check the start time as well as the id, so a process that later took a dead one's id counts as dead. It runs inside the write: keep it quick, and, like `choose`, it may run again. Errors: `BlankHost`, `Database`.
+
+## Seeing a seat lapse in a test (`Held::age`; `testing` with `sqlite` or `postgres`)
+
+```rust
+impl<'a> Held<'_, 'a> {
+    pub fn age<S: AsRef<str>>(&mut self, runs: &[S], by: Duration) -> Result<u64, Error>;
+}
+```
+
+Moves `since` and `expires` of each of `runs`' seats back by `by`, in the database, and answers how many seats it moved (a run with no seat counts none). A seat taken with a ttl of a minute and aged by 61 s has lapsed: `take`, `live`, `counts` and `renew` all see it so, with no wait. The clock stays the database's: the function reads none of the caller's, so a lapse the test sees is the one a real wait would give. Like every write it goes through `hold`. Errors: `TtlOutOfRange` (an instant would fall before the first the database keeps), `Database`. For tests only: a program that turns `testing` on in its own build has a call that shortens seats.
 
 ## Reading (`Seats::live`, `Seats::counts`; `sqlite` or `postgres`)
 

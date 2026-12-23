@@ -104,9 +104,12 @@ pub fn minute() -> Lifetime {
     Lifetime::new(Duration::from_secs(60), Duration::from_secs(20)).unwrap()
 }
 
-/// A second, renewed every 300 ms: lapses within a test.
-pub fn second() -> Lifetime {
-    Lifetime::new(Duration::from_secs(1), Duration::from_millis(300)).unwrap()
+/// Makes `runs`' seats lapse now, without a wait: the database moves them past their ttl of a minute.
+pub fn lapse(store: &Store, seats: &Seats, runs: &[&str]) {
+    let moved = store
+        .write(|tx| seats.hold(tx, &[])?.age(runs, Duration::from_secs(61)))
+        .unwrap();
+    assert_eq!(moved, runs.len() as u64, "every run had a seat to age");
 }
 
 /// A pool of one member on each account, each with a cap of `cap` runs when given.
