@@ -520,3 +520,53 @@ on_each_database!(
         assert!(stored.is_empty(), "the lapsed seat went with the account");
     }
 );
+
+on_each_database!(
+    one_account_given_twice_shows_the_same_count_and_a_choice_of_either_counts_once,
+    |fixture| {
+        let seats = Seats::new();
+        let (first, other) = (open(&fixture, &seats), open(&fixture, &seats));
+        let pool = pool(&["ana-claude"], None);
+        take(&first, &seats, "a", &holder("runner-a"), minute(), &pool).unwrap();
+        let twice = ["ana-claude", "ana-claude"];
+        let counts = |store: &coqui_db::records::Store| {
+            let room = store.read(|tx| seats.counts(tx, &twice)).unwrap();
+            room.accounts.iter().map(|o| o.active).collect::<Vec<_>>()
+        };
+        assert_eq!(counts(&other), [1, 1], "the same account, the same count");
+
+        for (index, live_after) in [(0_usize, 2), (1, 3)] {
+            let run = format!("b-{index}");
+            let seen = std::cell::RefCell::new(Vec::new());
+            let taken = other
+                .write(|tx| {
+                    seats.hold(tx, &[])?.take(
+                        &run,
+                        &holder("runner-b"),
+                        None,
+                        minute(),
+                        &twice,
+                        |room| {
+                            *seen.borrow_mut() =
+                                room.accounts.iter().map(|o| o.active).collect::<Vec<_>>();
+                            Ok::<_, NoneLeft>(index)
+                        },
+                    )
+                })
+                .unwrap();
+            assert_eq!(
+                seen.into_inner(),
+                [live_after - 1, live_after - 1],
+                "both candidates show the one count"
+            );
+            assert_eq!(taken.index, index);
+            assert_eq!(taken.seat.account, "ana-claude");
+            assert_eq!(
+                counts(&first),
+                [live_after, live_after],
+                "the seat counts once, whichever candidate took it"
+            );
+            assert_eq!(live(&first, &seats).len(), live_after as usize);
+        }
+    }
+);
