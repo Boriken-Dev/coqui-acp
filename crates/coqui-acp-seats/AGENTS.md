@@ -97,7 +97,7 @@ Holder::new(id: impl Into<String>, host: impl Into<String>, pid: u32, pid_starte
 #[non_exhaustive] pub struct Room { pub now: Timestamp, pub accounts: Vec<Occupancy> }                         // Debug, Clone, PartialEq
 #[non_exhaustive] pub struct Occupancy { pub account: String, pub active: u32, pub last_taken: Option<Timestamp> }   // Debug, Clone, PartialEq
 #[non_exhaustive] pub struct Seat { pub run: String, pub account: String, pub holder: String, pub project: Option<String>,
-                                    pub since: Timestamp, pub expires: Timestamp, pub host: String, pub pid: u32, pub pid_started: i64 }   // Debug, Clone, PartialEq
+                                    pub since: Timestamp, pub expires: Timestamp, pub host: String, pub pid: u32, pub pid_started: i64 }   // Debug, Clone, PartialEq; guatiao ToValue, FromValue, Schema
 #[non_exhaustive] pub struct Taken { pub index: usize, pub seat: Seat }                                          // Debug, Clone, PartialEq
 ```
 
