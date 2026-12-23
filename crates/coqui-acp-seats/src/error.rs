@@ -42,13 +42,16 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ZeroTtl => formatter.write_str("a seat's ttl is zero, so it would lapse as it is taken"),
+            Self::ZeroTtl => {
+                formatter.write_str("a seat's ttl is zero, so it would lapse as it is taken")
+            }
             Self::RenewalNotShorter { renew, ttl } => write!(
                 formatter,
                 "a renewal every {renew:?} is not shorter than the ttl of {ttl:?}, so a seat would lapse before it is renewed"
             ),
-            Self::TtlOutOfRange => formatter
-                .write_str("a seat's ttl reaches past the instants the database keeps (the year 9999)"),
+            Self::TtlOutOfRange => formatter.write_str(
+                "a seat's ttl reaches past the instants the database keeps (the year 9999)",
+            ),
             Self::BlankRun => formatter.write_str("a seat's run is blank"),
             Self::BlankHolder => formatter.write_str("a seat's holder is blank"),
             Self::BlankHost => formatter.write_str("a seat's host is blank"),
@@ -78,7 +81,7 @@ impl From<coqui_db::Error> for Error {
     }
 }
 
-/// Why a [`take`](crate::Held::take) placed no seat: the caller's own refusal, or one of the crate's.
+/// Why a `Held::take` placed no seat: the caller's own refusal, or one of the crate's.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum TakeError<R> {

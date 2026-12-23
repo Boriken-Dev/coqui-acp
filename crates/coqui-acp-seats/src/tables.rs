@@ -1,6 +1,6 @@
 //! The two tables, their schema, and the reads.
 
-use coqui_db::records::{AnyTable, RecordSchema, Table};
+use coqui_db::records::{RecordSchema, Table};
 
 use crate::values::{Seat, Taking};
 
@@ -10,6 +10,10 @@ const VERSION: i64 = 1;
 
 /// The tables `seats` and `seat_accounts`, and the record schema that makes them.
 #[derive(Debug, Clone)]
+#[cfg_attr(
+    not(any(feature = "sqlite", feature = "postgres")),
+    expect(dead_code, reason = "only the operations read the tables")
+)]
 pub struct Seats {
     pub(crate) seats: Table<Seat>,
     pub(crate) accounts: Table<Taking>,
@@ -51,12 +55,6 @@ impl Seats {
     pub const fn schema(&self) -> &RecordSchema {
         &self.schema
     }
-
-    /// Both tables, as a write holds them.
-    #[must_use]
-    pub fn tables(&self) -> [&dyn AnyTable; 2] {
-        [&self.accounts, &self.seats]
-    }
 }
 
 #[cfg(any(feature = "sqlite", feature = "postgres"))]
@@ -66,7 +64,7 @@ mod read {
     use alloc::vec::Vec;
 
     use coqui_db::Value;
-    use coqui_db::records::{Filter, Order, RecordTx};
+    use coqui_db::records::{AnyTable, Filter, Order, RecordTx};
     use guatiao::Timestamp;
 
     use super::Seats;
@@ -74,6 +72,12 @@ mod read {
     use crate::values::{Occupancy, Room, Seat};
 
     impl Seats {
+        /// Both tables, as a write holds them: for a caller holding them itself beside its own.
+        #[must_use]
+        pub fn tables(&self) -> [&dyn AnyTable; 2] {
+            [&self.accounts, &self.seats]
+        }
+
         /// Every seat that has not lapsed by the database's clock, by account, then `since`, then run. Changes nothing.
         ///
         /// # Errors
@@ -95,7 +99,11 @@ mod read {
         /// # Errors
         ///
         /// [`Error::BlankAccount`]; [`Error::Database`].
-        pub fn counts<S: AsRef<str>>(&self, tx: &mut RecordTx<'_>, accounts: &[S]) -> Result<Room, Error> {
+        pub fn counts<S: AsRef<str>>(
+            &self,
+            tx: &mut RecordTx<'_>,
+            accounts: &[S],
+        ) -> Result<Room, Error> {
             let now = tx.now()?;
             self.room(tx, accounts, now)
         }
@@ -107,7 +115,10 @@ mod read {
             accounts: &[S],
             now: Timestamp,
         ) -> Result<Room, Error> {
-            if accounts.iter().any(|account| account.as_ref().trim().is_empty()) {
+            if accounts
+                .iter()
+                .any(|account| account.as_ref().trim().is_empty())
+            {
                 return Err(Error::BlankAccount);
             }
             let names = || accounts.iter().map(AsRef::as_ref);

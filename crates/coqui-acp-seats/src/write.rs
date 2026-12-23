@@ -97,7 +97,8 @@ impl<'a> Held<'_, 'a> {
         let expires = lifetime.after(now)?;
         let seats = &self.seats.seats;
         self.tx.delete(seats, &[Value::from(run)])?;
-        self.tx.delete_where(seats, &Filter::lt("expires", Value::from(now)))?;
+        self.tx
+            .delete_where(seats, &Filter::lt("expires", Value::from(now)))?;
         let room = self.seats.room(self.tx, candidates, now)?;
         let index = choose(&room).map_err(TakeError::Refused)?;
         let Some(chosen) = room.accounts.get(index) else {
@@ -253,13 +254,17 @@ impl<'a> Held<'_, 'a> {
         let mut dead = Vec::new();
         for stored in here {
             let process = (stored.row.pid, stored.row.pid_started);
-            if !*alive.entry(process).or_insert_with(|| is_alive(process.0, process.1)) {
+            if !*alive
+                .entry(process)
+                .or_insert_with(|| is_alive(process.0, process.1))
+            {
                 dead.push(stored.row);
             }
         }
         if !dead.is_empty() {
             let runs = dead.iter().map(|seat| seat.run.as_str());
-            self.tx.delete_where(&self.seats.seats, &Filter::in_list("run", runs))?;
+            self.tx
+                .delete_where(&self.seats.seats, &Filter::in_list("run", runs))?;
         }
         Ok(dead)
     }

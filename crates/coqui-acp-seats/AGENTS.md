@@ -4,10 +4,10 @@ Header-file-style reference for the `coqui-acp-seats` crate: every public item w
 
 | Feature | Adds | Default |
 | --- | --- | --- |
-| `sqlite` | the operations (`Seats::hold`, `Held`, `Seats::live`, `Seats::counts`) on SQLite: coqui-db's `sqlite` (rusqlite, bundled; needs a C compiler) | no |
+| `sqlite` | the operations (`Seats::hold`, `Held`, `Seats::tables`, `Seats::live`, `Seats::counts`) on SQLite: coqui-db's `sqlite` (rusqlite, bundled; needs a C compiler) | no |
 | `postgres` | the same on PostgreSQL: coqui-db's `postgres` (tokio-postgres, rustls with ring) | no |
 
-Neither database is chosen for the caller: a program turns on the one it keeps its data in, or both, and the code is the same on each. Without either the crate has its values (`Lifetime`, `Holder`, `Room`, `Seat`, `Error`) and the schema, and no operation. MSRV Rust 1.89. Dependencies: `coqui-db` (its `records`, which bring `guatiao`) and `guatiao` (`derive`). No `unsafe` (`#![forbid(unsafe_code)]`), no `static`, no logger, nothing printed. Version `0.0.0-alpha.0`, not published; the API may change in any release before 1.0.
+Neither database is chosen for the caller: a program turns on the one it keeps its data in, or both, and the code is the same on each. Without either the crate has its values (`Lifetime`, `Holder`, `Room`, `Seat`, `Error`) and the schema (`Seats::new`, `Seats::schema`), and no operation. MSRV Rust 1.89. Dependencies: `coqui-db` (its `records`, which bring `guatiao`) and `guatiao` (`derive`). No `unsafe` (`#![forbid(unsafe_code)]`), no `static`, no logger, nothing printed. Version `0.0.0-alpha.0`, not published; the API may change in any release before 1.0.
 
 Everything is at the root: `Seats`, `Held`, `Lifetime`, `Holder`, `Room`, `Occupancy`, `Seat`, `Taken`, `Error`, `TakeError`, and `Timestamp` (guatiao's, re-exported: every instant here is one).
 
@@ -20,7 +20,7 @@ pub struct Seats;   // Debug, Clone, Default
 impl Seats {
     pub fn new() -> Seats;
     pub fn schema(&self) -> &RecordSchema;           // coqui_db::records; the schema "coqui_acp_seats", version 1
-    pub fn tables(&self) -> [&dyn AnyTable; 2];      // seat_accounts, seats: what a write holds
+    pub fn tables(&self) -> [&dyn AnyTable; 2];      // sqlite or postgres; seat_accounts, seats: what a write holds
 }
 ```
 

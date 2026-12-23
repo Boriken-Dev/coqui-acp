@@ -46,7 +46,7 @@ impl Lifetime {
 
     /// `at` plus the ttl.
     #[cfg_attr(
-        not(any(feature = "sqlite", feature = "postgres")),
+        not(any(feature = "sqlite", feature = "postgres", test)),
         expect(dead_code, reason = "only the operations add a ttl")
     )]
     pub(crate) fn after(&self, at: Timestamp) -> Result<Timestamp, Error> {
@@ -135,7 +135,7 @@ pub struct Seat {
     pub pid_started: i64,
 }
 
-/// The seat a [`take`](crate::Held::take) made, and the candidate it went to.
+/// The seat a `Held::take` made, and the candidate it went to.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Taken {
@@ -159,7 +159,10 @@ mod tests {
     #[test]
     fn a_ttl_of_zero_and_a_renewal_not_shorter_are_refused() {
         let second = Duration::from_secs(1);
-        assert!(matches!(Lifetime::new(Duration::ZERO, Duration::ZERO), Err(Error::ZeroTtl)));
+        assert!(matches!(
+            Lifetime::new(Duration::ZERO, Duration::ZERO),
+            Err(Error::ZeroTtl)
+        ));
         assert!(matches!(
             Lifetime::new(second, second),
             Err(Error::RenewalNotShorter { renew, ttl }) if renew == second && ttl == second
@@ -169,14 +172,21 @@ mod tests {
             Err(Error::RenewalNotShorter { .. })
         ));
         let lifetime = Lifetime::new(60 * second, 20 * second).unwrap();
-        assert_eq!((lifetime.ttl(), lifetime.renew()), (60 * second, 20 * second));
+        assert_eq!(
+            (lifetime.ttl(), lifetime.renew()),
+            (60 * second, 20 * second)
+        );
     }
 
     #[test]
     fn the_ttl_is_added_to_the_nanosecond_and_refused_past_the_last_instant() {
-        let lifetime = Lifetime::new(Duration::from_millis(1_600), Duration::from_millis(500)).unwrap();
+        let lifetime =
+            Lifetime::new(Duration::from_millis(1_600), Duration::from_millis(500)).unwrap();
         let at = Timestamp::from_unix(10, 700_000_000).unwrap();
-        assert_eq!(lifetime.after(at).unwrap(), Timestamp::from_unix(12, 300_000_000).unwrap());
+        assert_eq!(
+            lifetime.after(at).unwrap(),
+            Timestamp::from_unix(12, 300_000_000).unwrap()
+        );
         let last = Timestamp::from_unix(253_402_300_799, 0).unwrap();
         assert!(matches!(lifetime.after(last), Err(Error::TtlOutOfRange)));
         let long = Lifetime::new(Duration::MAX, Duration::ZERO).unwrap();
