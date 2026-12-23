@@ -56,6 +56,7 @@ impl<'a> Held<'_, 'a> {
     pub fn renew<S: AsRef<str>>(&mut self, holder: &str, runs: &[S], lifetime: Lifetime) -> Result<Vec<String>, Error>;
     pub fn release<S: AsRef<str>>(&mut self, holder: &str, runs: &[S]) -> Result<u64, Error>;
     pub fn drop_dead(&mut self, host: &str, is_alive: impl FnMut(u32, i64) -> bool) -> Result<Vec<Seat>, Error>;
+    pub fn forget(&mut self, account: &str) -> Result<bool, Error>;
 }
 ```
 
@@ -71,6 +72,8 @@ Every write goes through `hold`, in a write transaction (`Store::write`, or a `D
 
 **`drop_dead`** removes the seats of `host`'s processes that `is_alive(pid, pid_started)` says are gone, and answers them; seats of every other host are never read. `is_alive` is asked once per process in the call; it is the caller's (the crate looks at no process) and must check the start time as well as the id, so a process that later took a dead one's id counts as dead. It runs inside the write: keep it quick, and, like `choose`, it may run again. Errors: `BlankHost`, `Database`.
 
+**`forget`** removes what is kept of `account`: its `seat_accounts` row (when it was last taken) and any lapsed seats still on it, and answers whether there was a row. For an account the caller no longer offers. It is refused with `AccountInUse` while the account has a live seat, and removes nothing then; release or let the seats lapse first. A later `take` of the account makes its row anew, with no last-taken before it. Errors: `BlankAccount`, `AccountInUse`, `Database`.
+
 ## Seeing a seat lapse in a test (`Held::age`; `testing` with `sqlite` or `postgres`)
 
 ```rust
@@ -79,7 +82,7 @@ impl<'a> Held<'_, 'a> {
 }
 ```
 
-Moves `since` and `expires` of each of `runs`' seats back by `by`, in the database, and answers how many seats it moved (a run with no seat counts none). A seat taken with a ttl of a minute and aged by 61 s has lapsed: `take`, `live`, `counts` and `renew` all see it so, with no wait. The clock stays the database's: the function reads none of the caller's, so a lapse the test sees is the one a real wait would give. Like every write it goes through `hold`. Errors: `TtlOutOfRange` (an instant would fall before the first the database keeps), `Database`. For tests only: a program that turns `testing` on in its own build has a call that shortens seats.
+Moves `since` and `expires` of each of `runs`' seats back by `by`, in the database, and answers how many seats it moved (a run with no seat counts none). A seat taken with a ttl of a minute and aged by 61 s has lapsed: `take`, `live`, `counts`, `renew` and `forget` all see it so, with no wait. The clock stays the database's: the function reads none of the caller's, so a lapse the test sees is the one a real wait would give. Like every write it goes through `hold`. Errors: `TtlOutOfRange` (an instant would fall before the first the database keeps), `Database`. For tests only: a program that turns `testing` on in its own build has a call that shortens seats.
 
 ## Reading (`Seats::live`, `Seats::counts`; `sqlite` or `postgres`)
 
@@ -165,6 +168,7 @@ A second run asking the same pool while `run-7` holds its seat gets `ana-codex`;
 #[non_exhaustive] pub enum Error {
     ZeroTtl, RenewalNotShorter { renew: Duration, ttl: Duration }, TtlOutOfRange,
     BlankRun, BlankHolder, BlankHost, BlankAccount, NoCandidates, ChoiceOutOfRange { chosen: usize, candidates: usize },
+    AccountInUse,
     Database(coqui_db::Error),
 }   // Display, std::error::Error (source: the database's), From<coqui_db::Error>
 #[non_exhaustive] pub enum TakeError<R> { Refused(R), Seats(Error) }   // Display, Error when R is; From<Error>, From<coqui_db::Error>
@@ -176,6 +180,7 @@ A second run asking the same pool while `run-7` holds its seat gets `ana-codex`;
 | `RenewalNotShorter` | a renewal every {renew:?} is not shorter than the ttl of {ttl:?}, so a seat would lapse before it is renewed |
 | `TtlOutOfRange` | a seat's ttl reaches past the instants the database keeps (the year 9999) |
 | `BlankRun` / `BlankHolder` / `BlankHost` / `BlankAccount` | a seat's run / holder / host / account is blank |
+| `AccountInUse` | the account has a live seat, so what it keeps is not forgotten |
 | `NoCandidates` | take was given no account to choose from |
 | `ChoiceOutOfRange` | the choice answered candidate {chosen}, and there are {candidates} |
 | `Database` | the seats' database: {its error} |

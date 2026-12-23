@@ -230,6 +230,31 @@ impl<'a> Held<'_, 'a> {
         Ok(self.tx.delete_where(&self.seats.seats, &mine)?)
     }
 
+    /// Removes what is kept of `account`, its last-taken row and any lapsed seats; answers whether there was a row. A later
+    /// [`take`](Self::take) makes it anew.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BlankAccount`]; [`Error::AccountInUse`] while the account has a live seat, nothing removed;
+    /// [`Error::Database`].
+    pub fn forget(&mut self, account: &str) -> Result<bool, Error> {
+        if blank(account) {
+            return Err(Error::BlankAccount);
+        }
+        let now = self.tx.now()?;
+        let seats = &self.seats.seats;
+        let on_it = Filter::eq("account", account);
+        let live = on_it.clone().and(Filter::ge("expires", Value::from(now)));
+        if !self.tx.find(seats, &live, &Order::by_key(), 1)?.is_empty() {
+            return Err(Error::AccountInUse);
+        }
+        // What is left on it has lapsed.
+        self.tx.delete_where(seats, &on_it)?;
+        Ok(self
+            .tx
+            .delete(&self.seats.accounts, &[Value::from(account)])?)
+    }
+
     /// Removes the seats of `host`'s processes that `is_alive(pid, pid_started)` says are gone; answers them. Seats of other
     /// hosts are never read. `is_alive` is asked once per process, and may run again with the transaction.
     ///

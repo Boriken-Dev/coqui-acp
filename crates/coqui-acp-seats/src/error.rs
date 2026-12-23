@@ -3,7 +3,7 @@
 use core::fmt;
 use core::time::Duration;
 
-/// Why a seat could not be read, taken, kept, renewed, released or dropped.
+/// Why a seat could not be read, taken, kept, renewed, released, dropped or an account forgotten.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Error {
@@ -35,6 +35,8 @@ pub enum Error {
         /// How many candidates there are.
         candidates: usize,
     },
+    /// `forget` of an account that still has a live seat.
+    AccountInUse,
     /// The database refused or failed; its kind says which.
     Database(coqui_db::Error),
 }
@@ -61,6 +63,8 @@ impl fmt::Display for Error {
                 formatter,
                 "the choice answered candidate {chosen}, and there are {candidates}"
             ),
+            Self::AccountInUse => formatter
+                .write_str("the account has a live seat, so what it keeps is not forgotten"),
             Self::Database(error) => write!(formatter, "the seats' database: {error}"),
         }
     }

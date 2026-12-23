@@ -421,3 +421,102 @@ on_each_database!(
         assert!(matches!(late, Err(Error::Database(error)) if error.kind() == ErrorKind::Usage));
     }
 );
+
+/// What `forget` answers, and what is left of `account`'s row and seats.
+fn forget(store: &coqui_db::records::Store, seats: &Seats, account: &str) -> Result<bool, Error> {
+    store.write(|tx| seats.hold(tx, &[])?.forget(account))
+}
+
+fn last_taken(
+    store: &coqui_db::records::Store,
+    seats: &Seats,
+) -> Option<coqui_acp_seats::Timestamp> {
+    let room = store.read(|tx| seats.counts(tx, &["ana-claude"])).unwrap();
+    room.accounts[0].last_taken
+}
+
+on_each_database!(
+    forget_is_refused_while_the_account_has_a_live_seat_and_then_removes_its_row,
+    |fixture| {
+        let seats = Seats::new();
+        let (first, other) = (open(&fixture, &seats), open(&fixture, &seats));
+        let pool = pool(&["ana-claude", "ana-codex"], None);
+        assert!(
+            !forget(&first, &seats, "ana-claude").unwrap(),
+            "no row, nothing forgotten"
+        );
+        let runner = holder("runner-a");
+        let taken = take(&first, &seats, "a", &runner, minute(), &pool).unwrap();
+        assert_eq!(taken.seat.account, "ana-claude");
+        let before = last_taken(&first, &seats);
+        assert!(before.is_some());
+
+        let refused = forget(&other, &seats, "ana-claude").unwrap_err();
+        assert!(matches!(refused, Error::AccountInUse), "{refused:?}");
+        assert_eq!(
+            refused.to_string(),
+            "the account has a live seat, so what it keeps is not forgotten"
+        );
+        assert_eq!(
+            last_taken(&first, &seats),
+            before,
+            "a refusal removes nothing"
+        );
+        assert_eq!(runs(&live(&first, &seats)), ["a"]);
+        // Another account's row is not in the way.
+        assert!(!forget(&other, &seats, "ana-codex").unwrap());
+        assert!(matches!(
+            forget(&other, &seats, " ").unwrap_err(),
+            Error::BlankAccount
+        ));
+
+        first
+            .write(|tx| seats.hold(tx, &[])?.release(&runner.id, &["a"]))
+            .unwrap();
+        assert!(
+            forget(&other, &seats, "ana-claude").unwrap(),
+            "there was a row"
+        );
+        assert_eq!(last_taken(&first, &seats), None);
+        assert!(
+            !forget(&other, &seats, "ana-claude").unwrap(),
+            "and now there is none"
+        );
+
+        // A later take makes the row anew.
+        let again = take(&other, &seats, "b", &holder("runner-b"), minute(), &pool).unwrap();
+        assert_eq!(again.seat.account, "ana-claude");
+        assert_eq!(last_taken(&first, &seats), Some(again.seat.since));
+    }
+);
+
+on_each_database!(
+    forget_takes_lapsed_seats_of_the_account_with_it,
+    |fixture| {
+        let seats = Seats::new();
+        let store = open(&fixture, &seats);
+        let pool = pool(&["ana-claude"], None);
+        take(
+            &store,
+            &seats,
+            "lapsed",
+            &holder("runner-a"),
+            minute(),
+            &pool,
+        )
+        .unwrap();
+        take(&store, &seats, "kept", &holder("runner-b"), minute(), &pool).unwrap();
+        lapse(&store, &seats, &["lapsed"]);
+        // One live seat is enough to refuse, whatever has lapsed beside it.
+        assert!(matches!(
+            forget(&store, &seats, "ana-claude").unwrap_err(),
+            Error::AccountInUse
+        ));
+        store
+            .write(|tx| seats.hold(tx, &[])?.release("runner-b", &["kept"]))
+            .unwrap();
+        assert!(forget(&store, &seats, "ana-claude").unwrap());
+        let stored = coqui_db::testing::rows(store.database().unwrap(), "seats", &["run"]).unwrap();
+        assert!(stored.is_empty(), "the lapsed seat went with the account");
+    }
+);
