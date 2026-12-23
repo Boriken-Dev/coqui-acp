@@ -198,3 +198,4 @@ The crate reads none. Its tests read `COQUI_SQL_TEST_POSTGRES_URL`, a PostgreSQL
 - A lapsed seat stays in the table until a `take` removes it, and counts nowhere meanwhile; `live` and `counts` leave it out.
 - `choose` and `is_alive` may run more than once per write (PostgreSQL contention under `Store::write`); `RecordTx::within` never runs them again, and its caller sees `Contended` itself.
 - `hold` holds both tables for the whole write: every seat writer on one database waits for the one before. A write is a few statements; keep the caller's own work in it short.
+- coqui-db's files backend (`files:` locations, which run no SQL) is not supported yet: only SQLite and PostgreSQL. Keep the seats' tables in a SQLite or PostgreSQL database.
