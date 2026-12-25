@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `guatiao` at db837c57, `agentic-host` at 8ca1d76 and `coqui-db` at 59d192ca, so one copy of each builds with the rest of the family.
+
 ### Added
 
 - `coqui-acp-seats`: the count of runs on each sign-in, shared by every process of one database. A seat is one run's place on one account, kept in the tables `seats` and `seat_accounts` of the caller's own SQLite or PostgreSQL database (a record schema of its own, attached to the caller's store). `Held::take` removes lapsed seats and the run's earlier one, counts each candidate account's live seats and last use, hands them with the database's time to the caller's `choose` (a pool's decision) and records the seat, in one write holding both tables; `renew` answers the runs no longer held, `keep` puts a run back on the account it uses after a sleep, over the cap if it must, `release`, and `drop_dead` removes one machine's dead processes' seats. Features `sqlite` and `postgres`, neither on by default; MSRV 1.89. The feature `testing` adds `Held::age`, which moves seats back in time in the database so a caller's tests see one lapse without a wait. `Held::forget` removes an account's last-taken row and its lapsed seats, and is refused (`Error::AccountInUse`) while the account has a live seat. The header says that coqui-db's files backend is not supported yet, only SQLite and PostgreSQL.
