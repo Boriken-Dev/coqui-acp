@@ -214,6 +214,8 @@ class Composer extends StatefulWidget {
     this.starting = false,
     this.onStop,
     this.onSteer,
+    this.queueTooltip,
+    this.steerTooltip,
     this.enterSteers = false,
     this.canQueue = true,
     this.onSuggestions,
@@ -258,6 +260,10 @@ class Composer extends StatefulWidget {
   /// Stops the turn and sends the message first. With it, a turn running shows Steer beside Queue and Stop; [onSend] is Queue.
   /// Enter does one of the two and Alt+Enter the other, as [enterSteers] says.
   final VoidCallback? onSteer;
+
+  /// The words of the Queue and Steer buttons in place of the package's own, which are English and know nothing of what else a press
+  /// does in the host (a request it answers); the host names the keys as [enterSteers] has them.
+  final String? queueTooltip, steerTooltip;
 
   /// Whether Enter steers while a turn runs and Alt+Enter queues, rather than the reverse.
   final bool enterSteers;
@@ -769,18 +775,20 @@ class _Trailing extends StatelessWidget {
             if (steers && !empty)
               IconButton(
                 key: const Key('composer-steer'),
-                tooltip: widget.enterSteers ? 'Steer: stop the turn and send this first (Enter)' : 'Steer: stop the turn and send this first (Alt+Enter)',
+                tooltip: widget.steerTooltip ??
+                    (widget.enterSteers ? 'Steer: stop the turn and send this first (Enter)' : 'Steer: stop the turn and send this first (Alt+Enter)'),
                 onPressed: widget.enabled ? widget.onSteer : null,
                 icon: const Icon(Icons.bolt),
               ),
             if (waits && !empty)
               IconButton(
                 key: const Key('composer-queue'),
-                tooltip: !steers
-                    ? 'Queue'
-                    : widget.enterSteers
-                    ? 'Queue: send this when the turn ends (Alt+Enter)'
-                    : 'Queue: send this when the turn ends (Enter)',
+                tooltip: widget.queueTooltip ??
+                    (!steers
+                        ? 'Queue'
+                        : widget.enterSteers
+                        ? 'Queue: send this when the turn ends (Alt+Enter)'
+                        : 'Queue: send this when the turn ends (Enter)'),
                 onPressed: widget.enabled ? widget.onSend : null,
                 icon: const Icon(Icons.schedule_send_outlined),
               ),

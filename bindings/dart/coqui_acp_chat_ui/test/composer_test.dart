@@ -72,6 +72,8 @@ Future<TextEditingController> pump(
   VoidCallback? onStop,
   VoidCallback? onSteer,
   bool enterSteers = false,
+  String? queueTooltip,
+  String? steerTooltip,
   List<AgentCommandInfo> commands = const [],
   List<ComposerAction> actions = const [],
   String commandsTitle = 'Agent commands',
@@ -110,6 +112,8 @@ Future<TextEditingController> pump(
       onStop: onStop,
       onSteer: onSteer,
       enterSteers: enterSteers,
+      queueTooltip: queueTooltip,
+      steerTooltip: steerTooltip,
       commands: commands,
       actions: actions,
       commandsTitle: commandsTitle,
@@ -334,6 +338,13 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
       expect(log, ['queue', 'steer']);
+    });
+
+    testWidgets("a host's words stand on Queue and Steer in place of the package's", (tester) async {
+      await pump(tester, working: true, onSteer: () {}, queueTooltip: 'En cola', steerTooltip: 'Ahora', text: 'next');
+      expect(find.byTooltip('En cola'), findsOneWidget);
+      expect(find.byTooltip('Ahora'), findsOneWidget);
+      expect(find.byTooltip('Queue: send this when the turn ends (Enter)'), findsNothing);
     });
 
     testWidgets('with enterSteers it is the other way round, and the tooltips follow', (tester) async {
