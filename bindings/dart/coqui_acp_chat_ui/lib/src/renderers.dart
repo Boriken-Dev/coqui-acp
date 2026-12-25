@@ -76,6 +76,13 @@ final class ChatRenderers {
 
 /// What the widgets of a conversation read from above them: the host's renderers and the commands' output, which a tool's card
 /// shows by its terminal id.
+///
+/// The widgets below are told when [renderers] or [terminals] is another object, and not otherwise: a transcript draws again only
+/// what changed. So a host gives the same [renderers] between builds only when they read nothing but the entry they are given, or
+/// when what else they read tells them itself (a listenable they build with); a host that makes new ones at each build has
+/// everything drawn again, as it was before. The same goes for [terminals]: a map the host changes in place, for a terminal that
+/// joins it or one that is removed, is not seen to change, so the host gives a new map (`Map.of`) when it does, and one that
+/// prints more output into a terminal it already has too.
 class ChatScope extends InheritedWidget {
   const ChatScope({super.key, this.renderers = ChatRenderers.none, this.terminals = const {}, required super.child});
 
@@ -87,5 +94,5 @@ class ChatScope extends InheritedWidget {
   static ChatRenderers renderersOf(BuildContext context) => maybeOf(context)?.renderers ?? ChatRenderers.none;
 
   @override
-  bool updateShouldNotify(ChatScope oldWidget) => true;
+  bool updateShouldNotify(ChatScope oldWidget) => !identical(renderers, oldWidget.renderers) || !identical(terminals, oldWidget.terminals);
 }

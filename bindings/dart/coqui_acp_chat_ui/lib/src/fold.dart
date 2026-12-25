@@ -1,3 +1,5 @@
+import 'dart:collection' show HashMap;
+
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 
 import 'diff.dart';
@@ -251,4 +253,296 @@ String spanLabel(Duration span) {
   if (seconds < 60) return '${seconds}s';
   if (seconds < 3600) return '${seconds ~/ 60}m ${seconds % 60}s';
   return '${seconds ~/ 3600}h ${(seconds % 3600) ~/ 60}m';
+}
+
+/// [foldTranscript] that keeps what it folded between calls: only the turns from the first change on are folded again, and an
+/// unchanged turn's items are the very objects handed out the time before, which is what lets a transcript keep their widgets.
+///
+/// A turn (a message of the person and what follows it; one entry at a time at [ChatDensity.verbose]) is kept when each of its
+/// entries is what it was, and the density, whether it is the running turn, [showThinking] and its [TurnSpan] are too. An entry is
+/// what it was when it is a [VersionedEntry] with the same key and version, or else the same object (a [ModelEntry] over the same
+/// message is the same) that reads the same: its
+/// role, text, time, turn id, and its tool call's title, kind, status, content and locations or its compaction's status, summary
+/// and error. What a host's own renderer reads beyond these is the host's to say, with a [VersionedEntry].
+///
+/// What it keeps is the stamps and items of the turns of the last conversation it folded, so it is as large as that
+/// conversation and no larger, however many times it is called.
+final class TranscriptFold {
+  /// With [trackDropped], the items a fold leaves out are listed for [takeDropped]; a caller that never reads them leaves it off,
+  /// and the list does not grow.
+  TranscriptFold({this.trackDropped = false});
+
+  final bool trackDropped;
+  final _kept = <_Folded>[];
+  final _dropped = <TranscriptItem>[];
+
+  /// How many entries the folds went over to fold them, and how many turns they kept and folded, in all.
+  int visited = 0, keptTurns = 0, foldedTurns = 0;
+
+  /// How many turns and entries the last fold holds.
+  int get heldTurns => _kept.length;
+  int get heldEntries => _kept.fold(0, (sum, turn) => sum + turn.seen.length);
+
+  /// The items [fold] has left out since this was last read, which an earlier fold handed out and are of no use now: a cache of
+  /// their widgets drops them. Always empty without [trackDropped].
+  List<TranscriptItem> takeDropped() {
+    final out = List.of(_dropped);
+    _dropped.clear();
+    return out;
+  }
+
+  /// [foldTranscript]'s items for [entries]. See there for the parameters.
+  List<TranscriptItem> fold(
+    List<ChatEntryData> entries, {
+    required ChatDensity density,
+    bool working = false,
+    bool showThinking = true,
+    List<TurnSpan> turns = const [],
+  }) {
+    final verbose = density == ChatDensity.verbose;
+    final spans = <int, TurnSpan>{};
+    for (final span in turns) {
+      spans.putIfAbsent(span.id, () => span);
+    }
+    final items = <TranscriptItem>[];
+    var start = 0, at = 0;
+    while (start < entries.length) {
+      var end = start + 1;
+      while (!verbose && end < entries.length && entries[end].role != MessageRole.user) {
+        end++;
+      }
+      final last = end >= entries.length;
+      final finished = verbose ? !(working && showThinking && last && entries[start].role == MessageRole.thought) : !(last && working);
+      final id = verbose ? null : _turnIdIn(entries, start, end);
+      final span = id == null ? null : spans[id];
+      final held = at < _kept.length ? _kept[at] : null;
+      if (held != null && held.same(entries, start, end, density, finished, showThinking, span)) {
+        keptTurns++;
+        items.addAll(held.items);
+      } else {
+        visited += end - start;
+        foldedTurns++;
+        final turn = entries.sublist(start, end);
+        final fresh = verbose
+            ? <TranscriptItem>[EntryItem(entries[start], streaming: !finished)]
+            : _foldTurn(turn, density, finished: finished, showThinking: showThinking, turns: turns);
+        final (folded, covers) = _keepItems(held, turn, fresh);
+        if (held != null && trackDropped) {
+          for (final gone in held.items) {
+            if (!folded.any((item) => identical(item, gone))) _dropped.add(gone);
+          }
+        }
+        final made = _Folded([for (final entry in turn) _Seen.of(entry)], density, finished, showThinking, span, folded, covers);
+        if (at < _kept.length) {
+          _kept[at] = made;
+        } else {
+          _kept.add(made);
+        }
+        items.addAll(folded);
+      }
+      at++;
+      start = end;
+    }
+    if (trackDropped) {
+      for (var i = at; i < _kept.length; i++) {
+        _dropped.addAll(_kept[i].items);
+      }
+    }
+    if (_kept.length > at) _kept.removeRange(at, _kept.length);
+    return items;
+  }
+}
+
+/// The entries an item draws, in order.
+Iterable<ChatEntryData> _entriesOf(TranscriptItem item) => switch (item) {
+  EntryItem(:final entry) => [entry],
+  BurstItem(:final calls) => calls,
+  WorkItem(:final items) => items.expand(_entriesOf),
+};
+
+/// [fresh], the items of a turn folded again, with the items of [held], the turn as it was, wherever one of the old draws the
+/// same entries, each as it was: the entries before the one that changed keep their items, and so their widgets. Gives the items to
+/// use and, for each, the places in the turn of the entries it draws.
+(List<TranscriptItem>, HashMap<TranscriptItem, List<int>>) _keepItems(_Folded? held, List<ChatEntryData> turn, List<TranscriptItem> fresh) {
+  final places = HashMap<ChatEntryData, int>.identity();
+  for (var i = 0; i < turn.length; i++) {
+    places[turn[i]] = i;
+  }
+  final covers = HashMap<TranscriptItem, List<int>>.identity();
+  // An entry given twice cannot be told by its place.
+  final told = places.length == turn.length;
+  List<int> coverOf(TranscriptItem item) => [for (final entry in _entriesOf(item)) told ? places[entry] ?? -1 : -1];
+  if (held == null || !told) {
+    for (final item in fresh) {
+      covers[item] = coverOf(item);
+    }
+    return (fresh, covers);
+  }
+  final unchanged = [for (var i = 0; i < turn.length; i++) i < held.seen.length && held.seen[i].matches(turn[i])];
+  bool same(TranscriptItem was, TranscriptItem now, List<int> cover) {
+    final before = held.covers[was];
+    if (before == null || before.length != cover.length) return false;
+    for (var i = 0; i < cover.length; i++) {
+      if (cover[i] < 0 || cover[i] != before[i] || !unchanged[cover[i]]) return false;
+    }
+    return switch ((was, now)) {
+      (EntryItem a, EntryItem b) => a.streaming == b.streaming,
+      (BurstItem(), BurstItem()) => true,
+      (WorkItem a, WorkItem b) => a.duration == b.duration && a.turn == b.turn && a.running == b.running && a.items.length == b.items.length,
+      _ => false,
+    };
+  }
+
+  final out = <TranscriptItem>[];
+  for (var i = 0; i < fresh.length; i++) {
+    final cover = coverOf(fresh[i]);
+    final kept = i < held.items.length && same(held.items[i], fresh[i], cover) ? held.items[i] : fresh[i];
+    out.add(kept);
+    covers[kept] = cover;
+  }
+  return (out, covers);
+}
+
+int? _turnIdIn(List<ChatEntryData> entries, int start, int end) {
+  for (var i = start; i < end; i++) {
+    if (_turnOfEntry(entries[i]) case final id?) return id;
+  }
+  return null;
+}
+
+int? _turnOfEntry(ChatEntryData entry) => switch (entry) {
+  ModelEntry(:final message) => message.turn,
+  ChatEntry(:final turn) => turn,
+  _ => null,
+};
+
+/// One turn as the last fold left it.
+final class _Folded {
+  _Folded(this.seen, this.density, this.finished, this.showThinking, this.span, this.items, this.covers);
+
+  final List<_Seen> seen;
+
+  /// For each item, where in the turn the entries it draws are.
+  final HashMap<TranscriptItem, List<int>> covers;
+  final ChatDensity density;
+  final bool finished, showThinking;
+  final TurnSpan? span;
+  final List<TranscriptItem> items;
+
+  bool same(List<ChatEntryData> entries, int start, int end, ChatDensity density, bool finished, bool showThinking, TurnSpan? span) {
+    if (seen.length != end - start || this.density != density || this.finished != finished || this.showThinking != showThinking) {
+      return false;
+    }
+    final mine = this.span;
+    if (mine != null || span != null) {
+      if (mine == null || span == null || mine.id != span.id || mine.startedAt != span.startedAt || mine.endedAt != span.endedAt) {
+        return false;
+      }
+    }
+    for (var i = 0; i < seen.length; i++) {
+      if (!seen[i].matches(entries[start + i])) return false;
+    }
+    return true;
+  }
+}
+
+/// Whether [now] is the entry [was] was: the same object, or a [ModelEntry] made again over the same message, which is how a host
+/// that draws a `ChatSession` makes its entries at each build.
+bool _sameEntry(ChatEntryData? was, ChatEntryData now) =>
+    identical(was, now) || (was is ModelEntry && now is ModelEntry && identical(was.message, now.message));
+
+/// What a fold saw of one entry: its key and version when it has both, else the entry itself and what is read of it.
+final class _Seen {
+  _Seen._(this.entry, this.key, this.version, this.print);
+
+  factory _Seen.of(ChatEntryData entry) {
+    if (entry case VersionedEntry(:final key?, :final version?)) return _Seen._(null, key, version, null);
+    return _Seen._(entry, null, null, _Print.of(entry));
+  }
+
+  final ChatEntryData? entry;
+  final Object? key, version;
+  final _Print? print;
+
+  bool matches(ChatEntryData now) {
+    final print = this.print;
+    if (print == null) {
+      return switch (now) {
+        VersionedEntry(key: final nowKey?, version: final nowVersion?) => nowKey == key && nowVersion == version,
+        _ => false,
+      };
+    }
+    return _sameEntry(entry, now) && print.matches(now);
+  }
+}
+
+/// What the package's own renderers and the fold read of an entry.
+final class _Print {
+  _Print._(this.role, this.text, this.at, this.turn, this.tool, this.toolRead, this.compaction, this.compactionRead);
+
+  factory _Print.of(ChatEntryData entry) {
+    final tool = entry.tool, compaction = entry.compaction;
+    return _Print._(
+      entry.role,
+      entry.text,
+      entry.at,
+      _turnOfEntry(entry),
+      tool,
+      tool == null ? null : _ToolRead.of(tool),
+      compaction,
+      compaction == null ? null : (compaction.status, compaction.summary, compaction.error),
+    );
+  }
+
+  final MessageRole role;
+  final String text;
+  final DateTime at;
+  final int? turn;
+  final ToolCall? tool;
+  final _ToolRead? toolRead;
+  final Compaction? compaction;
+  final (CompactionStatus, String, String?)? compactionRead;
+
+  bool matches(ChatEntryData now) {
+    if (now.role != role || now.at != at || _turnOfEntry(now) != turn) return false;
+    final text = now.text;
+    if (!identical(text, this.text) && text != this.text) return false;
+    final tool = now.tool;
+    if (!identical(tool, this.tool) || (tool != null && !toolRead!.matches(tool))) return false;
+    final compaction = now.compaction;
+    if (!identical(compaction, this.compaction)) return false;
+    if (compaction != null) {
+      final read = compactionRead!;
+      if (compaction.status != read.$1 || compaction.summary != read.$2 || compaction.error != read.$3) return false;
+    }
+    return true;
+  }
+}
+
+/// A tool call as it was read: it is built up in place from its updates.
+final class _ToolRead {
+  _ToolRead._(this.title, this.kind, this.status, this.blocks, this.locations);
+
+  factory _ToolRead.of(ToolCall tool) => _ToolRead._(tool.title, tool.kind, tool.status, List.of(tool.blocks), List.of(tool.locations));
+
+  final String title;
+  final String? kind;
+  final ToolStatus status;
+  final List<ToolBlock> blocks;
+  final List<String> locations;
+
+  bool matches(ToolCall tool) {
+    if (tool.title != title || tool.kind != kind || tool.status != status) return false;
+    final nowBlocks = tool.blocks;
+    if (nowBlocks.length != blocks.length) return false;
+    for (var i = 0; i < blocks.length; i++) {
+      if (!identical(nowBlocks[i], blocks[i])) return false;
+    }
+    final nowLocations = tool.locations;
+    if (nowLocations.length != locations.length) return false;
+    for (var i = 0; i < locations.length; i++) {
+      if (nowLocations[i] != locations[i]) return false;
+    }
+    return true;
+  }
 }

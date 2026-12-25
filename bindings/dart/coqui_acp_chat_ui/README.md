@@ -26,11 +26,16 @@ MaterialApp(
       terminals: session.terminals,
       plan: session.plan,
       working: session.status == ChatStatus.working,
-      renderers: ChatRenderers(tool: {'delegate': (context, call) => MyDelegationCard(call)}),
+      renderers: renderers,   // made once, outside build
     ),
   ),
 );
 ```
+
+A streamed update draws what changed: the turns from the first entry that changed are folded again and only the items that changed are built
+again. An entry that carries a `key` and a `version` (`ChatEntry(key:, version:)`, or `VersionedEntry`) is the same when both are, whatever object it
+is; a `ModelEntry` over the same message is the same until the message changes. Keep the same `renderers` between builds when they read nothing but
+the entry (a new one has everything drawn again), and give a new `terminals` map when a terminal joins or prints. See [`AGENTS.md`](AGENTS.md).
 
 [`AGENTS.md`](AGENTS.md) lists the whole API; [`example/`](example) is a scripted conversation.
 

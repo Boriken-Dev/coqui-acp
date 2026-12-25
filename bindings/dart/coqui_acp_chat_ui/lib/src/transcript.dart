@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection' show HashMap;
 
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
@@ -76,6 +77,16 @@ class ChatTranscriptState extends State<ChatTranscript> {
   static const double nearEnd = 24;
 
   final GlobalKey<SelectableTranscriptState> _selection = GlobalKey();
+  final TranscriptFold _fold = TranscriptFold(trackDropped: true);
+
+  /// The widget of each item that has one, kept while the fold keeps the item: an identical widget is not built again.
+  final Map<TranscriptItem, Widget> _views = HashMap.identity();
+
+  /// How the folds went over the entries, for a host that measures or tests.
+  TranscriptFold get fold => _fold;
+
+  /// How many items have a widget kept.
+  int get keptViews => _views.length;
   ScrollController? _own;
   bool _following = true;
 
@@ -168,13 +179,16 @@ class ChatTranscriptState extends State<ChatTranscript> {
   Widget build(BuildContext context) {
     final look = context.chatLook;
     final density = widget.density ?? look.density;
-    final items = foldTranscript(
+    final items = _fold.fold(
       widget.entries,
       density: density,
       working: widget.working,
       showThinking: look.showThinking,
       turns: widget.turns,
     );
+    for (final gone in _fold.takeDropped()) {
+      _views.remove(gone);
+    }
     final planAt = widget.plan.isEmpty ? -1 : items.length;
     final count = items.length + (widget.plan.isEmpty ? 0 : 1) + (widget.working ? 1 : 0);
     return ChatScope(
@@ -194,7 +208,10 @@ class ChatTranscriptState extends State<ChatTranscript> {
                 itemCount: count,
                 itemBuilder: (context, index) {
                   // Each entry is a paragraph of its own in what a selection copies.
-                  if (index < items.length) return SelectionBlock(lead: '\n\n', child: TranscriptItemView(item: items[index]));
+                  if (index < items.length) {
+                    final item = items[index];
+                    return _views[item] ??= SelectionBlock(lead: '\n\n', child: TranscriptItemView(item: item));
+                  }
                   if (index != planAt) return SelectionContainer.disabled(child: _workingRow());
                   return SelectionBlock(
                     lead: '\n\n',

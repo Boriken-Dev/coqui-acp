@@ -10,7 +10,7 @@ export 'src/composer.dart';
 export 'src/content.dart' show AgentMarkdown, CompactionView, CopyButton, MessageBox, Thought, TranscriptEntry, conversationText, plainMarkdown;
 export 'src/diff.dart' show DiffKind, DiffLine, diffLines, patchLines, withContext;
 export 'src/entry.dart';
-export 'src/fold.dart' show BurstSummary, foldTranscript, spanLabel, summarizeBurst;
+export 'src/fold.dart' show BurstSummary, TranscriptFold, foldTranscript, spanLabel, summarizeBurst;
 export 'src/folded.dart' show FoldLine, PlanChecklist, PlanPanel, SummaryText, ToolBurst, TranscriptItemView, TurnWork;
 export 'src/working.dart' show ActivityMark, WorkingRow, workingHeadline;
 export 'src/look.dart';

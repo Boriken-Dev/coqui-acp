@@ -14,9 +14,28 @@ abstract interface class ChatEntryData {
   Compaction? get compaction;
 }
 
-/// A plain [ChatEntryData].
-final class ChatEntry implements ChatEntryData {
-  const ChatEntry(this.role, this.text, {required this.at, this.tool, this.compaction, this.turn});
+/// An entry that says which one it is and which state it is in, so that a transcript can tell an entry it has drawn from one that
+/// changed without comparing what is in it, whatever object the host made it into this time.
+///
+/// Both are optional: an entry whose [key] or [version] is null is compared by identity and by what the package's own renderers
+/// read of it. With both, two entries are the same when their keys are equal and their versions are equal, and the transcript
+/// keeps what it drew of the first for the second.
+///
+/// **Whatever changes how the entry looks changes its [version]**: its text, its tool call's title, status or content, a
+/// compaction's summary, and anything else a `ChatRenderers.entry` renderer of the host reads of it. A version that does not
+/// change while the entry does shows the old one. A [key] names one entry of the conversation; two entries that share one are
+/// told apart by their places and their versions, never merged.
+abstract interface class VersionedEntry {
+  /// What names this entry across builds (a message id, a record's id); equal for the same entry whatever object holds it.
+  Object? get key;
+
+  /// What the entry is now: a count of its changes, its text's length when the text only grows, a revision. Compared with `==`.
+  Object? get version;
+}
+
+/// A plain [ChatEntryData]. With a [key] and a [version] it is also a [VersionedEntry].
+final class ChatEntry implements ChatEntryData, VersionedEntry {
+  const ChatEntry(this.role, this.text, {required this.at, this.tool, this.compaction, this.turn, this.key, this.version});
 
   @override
   final MessageRole role;
@@ -31,6 +50,11 @@ final class ChatEntry implements ChatEntryData {
 
   /// The [TurnSpan.id] of the turn this belongs to, when the host knows it.
   final int? turn;
+
+  @override
+  final Object? key;
+  @override
+  final Object? version;
 }
 
 /// A [ChatMessage] of the model, read as an entry.

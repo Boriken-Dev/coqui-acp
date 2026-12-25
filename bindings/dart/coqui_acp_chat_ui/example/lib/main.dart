@@ -56,6 +56,14 @@ class ExamplePage extends StatefulWidget {
 class _ExamplePageState extends State<ExamplePage> {
   final _input = TextEditingController();
   late ChatSession _session;
+
+  /// Made once: a transcript draws again only what changed, and new renderers at each build would have everything drawn again.
+  final _renderers = ChatRenderers(
+    // A host's own kind: a notice that starts with "chart:" is drawn as a chart.
+    entry: [
+      (context, entry) => entry.role == MessageRole.notice && entry.text.startsWith('chart:') ? Text('A chart of ${entry.text.substring(6)}') : null,
+    ],
+  );
   final List<Timer> _timers = [];
   bool _asking = false;
 
@@ -190,12 +198,7 @@ class _ExamplePageState extends State<ExamplePage> {
             terminals: _session.terminals,
             plan: _session.plan,
             working: _timers.any((timer) => timer.isActive),
-            renderers: ChatRenderers(
-              // A host's own kind: a notice that starts with "chart:" is drawn as a chart.
-              entry: [
-                (context, entry) => entry.role == MessageRole.notice && entry.text.startsWith('chart:') ? Text('A chart of ${entry.text.substring(6)}') : null,
-              ],
-            ),
+            renderers: _renderers,
           ),
         ),
         if (_asking)

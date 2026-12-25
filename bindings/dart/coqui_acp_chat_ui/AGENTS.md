@@ -32,9 +32,26 @@ selection over all of it (Ctrl+A, Ctrl+C and the menu give the whole text, built
 person scrolls away, a "Jump to latest" button. Its state (`ChatTranscriptState`, by a `GlobalKey`) has `jumpToLatest()`, `following`
 and `selection` (`SelectableTranscriptState.copyAll()`).
 
-- `entries` are `ChatEntryData` (`role`, `text`, `at`, `tool`, `compaction`): `ChatEntry` for plain ones, `ModelEntry(ChatMessage)` for
-  `coqui_acp_chat`'s, or implement the interface. `terminals` is what commands printed, by terminal id. `plan` is drawn last as a
+- `entries` are `ChatEntryData` (`role`, `text`, `at`, `tool`, `compaction`): `ChatEntry` for plain ones (optionally `key:` and `version:`), `ModelEntry(ChatMessage)` for
+  `coqui_acp_chat`'s, or implement the interface, and `VersionedEntry` (`key`, `version`) to say which entry it is and which state it is in. `terminals` is what commands printed, by terminal id. `plan` is drawn last as a
   checklist (`Plan: n of m`, a step done, the one running, those to come).
+- **What a build draws again.** A build of the transcript folds again only the turns from the first entry that changed (a turn is a
+  message of the person and what follows it; one entry at a time at verbose) and builds again only the items that changed. An entry
+  is what it was when it is a `VersionedEntry` (`key`, `version`, both given: `ChatEntry(key:, version:)`, or a host's own class
+  that implements it) whose key and version are `==` to the last build's, whatever object it is; otherwise when it is the same
+  object (a `ModelEntry` over the same `ChatMessage` is the same) and reads the same as at the last build: its role, text, time,
+  turn id, and a tool call's title, kind, status, content and locations or a compaction's status, summary and error, which are
+  built up in place and so are read each time. **Whatever changes how an entry looks changes its `version`**: an entry class of
+  a host whose `ChatRenderers.entry` renderer reads more than the fields above, and is changed in place or made again at each
+  build, is a `VersionedEntry` whose version covers all it reads, or a change to it is not drawn. A key names one entry; two that
+  share one are told apart by their places and versions, and an entry that moved is compared with what is at its new place. Entries
+  made again at each build with neither draw as they did before, and the fold does its work on all of them. What is kept is what
+  the last build had: the stamps and items of the turns shown and a widget for each item built, and nothing grows with the number
+  of builds.
+- `TranscriptFold({trackDropped})`: the fold behind it, `fold(entries, {density, working, showThinking, turns})` as `foldTranscript`
+  does but handing out the same items for the turns that did not change, with `visited`, `keptTurns`, `foldedTurns`, `heldTurns`,
+  `heldEntries` and, with `trackDropped`, `takeDropped()`. `ChatTranscriptState.fold` is the transcript's own and `keptViews` the
+  count of widgets it keeps.
 - `density` (null: the look's): **verbose** shows every entry as it is; **thinking** folds each run of finished tool calls into one
   line ("Edited calc.js, ran a command +1 −1") that opens into their cards, and keeps thoughts; **normal** also hides thoughts and
   folds a finished turn, from its first piece of work (a thought alone counts) to its last, into "Worked for 1m 29s · Edited calc.js,
@@ -56,6 +73,14 @@ and `selection` (`SelectableTranscriptState.copyAll()`).
 
 `ChatRenderers({entry, tool, block, burst, work, plan, wide})`, given to `ChatTranscript(renderers:)` and read below it through
 `ChatScope`. Every field defaults to the package's own drawing; `a.merge(b)` puts `b` first and over.
+
+`ChatScope({renderers, terminals, child})` tells what is below it when `renderers` or `terminals` is **another object** (`identical`),
+and not otherwise, so a transcript draws again only what changed. A host that makes new `ChatRenderers` at each build has every item drawn
+again at each build, as it always did. To gain, a host keeps the same `renderers` between builds (a field, not an expression in
+`build`), and then they read nothing but the entry they are given, or what else they read tells them itself (they listen to it). The same for
+`terminals`: the same map between builds is the same terminals, so a host that changes the map in place (a terminal joins, one is
+removed) or whose `TerminalView`s print more gives a new map (`Map.of(terminals)`) when it did. `ChatSession.terminals` is a new view each time it is read,
+so a host that passes it as it is has everything drawn again.
 
 - `entry: List<Widget? Function(BuildContext, ChatEntryData)>`: tried in order for each entry; null passes. This is where a host's own
   content goes (a chart, a page, a delegation card, an A2UI surface).
