@@ -159,6 +159,8 @@ class _OnceFirstState extends State<OnceFirstCard> {
   }
 
   static bool _another(PermissionCard a, PermissionCard b) {
+    if (a.request != null || b.request != null) return a.request != b.request;
+    if (b.more < a.more) return true;
     if (a.title != b.title || a.options.length != b.options.length || a.lasting.length != b.lasting.length) return true;
     for (var i = 0; i < a.options.length; i++) {
       if (a.options[i].optionId != b.options[i].optionId) return true;
@@ -277,6 +279,11 @@ class _OnceFirstState extends State<OnceFirstCard> {
     final deny = options.where((o) => o.kind == 'reject_once').firstOrNull;
     final once = options.where((o) => o.kind == 'allow_once').firstOrNull;
     final rest = [for (final o in options) if (o != deny && o != once) o];
+    // The one answer that allows this once says so, whatever the agent calls it ("Yes"), and its own word is the tooltip; where the agent
+    // offers several, only its names tell them apart.
+    final named = once == null ? '' : _name(once, words);
+    final several = options.where((o) => o.kind == 'allow_once').length > 1;
+    final onceLabel = several ? named : words.allowOnce;
     // With no allow once, the allowing lasting answers stand as buttons, named as the agent named them.
     final standing = once == null ? [for (final o in rest) if (o.kind == 'allow_always') o] : const <AcpPermissionOption>[];
     final rows = <_Row>[
@@ -368,7 +375,7 @@ class _OnceFirstState extends State<OnceFirstCard> {
                     final together = constraints.maxWidth < (scale > 1.3 ? 800 : PermissionCard.hintsFrom);
                     final small = theme.textTheme.labelSmall;
 
-                    Widget filled() => FilledButton(
+                    Widget filled() => _withName(onceLabel == named ? null : named, FilledButton(
                       key: const Key('permission-primary'),
                       style: FilledButton.styleFrom(
                         minimumSize: Size(together ? 0 : 88, height),
@@ -379,12 +386,12 @@ class _OnceFirstState extends State<OnceFirstCard> {
                       ),
                       onPressed: _locked ? null : () => _choose(once!),
                       child: label(
-                        Text(_name(once!, words), textAlign: TextAlign.center),
+                        Text(onceLabel, textAlign: TextAlign.center),
                         pending: _pending == once,
                         color: onFill,
                         hint: hints ? card.answerHints['allow_once'] : null,
                       ),
-                    );
+                    ));
                     Widget denyButton() => OutlinedButton(
                       key: const Key('permission-deny'),
                       style: OutlinedButton.styleFrom(minimumSize: Size(together ? 0 : 88, height)),
@@ -549,6 +556,8 @@ class _OnceFirstState extends State<OnceFirstCard> {
           : Icon(Icons.chevron_right, color: look.muted),
     ));
   }
+
+  static Widget _withName(String? name, Widget button) => name == null ? button : Tooltip(message: name, child: button);
 
   static Widget _hint(ThemeData theme, String text, Color color) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),

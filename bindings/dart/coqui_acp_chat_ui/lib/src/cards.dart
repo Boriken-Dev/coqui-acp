@@ -66,6 +66,7 @@ class PermissionCard extends StatelessWidget {
     this.host = 'This app',
     this.rememberedBy,
     this.layout = PermissionLayout.split,
+    this.request,
     this.words = const PermissionWords(),
     this.denyLabel,
     this.lasting = const [],
@@ -76,6 +77,11 @@ class PermissionCard extends StatelessWidget {
 
   /// How the answers are laid out. [PermissionLayout.split], the default, draws as the card always did and ignores the fields below.
   final PermissionLayout layout;
+
+  /// What names the request this card is of ([PermissionLayout.onceFirst]), compared with `==`: a card whose request is another starts
+  /// with its answers on, whatever was pressed on the one before. Without it a card tells requests apart by their title and answers and by
+  /// how many wait after them, which two alike in a row that a third joins would escape.
+  final Object? request;
 
   /// Every word of the card in [PermissionLayout.onceFirst].
   final PermissionWords words;

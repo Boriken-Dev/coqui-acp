@@ -102,7 +102,7 @@ so a host that passes it as it is has everything drawn again.
   ("Ctrl+Shift+R"), shown on a card 560 px or wider; the card binds nothing. `host` names the app in the card's sentences. Everything the
   agent wrote is cleaned of control and direction characters. Keys for tests: `permission-card`, `needs-input`, `permission-detail`,
   `permission-deny`, `permission-primary`, `permission-more`, `answer-<kind>`.
-- **`PermissionCard(layout: PermissionLayout.onceFirst, ...)`**: an option; `PermissionLayout.split` (the default) draws as above, byte for byte, and ignores the fields of this paragraph.
+- **`PermissionCard(layout: PermissionLayout.onceFirst, ...)`**: an option; `PermissionLayout.split` (the default) draws as above, byte for byte, and ignores the fields of this paragraph. Give `request`, what names the request (`==`): two requests alike in a row are otherwise told apart by how many wait, and the answers of the second could stay off. The filled answer is worded `allowOnce` where the agent offers one, its own name being the tooltip; with several each has its name.
   `onceFirst` fills the agent's first `allow_once` beside Deny (`denyLabel`, "Deny and stop"); with no allow once, none is filled and the agent's `allow_always` answers stand as outlined
   buttons by their own names. "More choices" (`permission-more`, announced expanded or collapsed, not drawn with nothing under it) opens `permission-choices` between what is asked and the
   answers: a row (`choice-<optionId>`, at least 56 high) for each other answer of the agent (lasting ones, kinds the card does not know under the agent's own label) and for each of the host's

@@ -41,6 +41,7 @@ PermissionCard card({
   PermissionWords words = const PermissionWords(),
   String? denyLabel,
   Map<String, String> hints = const {},
+  Object? request,
 }) => PermissionCard(
   agent: 'Claude',
   title: title,
@@ -49,6 +50,7 @@ PermissionCard card({
   options: options ?? all,
   onChoose: onChoose ?? (_) {},
   layout: PermissionLayout.onceFirst,
+  request: request,
   lasting: lasting,
   refused: refused,
   diff: diff,
@@ -93,6 +95,40 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
+  testWidgets('two requests alike in a row: the second has its answers on', (tester) async {
+    await size(tester, 1000);
+    final given = <String>[];
+    await tester.pumpWidget(app(card(request: 1, onChoose: (o) => given.add(o.optionId))));
+    await tester.tap(find.byKey(primary));
+    await tester.pump();
+    expect(tester.widget<ButtonStyleButton>(find.byKey(primary)).onPressed, isNull, reason: 'the first is on its way');
+    await tester.pumpWidget(app(card(request: 1, onChoose: (o) => given.add(o.optionId))));
+    expect(tester.widget<ButtonStyleButton>(find.byKey(primary)).onPressed, isNull, reason: 'drawn again, it still is');
+    await tester.pumpWidget(app(card(request: 2, onChoose: (o) => given.add(o.optionId))));
+    await tester.tap(find.byKey(primary));
+    await tester.pump();
+    expect(given, ['once', 'once']);
+  });
+
+  testWidgets('without a name for the request, one fewer waiting is another request', (tester) async {
+    await size(tester, 1000);
+    await tester.pumpWidget(app(card(more: 1)));
+    await tester.tap(find.byKey(primary));
+    await tester.pump();
+    await tester.pumpWidget(app(card()));
+    expect(tester.widget<ButtonStyleButton>(find.byKey(primary)).onPressed, isNotNull);
+  });
+
+  testWidgets('the answer that allows once says so, whatever the agent calls it; several keep their names', (tester) async {
+    await size(tester, 1000);
+    await tester.pumpWidget(app(card(options: [option('y', 'allow_once', 'Yes'), option('n', 'reject_once', 'No')])));
+    expect(find.descendant(of: find.byKey(primary), matching: find.text('Allow once')), findsOneWidget);
+    expect(find.byTooltip('Yes'), findsOneWidget);
+    await tester.pumpWidget(app(card(options: [option('a', 'allow_once', 'Run it'), option('b', 'allow_once', 'Run it in a sandbox'), option('n', 'reject_once', 'No')])));
+    expect(find.descendant(of: find.byKey(primary), matching: find.text('Run it')), findsOneWidget);
+    expect(find.text('Allow once'), findsNothing);
+  });
+
   group('the layout', () {
     testWidgets('allow once is the filled button, Deny stands beside it, and More choices is at the start', (tester) async {
       await size(tester, 1000);
