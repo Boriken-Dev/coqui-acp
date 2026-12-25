@@ -102,6 +102,24 @@ so a host that passes it as it is has everything drawn again.
   ("Ctrl+Shift+R"), shown on a card 560 px or wider; the card binds nothing. `host` names the app in the card's sentences. Everything the
   agent wrote is cleaned of control and direction characters. Keys for tests: `permission-card`, `needs-input`, `permission-detail`,
   `permission-deny`, `permission-primary`, `permission-more`, `answer-<kind>`.
+- **`PermissionCard(layout: PermissionLayout.onceFirst, ...)`**: an option; `PermissionLayout.split` (the default) draws as above, byte for byte, and ignores the fields of this paragraph.
+  `onceFirst` fills the agent's first `allow_once` beside Deny (`denyLabel`, "Deny and stop"); with no allow once, none is filled and the agent's `allow_always` answers stand as outlined
+  buttons by their own names. "More choices" (`permission-more`, announced expanded or collapsed, not drawn with nothing under it) opens `permission-choices` between what is asked and the
+  answers: a row (`choice-<optionId>`, at least 56 high) for each other answer of the agent (lasting ones, kinds the card does not know under the agent's own label) and for each of the host's
+  `lasting: List<LastingAnswer>` (`LastingAnswer({label, reach, onPressed})`, data and not widgets; `onPressed` returns whether it answered, so a dialog the person closed leaves the card as it was;
+  key `choice-lasting-<i>`), each with a line of how far it reaches, which a screen reader hears with the row (the agent's: `PermissionWords.agentKeeps`, "Canoa cannot see or undo what Claude keeps.").
+  Arrows move between the rows and the button, Escape closes the rows and nothing else (the host never sees that Escape; a closed card leaves Escape to the host) and puts the focus on the button.
+  `extraAnswers` stays, beside the answers; `rememberedBy` and the "always" sentence give way to each row's reach.
+  A press switches every answer off at once and the pressed one shows progress (still under reduced motion) with "Sending your answer…" until the host takes the card away or notifies
+  `refused` (a `Listenable`: "Claude did not take the answer. Try again."); two quick presses send one answer; a different request (another title or option ids) starts clean.
+  **Focus**: the card never takes focus, not when it appears, not when it changes, not when an answer is refused (then focus goes to More choices, or to the card itself, and only when the person was inside the card); focus never lands on a lasting answer by itself.
+  Changed lines wrap with a hanging indent, the sign in its own 16 px column (`DiffView(wrap: true, addedLabel:, removedLabel:)`, a changed line is read as "added, <text>"); a command or a tool's arguments wrap in lines of their own.
+  What is asked, with More choices when open, scrolls inside the card (`permission-asked`) past `askedShare` (0.6) of `availableHeight` (else the card's own bound, else the window's), and the answers stay in view
+  (at 200% text under 800 px they stack at the card's width, allow once first). The filled button is the look's `accent` with black or white text, whichever reads at 4.5 to 1 or more.
+  Buttons are 40 high, 44 under 730 px of window. Several requests (`more`) say "1 of 3" (`PermissionWords.position`).
+  **`PermissionWords`** gives every word of this layout (English by default): `needsInput`, `question(agent, title)`, `unnamedAgent`, the labels `allowOnce`, `allowAlways`, `deny`, `neverAllow`, `answer`,
+  `moreChoices`, `agentKeeps(agent, host)`, `onceReach`, `sending`, `refused(agent)`, `position(place, total)`, `noAnswer(host)`, `cancelRequest`, `bypassForPerson`, `bypassAllowOnly`, `added`, `removed`.
+  The other cards and the classic layout keep their English.
 - `QuestionCard({request: AcpElicitation, agent, onAnswer, more, host})`: a form from the question's schema; a new `request` object
   starts a new form.
 - `QueuePanel({lines: List<QueuedLine>, onEdit, onRemove, onClear, held, working, merged, onSendNext, onMergeSend, onMergeAll, onSteer, onMerge, onToComposer, onMove, dialog})`: messages waiting for the turn
@@ -173,7 +191,7 @@ itself, whatever `focusNode` it is given; `paste()` is public.
 
 `changesOf(entries) -> List<FileChange>` (path, before, after, patches, `added`, `removed`, `lines`, `version`),
 `ChangesPane({files, isViewed, onViewed, onComment, onClose, color, dialog})`: files as the agent sent them, a mark of viewed per file
-version, and a comment on a line written into the message. `diffLines`, `withContext`, `patchLines`, `DiffView({lines, path})` (`path` is what `ChatLook.codeSpans` is given).
+version, and a comment on a line written into the message. `diffLines`, `withContext`, `patchLines`, `DiffView({lines, path, wrap, addedLabel, removedLabel})` (`path` is what `ChatLook.codeSpans` is given; `wrap` wraps lines with a hanging indent instead of scrolling sideways).
 
 ## Also exported
 

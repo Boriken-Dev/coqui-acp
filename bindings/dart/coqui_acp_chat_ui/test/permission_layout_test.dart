@@ -330,6 +330,16 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing, reason: 'Enter and Space with nothing focused answer nothing');
     });
 
+    testWidgets('with an allow once among its answers nothing is focused either, and Enter answers nothing', (tester) async {
+      final chosen = <String>[];
+      await tester.pumpWidget(app(card(onChoose: (o) => chosen.add(o.optionId))));
+      expect(FocusManager.instance.primaryFocus?.debugLabel, isNot(startsWith('permission')));
+      expect(onAnAnswer(), isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(chosen, isEmpty);
+    });
+
     testWidgets('it does not land on an answer when the card changes either', (tester) async {
       await tester.pumpWidget(app(card(options: onlyLasting)));
       await tester.tap(find.byKey(more));
