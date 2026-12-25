@@ -14,6 +14,7 @@ export 'src/fold.dart' show BurstSummary, TranscriptFold, foldTranscript, spanLa
 export 'src/folded.dart' show FoldLine, PlanChecklist, PlanPanel, SummaryText, ToolBurst, TranscriptItemView, TurnWork;
 export 'src/working.dart' show ActivityMark, WorkingRow, workingHeadline;
 export 'src/look.dart';
+export 'src/permission.dart' show LastingAnswer, PermissionLayout, PermissionWords;
 export 'src/renderers.dart';
 export 'src/secret_cards.dart' show SecretCardEnvironment, SecretRequestCard, SecretRequestEntry, SecretShowCard, SecretShowEntry, secretRenderers;
 export 'src/tools.dart' show CodeBox, DiffView, TerminalBlock, ToolBlockView, ToolCard, ToolEntry, toolIcon;

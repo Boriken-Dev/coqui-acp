@@ -294,8 +294,8 @@ extension ChatLookColumn on ChatLook {
 
 /// A line of code in [style]: through the look's [ChatLook.codeSpans] when it has one, with [prefix] (a number, a `+`) before it in the
 /// plain style.
-Text codeLine(ChatLook look, String prefix, String line, TextStyle style, {String? path}) {
+Text codeLine(ChatLook look, String prefix, String line, TextStyle style, {String? path, bool wrap = false}) {
   final spans = look.codeSpans;
-  if (spans == null) return Text('$prefix$line', style: style, softWrap: false);
-  return Text.rich(TextSpan(style: style, children: [TextSpan(text: prefix), spans(line, path, style)]), softWrap: false);
+  if (spans == null) return Text('$prefix$line', style: style, softWrap: wrap);
+  return Text.rich(TextSpan(style: style, children: [TextSpan(text: prefix), spans(line, path, style)]), softWrap: wrap);
 }

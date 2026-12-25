@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'diff.dart';
 import 'look.dart';
+import 'permission.dart';
 import 'tools.dart' show DiffView;
 
 const ChatLimits _limits = ChatLimits();
@@ -64,7 +65,35 @@ class PermissionCard extends StatelessWidget {
     this.answerHints = const {},
     this.host = 'This app',
     this.rememberedBy,
+    this.layout = PermissionLayout.split,
+    this.words = const PermissionWords(),
+    this.denyLabel,
+    this.lasting = const [],
+    this.refused,
+    this.askedShare = 0.6,
+    this.availableHeight,
   });
+
+  /// How the answers are laid out. [PermissionLayout.split], the default, draws as the card always did and ignores the fields below.
+  final PermissionLayout layout;
+
+  /// Every word of the card in [PermissionLayout.onceFirst].
+  final PermissionWords words;
+
+  /// The label of Deny in [PermissionLayout.onceFirst] ("Deny and stop"); null for [PermissionWords.deny].
+  final String? denyLabel;
+
+  /// The host's own lasting answers in [PermissionLayout.onceFirst], as rows under "More choices".
+  final List<LastingAnswer> lasting;
+
+  /// The host notifies it when the agent did not take the answer pressed: the answers come back. In [PermissionLayout.onceFirst] a press
+  /// switches every answer off, and only the host taking the card away or notifying this switches them on.
+  final Listenable? refused;
+
+  /// In [PermissionLayout.onceFirst] what is asked scrolls inside the card past this share of the height ([availableHeight], else the
+  /// card's own bound, else the window's), and the answers stay in view.
+  final double askedShare;
+  final double? availableHeight;
 
   /// Narrower than this the key hints stay out: they belong to a keyboard.
   static const double hintsFrom = 560;
@@ -112,6 +141,7 @@ class PermissionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (layout == PermissionLayout.onceFirst) return OnceFirstCard(card: this);
     final theme = Theme.of(context);
     final small = theme.textTheme.labelSmall;
     final look = context.chatLook;

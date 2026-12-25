@@ -125,7 +125,7 @@ class ToolBlockView extends StatelessWidget {
 
 /// Lines of a change, an added one on the look's `added` and a removed one on its `removed`.
 class DiffView extends StatelessWidget {
-  const DiffView({super.key, required this.lines, this.path});
+  const DiffView({super.key, required this.lines, this.path, this.wrap = false, this.addedLabel = 'added', this.removedLabel = 'removed'});
 
   /// Null marks lines left out.
   final List<DiffLine?> lines;
@@ -133,10 +133,52 @@ class DiffView extends StatelessWidget {
   /// The file the lines are of, handed to [ChatLook.codeSpans]; null where there is none or several.
   final String? path;
 
+  /// Lines wrap at the width with a hanging indent, the sign in a column of its own, instead of scrolling sideways; a screen reader
+  /// reads a changed line as [addedLabel] or [removedLabel] followed by its text.
+  final bool wrap;
+  final String addedLabel, removedLabel;
+
+  Widget _wrapped(BuildContext context, ChatLook look, TextStyle style) {
+    final sign = MediaQuery.textScalerOf(context).scale(16);
+    return Container(
+      decoration: BoxDecoration(color: look.code, borderRadius: BorderRadius.circular(look.radius / 2)),
+      child: SelectionBlock(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final line in lines)
+            if (line == null)
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text('⋯', style: style.copyWith(color: look.muted)))
+            else
+              Semantics(
+                label: switch (line.kind) {
+                  DiffKind.added => '$addedLabel, ${line.text}',
+                  DiffKind.removed => '$removedLabel, ${line.text}',
+                  DiffKind.same => null,
+                },
+                excludeSemantics: line.kind != DiffKind.same,
+                child: Container(
+                  color: switch (line.kind) {
+                    DiffKind.added => look.added,
+                    DiffKind.removed => look.removed,
+                    DiffKind.same => null,
+                  },
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SizedBox(width: sign, child: Text(switch (line.kind) { DiffKind.added => '+', DiffKind.removed => '-', DiffKind.same => ' ' }, style: style)),
+                    Expanded(child: codeLine(look, '', line.text, style, path: path, wrap: true)),
+                  ]),
+                ),
+              ),
+        ],
+      )),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final look = context.chatLook;
     final style = TextStyle(fontFamily: look.codeFont, fontSize: 12, height: 1.35);
+    if (wrap) return _wrapped(context, look, style);
     return Container(
       decoration: BoxDecoration(color: look.code, borderRadius: BorderRadius.circular(look.radius / 2)),
       // One scroll direction only: a scrollable inside a scrollable under the transcript's selection makes a drag across it fail.
