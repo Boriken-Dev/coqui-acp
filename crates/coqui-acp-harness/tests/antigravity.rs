@@ -612,8 +612,15 @@ fn a_listener_this_process_owns_is_found_by_the_system() {
         !listening(&[u32::MAX - 1]).contains(&address),
         "another process's id does not own it"
     );
-    drop(listener);
-    // A socket that only connects, or listens on every interface, is not a loopback listener.
+}
+
+#[test]
+#[cfg_attr(
+    windows,
+    ignore = "listening beyond loopback makes the Windows firewall ask the person at the screen"
+)]
+fn a_listener_on_every_interface_is_not_a_loopback_listener() {
+    let _only = one_at_a_time();
     let open = TcpListener::bind("0.0.0.0:0").unwrap();
     let port = open.local_addr().unwrap().port();
     assert!(listening(&me()).iter().all(|found| found.port() != port));
