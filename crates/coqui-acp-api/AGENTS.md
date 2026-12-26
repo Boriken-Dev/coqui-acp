@@ -24,6 +24,8 @@ A kind is a C ABI. Its table carries a hash of every slot as spelled, so adding,
 | `account_provider` | `AccountProviderVtable` | `2677651813` | the provider |
 | `account_watch` | `AccountWatchVtable` | `589148782` | the provider |
 
+Each kind has a slot enum at the crate root (`AcpHarnessSlot`, `AccountProviderSlot`, `ChannelSlot` and so on), for `has_slot`. A type that wraps another of a kind overrides `has_slot` to answer what the wrapped one answers: the default says yes to every slot.
+
 The package holds all nine as data in `include/coqui_acp_api.kinds.json`, every model's JSON Schema in `include/coqui_acp_api.schemas.json`, and the kinds for Python in `python/coqui_acp_api_kinds.py` (written by `python/write_kinds.py`).
 
 **How the kind changes.** Until its first release every method a harness has to answer is required, and a method added or changed is a break: every provider rebuilds, and the hash moves. No compatibility code is kept: no default so that an older provider loads, no deprecated alias, no reading of an older request's shape. After its first release the kind grows only by appending, as Guatiao provides for released kinds.

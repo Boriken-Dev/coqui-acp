@@ -13,10 +13,10 @@ use coqui_acp_api::contract::Contract;
 use coqui_acp_api::guatiao::library::{Object, ProviderError, Registry};
 use coqui_acp_api::guatiao::{Map, Secret, Status, Value};
 use coqui_acp_api::{
-    AccountCatalog, AccountRef, AcpHarness, Channel, ChannelSink, Environment, ExportPage,
-    FileInfo, HarnessInfo, ImportReport, LoginMethodInfo, ProcessSpawner, Requirement, SecretBytes,
-    SessionExport, SessionImport, SessionQuery, Source, SpawnSpec, SpawnedProcess, SpawnerInfo,
-    StartRequest, UsageSupport,
+    AccountCatalog, AccountRef, AcpHarness, AcpHarnessSlot, Channel, ChannelSink, Environment,
+    ExportPage, FileInfo, HarnessInfo, ImportReport, LoginMethodInfo, ProcessSpawner, Requirement,
+    SecretBytes, SessionExport, SessionImport, SessionQuery, Source, SpawnSpec, SpawnedProcess,
+    SpawnerInfo, StartRequest, UsageSupport,
 };
 
 /// The echo's library file, which `cargo test` builds beside the tests.
@@ -274,9 +274,15 @@ struct Disagrees {
     leaks: bool,
     /// Lists a login method in its catalog.
     lists_login: bool,
+    /// A slot this one says it does not offer, as a provider built before the slot was added would.
+    without: Option<AcpHarnessSlot>,
 }
 
 impl AcpHarness for Disagrees {
+    fn has_slot(&self, slot: AcpHarnessSlot) -> bool {
+        self.without != Some(slot) && self.inner.has_slot(slot)
+    }
+
     fn describe(&self) -> Result<HarnessInfo, ProviderError> {
         let mut info = self.inner.describe()?;
         if self.hides_in_describe {
@@ -360,6 +366,7 @@ fn the_contract_names_a_provider_whose_usage_disagrees_with_itself() {
         hides_in_describe: true,
         leaks: false,
         lists_login: false,
+        without: None,
     };
     let failures = Contract::new("a provider that disagrees with itself")
         .run(&harness)
@@ -380,6 +387,7 @@ fn the_contract_names_a_provider_that_says_a_credential() {
         hides_in_describe: false,
         leaks: true,
         lists_login: false,
+        without: None,
     };
     let failures = Contract::new("a provider that says a credential")
         .run(&harness)
@@ -397,6 +405,7 @@ fn the_contract_names_a_harness_that_lists_a_login_method() {
         hides_in_describe: false,
         leaks: false,
         lists_login: true,
+        without: None,
     };
     let failures = Contract::new("a harness that lists a login method")
         .run(&harness)
@@ -427,4 +436,50 @@ fn the_account_checks_run_on_one_kind() {
         .run(&*harness)
         .expect_err("the catalog lists no such kind");
     assert!(failures.to_string().contains("no-such-kind"), "{failures}");
+}
+
+/// A wrapper says of a slot what the harness it wraps says: one wrapping a harness built before a slot existed does
+/// not offer the slot either, and a caller who asks first (`has_slot`) is not told yes.
+#[test]
+fn a_wrapper_passes_has_slot_on() {
+    let registry = registry();
+    let behind = Arc::new(Disagrees {
+        inner: instance(&registry, Map::new()),
+        hides_in_describe: false,
+        leaks: false,
+        lists_login: false,
+        without: Some(AcpHarnessSlot::Prewarm),
+    });
+    let wrapper = Disagrees {
+        inner: behind,
+        hides_in_describe: false,
+        leaks: false,
+        lists_login: false,
+        without: None,
+    };
+    assert!(
+        !wrapper.has_slot(AcpHarnessSlot::Prewarm),
+        "the harness behind lacks `prewarm` and the wrapper says it has it"
+    );
+    assert!(wrapper.has_slot(AcpHarnessSlot::Describe));
+    assert_eq!(AcpHarnessSlot::Prewarm.name(), "prewarm");
+}
+
+/// Every kind's slot enum is at the crate root, so a wrapper of any of them can pass `has_slot` on.
+#[test]
+fn every_kind_exports_its_slots() {
+    use coqui_acp_api as api;
+    for name in [
+        api::AcpHarnessSlot::Describe.name(),
+        api::AccountProviderSlot::Describe.name(),
+        api::AccountKeeperSlot::Renewed.name(),
+        api::AccountWatchSlot::Stop.name(),
+        api::LoginPrompterSlot::Say.name(),
+        api::ChannelSlot::Send.name(),
+        api::ChannelSinkSlot::Receive.name(),
+        api::ProcessSpawnerSlot::Spawn.name(),
+        api::SpawnedProcessSlot::Write.name(),
+    ] {
+        assert!(!name.is_empty());
+    }
 }
