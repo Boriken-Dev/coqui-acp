@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - `guatiao` at db837c57, `agentic-host` at 8ca1d76 and `coqui-db` at 59d192ca, so one copy of each builds with the rest of the family.
+- `coqui-db` at 0f084be5: a statement with parameters is one round trip, a transaction's begin travels with its first statement, and the connection's timeouts go with its startup.
 
 ### Added
 
