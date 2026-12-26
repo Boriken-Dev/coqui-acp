@@ -40,27 +40,30 @@ mod spawner;
 pub mod usage;
 
 pub use guatiao;
-pub use guatiao_channel::{Channel, ChannelSink, ChannelSinkVtable, ChannelVtable};
+pub use guatiao_channel::{
+    Channel, ChannelSink, ChannelSinkSlot, ChannelSinkVtable, ChannelSlot, ChannelVtable,
+};
 
 pub use account::{
     ACCOUNT_ID_MAX, ASK, AUTH, Accepted, AcceptedSlot, AccountCatalog, AccountGrant, AccountKeeper,
-    AccountKeeperVtable, AccountKindInfo, AccountLoss, AccountRef, AccountRenewal, BY_STANDARD,
-    Credentials, DEFAULT_LOGIN_TIMEOUT_MS, EndpointSlot, HARNESS_LOGIN, LOCAL_ACCOUNT, LoginAnswer,
-    LoginForm, LoginMethodInfo, LoginOutcome, LoginPrompter, LoginPrompterVtable, LoginRequest,
-    MODEL_API, OPEN_URL, OpenUrl, PASTE_CODE, PROVIDES, PROVIDES_BY_VALUE, PROXY, RenewReport,
-    RenewRequest, USER_CODE, is_account_id,
+    AccountKeeperSlot, AccountKeeperVtable, AccountKindInfo, AccountLoss, AccountRef,
+    AccountRenewal, BY_STANDARD, Credentials, DEFAULT_LOGIN_TIMEOUT_MS, EndpointSlot,
+    HARNESS_LOGIN, LOCAL_ACCOUNT, LoginAnswer, LoginForm, LoginMethodInfo, LoginOutcome,
+    LoginPrompter, LoginPrompterSlot, LoginPrompterVtable, LoginRequest, MODEL_API, OPEN_URL,
+    OpenUrl, PASTE_CODE, PROVIDES, PROVIDES_BY_VALUE, PROXY, RenewReport, RenewRequest, USER_CODE,
+    is_account_id,
 };
 pub use account_provider::{
-    AccountModelsQuery, AccountOffer, AccountProvider, AccountProviderInfo, AccountProviderVtable,
-    AccountUsage, AccountUsageQuery, AccountWatch, AccountWatchVtable, SignedInCheck,
-    SignedInQuery, SignedInState, WatchRequest,
+    AccountModelsQuery, AccountOffer, AccountProvider, AccountProviderInfo, AccountProviderSlot,
+    AccountProviderVtable, AccountUsage, AccountUsageQuery, AccountWatch, AccountWatchSlot,
+    AccountWatchVtable, SignedInCheck, SignedInQuery, SignedInState, WatchRequest,
 };
 pub use account_standards::{AccountStandards, StandardSettings};
 pub use address::is_http_url;
 pub use environment::Environment;
 pub mod standard;
 pub use files::PrivateDir;
-pub use kind::{AcpHarness, AcpHarnessVtable};
+pub use kind::{AcpHarness, AcpHarnessSlot, AcpHarnessVtable};
 pub use models::{
     AccountsLink, CacheLifetime, CapabilitiesSource, DEFAULT_PAGE_BYTES, ExportPage, HarnessInfo,
     HistoryLoss, ImportReport, LINE_TOO_LARGE, ModelInfo, ModelLimits, ModelListing, NonDefault,
@@ -75,8 +78,8 @@ pub use requirement::{
 pub use roots::{PathRefusal, PathStyle, WorkingRoots, is_plain_absolute, is_session_id};
 pub use spawner::{
     ErrorOutput, FileInfo, HarnessNotice, LinkState, NoticeKind, ProcessExit, ProcessSpawner,
-    ProcessSpawnerVtable, READ_LINK_DOWN, READ_TIMED_OUT, SecretBytes, SpawnSpec, SpawnedProcess,
-    SpawnedProcessVtable, SpawnerInfo, TerminalSize,
+    ProcessSpawnerSlot, ProcessSpawnerVtable, READ_LINK_DOWN, READ_TIMED_OUT, SecretBytes,
+    SpawnSpec, SpawnedProcess, SpawnedProcessSlot, SpawnedProcessVtable, SpawnerInfo, TerminalSize,
 };
 pub use usage::{
     Bucket, Coverage, DEFAULT_LIMIT_PHRASES, LIMIT_META_KEY, LimitHit, LimitKind, ModelSpend,

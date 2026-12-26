@@ -17,10 +17,10 @@ use coqui_acp_api::guatiao::library::{Object, ProviderError, Registry};
 use coqui_acp_api::guatiao::{Map, Value};
 use coqui_acp_api::{
     AccountGrant, AccountKeeper, AccountModelsQuery, AccountOffer, AccountProvider,
-    AccountProviderInfo, AccountRef, AccountUsage, AccountUsageQuery, AccountWatch, Credentials,
-    Environment, HARNESS_LOGIN, LoginOutcome, LoginPrompter, LoginRequest, ModelInfo, ModelListing,
-    ProcessSpawner, RenewReport, RenewRequest, SignedInCheck, SignedInQuery, SignedInState,
-    WatchRequest,
+    AccountProviderInfo, AccountProviderSlot, AccountRef, AccountUsage, AccountUsageQuery,
+    AccountWatch, Credentials, Environment, HARNESS_LOGIN, LoginOutcome, LoginPrompter,
+    LoginRequest, ModelInfo, ModelListing, ProcessSpawner, RenewReport, RenewRequest,
+    SignedInCheck, SignedInQuery, SignedInState, WatchRequest,
 };
 
 /// The profile folder, `target/<profile>`, which holds `examples/`. A test binary is in its `deps/`, or since Cargo 1.100
@@ -128,6 +128,8 @@ fn a_configured_echo_describes_itself_as_configured() {
 struct Breaks {
     inner: Arc<dyn AccountProvider>,
     breaking: &'static str,
+    /// A slot this one says it does not offer, as a provider built before the slot was added would.
+    without: Option<AccountProviderSlot>,
     // Keeps the library loaded as long as the wrapper lives.
     _registry: Registry,
 }
@@ -135,6 +137,10 @@ struct Breaks {
 impl AccountProvider for Breaks {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         self.inner.describe()
+    }
+
+    fn has_slot(&self, slot: AccountProviderSlot) -> bool {
+        self.without != Some(slot) && self.inner.has_slot(slot)
     }
 
     fn offers(&self) -> Result<AccountOffer, ProviderError> {
@@ -314,6 +320,7 @@ fn breaking(rule: &'static str) -> Breaks {
     Breaks {
         inner,
         breaking: rule,
+        without: None,
         _registry: registry,
     }
 }
@@ -645,4 +652,29 @@ fn the_checker_builds_an_instance_from_settings_and_names_a_kind() {
     assert_eq!(refused.status.code(), Some(2));
     let missing = check(&["--account", "no-such-kind"]);
     assert_eq!(missing.status.code(), Some(1));
+}
+
+/// A wrapper says of a slot what the provider it wraps says: one wrapping a provider built before a slot existed
+/// does not offer the slot either, and the caller who asks first (`has_slot`) is not told yes.
+#[test]
+fn a_wrapper_passes_has_slot_on() {
+    let (held, echo) = echo();
+    let behind = Arc::new(Breaks {
+        inner: echo,
+        breaking: "",
+        without: Some(AccountProviderSlot::Usage),
+        _registry: held,
+    });
+    let wrapper = Breaks {
+        inner: behind,
+        breaking: "",
+        without: None,
+        _registry: registry(),
+    };
+    assert!(
+        !wrapper.has_slot(AccountProviderSlot::Usage),
+        "the provider behind lacks `usage` and the wrapper says it has it"
+    );
+    assert!(wrapper.has_slot(AccountProviderSlot::Describe));
+    assert_eq!(AccountProviderSlot::Usage.name(), "usage");
 }
