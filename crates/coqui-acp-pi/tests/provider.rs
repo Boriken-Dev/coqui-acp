@@ -13,8 +13,7 @@ use coqui_acp_api::contract::Contract;
 use coqui_acp_api::guatiao::library::{Object, ProviderError, Registry};
 use coqui_acp_api::guatiao::{Map, Secret, Status, Value};
 use coqui_acp_api::{
-    AcpHarness, ChannelSink, ProcessSpawner, READ_ONLY, Requirement, SpawnSpec, SpawnedProcess,
-    SpawnerInfo, StartRequest,
+    AcpHarness, ChannelSink, ProcessSpawner, READ_ONLY, Requirement, SpawnerInfo, StartRequest,
 };
 use coqui_acp_harness::{ConnectionSettings, LocalSpawner, Mode};
 use coqui_acp_pi::{PiProvider, ProviderSettings};
@@ -193,44 +192,17 @@ fn nothing_is_held_and_each_requirement_is_refused_by_name() {
 /// A spawner that says its programs run elsewhere.
 struct Remote(Object<dyn ProcessSpawner>);
 
-impl ProcessSpawner for Remote {
-    fn notice(&self, notice: coqui_acp_api::HarnessNotice) -> Result<(), ProviderError> {
-        self.0.notice(notice)
+impl coqui_acp_api::ProcessSpawnerWrapper for Remote {
+    const KNOWS: u32 = 0;
+
+    fn inner(&self) -> &dyn ProcessSpawner {
+        &*self.0
     }
 
     fn describe(&self) -> Result<SpawnerInfo, ProviderError> {
         let mut info = self.0.describe()?;
         info.local = false;
         Ok(info)
-    }
-
-    fn spawn(&self, spec: SpawnSpec) -> Result<Object<dyn SpawnedProcess>, ProviderError> {
-        self.0.spawn(spec)
-    }
-
-    fn write_file(
-        &self,
-        path: &str,
-        bytes: Secret<coqui_acp_api::SecretBytes>,
-        private: bool,
-    ) -> Result<(), ProviderError> {
-        self.0.write_file(path, bytes, private)
-    }
-
-    fn read_file(
-        &self,
-        path: &str,
-        max_bytes: u64,
-    ) -> Result<Secret<coqui_acp_api::SecretBytes>, ProviderError> {
-        self.0.read_file(path, max_bytes)
-    }
-
-    fn file_info(&self, path: &str) -> Result<Option<coqui_acp_api::FileInfo>, ProviderError> {
-        self.0.file_info(path)
-    }
-
-    fn remove_file(&self, path: &str) -> Result<(), ProviderError> {
-        self.0.remove_file(path)
     }
 }
 

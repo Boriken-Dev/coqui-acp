@@ -130,6 +130,8 @@ fn spawner() -> Object<dyn ProcessSpawner> {
 /// A spawner nobody uses: the echo starts nothing.
 struct LocalSpawner;
 
+impl coqui_acp_api::ProcessSpawnerOffers for LocalSpawner {}
+
 impl ProcessSpawner for LocalSpawner {
     fn notice(&self, _notice: coqui_acp_api::HarnessNotice) -> Result<(), ProviderError> {
         Ok(())

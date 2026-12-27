@@ -213,6 +213,8 @@ impl Idle {
     }
 }
 
+impl crate::SpawnedProcessOffers for Idle {}
+
 impl SpawnedProcess for Idle {
     fn write(&self, _bytes: &[u8]) -> Result<(), ProviderError> {
         if self.0.load(Ordering::SeqCst) {
@@ -284,6 +286,8 @@ impl Spawner {
         })
     }
 }
+
+impl crate::ProcessSpawnerOffers for Spawner {}
 
 impl ProcessSpawner for Spawner {
     fn notice(&self, notice: HarnessNotice) -> Result<(), ProviderError> {

@@ -112,6 +112,8 @@ fn io_refused(error: &io::Error) -> ProviderError {
     refused(status, &error.to_string())
 }
 
+impl coqui_acp_api::ProcessSpawnerOffers for LocalSpawner {}
+
 impl ProcessSpawner for LocalSpawner {
     fn notice(&self, notice: HarnessNotice) -> Result<(), ProviderError> {
         if let Some(hook) = &self.notices {
@@ -314,6 +316,8 @@ fn exit(exit: Option<Exit>) -> ProcessExit {
         Some(exit) => ProcessExit::ended(exit.code.map(i64::from), exit.signal.map(i64::from)),
     }
 }
+
+impl coqui_acp_api::SpawnedProcessOffers for LocalProcess {}
 
 impl SpawnedProcess for LocalProcess {
     fn write(&self, bytes: &[u8]) -> Result<(), ProviderError> {

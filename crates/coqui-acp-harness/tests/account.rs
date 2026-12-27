@@ -49,6 +49,8 @@ fn refusal(status: Status, why: &str) -> ProviderError {
     ProviderError::new(status, why)
 }
 
+impl coqui_acp_api::ProcessSpawnerOffers for Scripted {}
+
 impl ProcessSpawner for Scripted {
     fn notice(&self, _notice: coqui_acp_api::HarnessNotice) -> Result<(), ProviderError> {
         Ok(())
@@ -166,38 +168,11 @@ impl Fs {
 
 struct Forward(Arc<Scripted>);
 
-impl ProcessSpawner for Forward {
-    fn notice(&self, notice: coqui_acp_api::HarnessNotice) -> Result<(), ProviderError> {
-        self.0.notice(notice)
-    }
+impl coqui_acp_api::ProcessSpawnerWrapper for Forward {
+    const KNOWS: u32 = u32::MAX;
 
-    fn describe(&self) -> Result<SpawnerInfo, ProviderError> {
-        self.0.describe()
-    }
-
-    fn spawn(&self, spec: SpawnSpec) -> Result<Object<dyn SpawnedProcess>, ProviderError> {
-        self.0.spawn(spec)
-    }
-
-    fn write_file(
-        &self,
-        path: &str,
-        bytes: Secret<SecretBytes>,
-        private: bool,
-    ) -> Result<(), ProviderError> {
-        self.0.write_file(path, bytes, private)
-    }
-
-    fn read_file(&self, path: &str, max: u64) -> Result<Secret<SecretBytes>, ProviderError> {
-        self.0.read_file(path, max)
-    }
-
-    fn file_info(&self, path: &str) -> Result<Option<FileInfo>, ProviderError> {
-        self.0.file_info(path)
-    }
-
-    fn remove_file(&self, path: &str) -> Result<(), ProviderError> {
-        self.0.remove_file(path)
+    fn inner(&self) -> &dyn ProcessSpawner {
+        &*self.0
     }
 }
 

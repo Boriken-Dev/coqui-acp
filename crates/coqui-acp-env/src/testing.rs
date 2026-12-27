@@ -300,6 +300,8 @@ struct MemFile {
     at: String,
 }
 
+impl agentic_host::FileOffers for MemFile {}
+
 impl File for MemFile {
     fn read_at(&self, offset: u64, dst: &mut [u8]) -> Result<u64, ProviderError> {
         let held = lock(&self.mem.files);
@@ -375,6 +377,8 @@ impl Process {
         state.1.notify_all();
     }
 }
+
+impl agentic_host::SpawnedProcessOffers for Process {}
 
 impl SpawnedProcess for Process {
     fn write(&self, bytes: &[u8]) -> Result<(), ProviderError> {
@@ -631,6 +635,8 @@ fn start(mem: &Arc<Mem>, spec: &SpawnSpec) -> Result<Object<dyn SpawnedProcess>,
 struct Spawner {
     mem: Arc<Mem>,
 }
+
+impl agentic_host::ProcessSpawnerOffers for Spawner {}
 
 impl ProcessSpawner for Spawner {
     fn describe(&self) -> Result<SpawnerInfo, ProviderError> {

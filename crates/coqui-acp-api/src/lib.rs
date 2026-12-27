@@ -78,8 +78,9 @@ pub use requirement::{
 pub use roots::{PathRefusal, PathStyle, WorkingRoots, is_plain_absolute, is_session_id};
 pub use spawner::{
     ErrorOutput, FileInfo, HarnessNotice, LinkState, NoticeKind, ProcessExit, ProcessSpawner,
-    ProcessSpawnerSlot, ProcessSpawnerVtable, READ_LINK_DOWN, READ_TIMED_OUT, SecretBytes,
-    SpawnSpec, SpawnedProcess, SpawnedProcessSlot, SpawnedProcessVtable, SpawnerInfo, TerminalSize,
+    ProcessSpawnerOffers, ProcessSpawnerSlot, ProcessSpawnerVtable, ProcessSpawnerWrapper,
+    READ_LINK_DOWN, READ_TIMED_OUT, SecretBytes, SpawnSpec, SpawnedProcess, SpawnedProcessOffers,
+    SpawnedProcessSlot, SpawnedProcessVtable, SpawnedProcessWrapper, SpawnerInfo, TerminalSize,
 };
 pub use usage::{
     Bucket, Coverage, DEFAULT_LIMIT_PHRASES, LIMIT_META_KEY, LimitHit, LimitKind, ModelSpend,

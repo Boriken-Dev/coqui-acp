@@ -514,6 +514,8 @@ struct Hears;
 
 struct Nothing;
 
+impl coqui_acp_api::ProcessSpawnerOffers for Nothing {}
+
 impl ProcessSpawner for Nothing {
     fn notice(&self, _notice: coqui_acp_api::HarnessNotice) -> Result<(), ProviderError> {
         Ok(())

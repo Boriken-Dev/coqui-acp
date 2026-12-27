@@ -300,6 +300,8 @@ impl Program {
     }
 }
 
+impl crate::SpawnedProcessOffers for Program {}
+
 impl SpawnedProcess for Program {
     fn write(&self, bytes: &[u8]) -> Result<(), ProviderError> {
         let mut input = self.input.lock().unwrap_or_else(PoisonError::into_inner);

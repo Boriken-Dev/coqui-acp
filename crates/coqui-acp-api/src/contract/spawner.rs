@@ -269,6 +269,8 @@ mod tests {
     fn a_spawner_that_takes_a_path_out_of_its_directory_is_named() {
         struct Careless(std::path::PathBuf);
 
+        impl crate::ProcessSpawnerOffers for Careless {}
+
         impl ProcessSpawner for Careless {
             fn notice(
                 &self,
