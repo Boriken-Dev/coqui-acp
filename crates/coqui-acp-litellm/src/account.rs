@@ -46,7 +46,8 @@ pub struct Settings {
     #[schema(
         title = "Proxy address",
         description = "Where the LiteLLM proxy is, without a path: `https://llm.example.com`. Codex, Claude Code and the others add their own.",
-        format = "uri"
+        format = "uri",
+        destination = "origin"
     )]
     pub base_url: String,
 }
@@ -233,5 +234,50 @@ mod tests {
             inputs["properties"].get(API_KEY).is_none(),
             "the key is asked in a form of its own"
         );
+    }
+}
+
+#[cfg(test)]
+mod destination_tests {
+    use coqui_acp_api::guatiao::schema::{SchemaRef, UnredactError, inline_refs, unredact};
+    use coqui_acp_api::guatiao::{Map, Value};
+
+    fn table(address: &str, key: &str) -> Value {
+        let mut table = Map::new();
+        table.set("base_url", address);
+        table.set("api_key", key);
+        table.into()
+    }
+
+    #[test]
+    fn a_changed_address_asks_for_the_key_again() {
+        let schema = inline_refs(&super::settings_schema()).expect("the schema's references");
+        let schema = SchemaRef::new(&schema).expect("a schema");
+        let stored = table("https://one.example/api", "kept");
+        // Another path of the same server keeps the key.
+        let same = unredact(
+            schema,
+            &table("https://one.example/other", "***"),
+            &stored,
+            "***",
+        )
+        .expect("the same server");
+        assert_eq!(same, table("https://one.example/other", "kept"));
+        for changed in [
+            "https://two.example/api",
+            "http://one.example/api",
+            "https://one.example:8443/api",
+        ] {
+            match unredact(schema, &table(changed, "***"), &stored, "***") {
+                Err(UnredactError::Refused(bound)) => {
+                    let named: Vec<_> = bound
+                        .iter()
+                        .map(|bound| (bound.key.as_str(), bound.by.as_deref()))
+                        .collect();
+                    assert_eq!(named, [("api_key", Some("base_url"))], "{changed}");
+                }
+                other => panic!("{changed}: {other:?}"),
+            }
+        }
     }
 }

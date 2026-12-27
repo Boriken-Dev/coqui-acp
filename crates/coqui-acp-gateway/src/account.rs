@@ -210,7 +210,7 @@ pub fn check_address(url: &str) -> Result<(), Error> {
 #[non_exhaustive]
 pub struct Settings {
     /// Where the gateway is, as each program that runs on the account takes it: `https://llm.example.com`. A program adds its own path to it, and some expect it to end in `/v1` where others do not: name the address of a standard that differs in `by_standard`.
-    #[schema(title = "Address", format = "uri")]
+    #[schema(title = "Address", format = "uri", destination = "origin")]
     pub base_url: String,
     /// The credential standards the address accepts a key for, such as `openai-api` and `anthropic-api`. Every program that takes one of them runs on this account.
     #[schema(title = "Standards it speaks", annotate("x-provides", true))]
@@ -410,4 +410,70 @@ pub fn offer() -> AccountOffer {
     offer.kinds = vec![kind];
     offer.logins = vec![method];
     offer
+}
+
+#[cfg(test)]
+mod destination_tests {
+    use coqui_acp_api::guatiao::schema::{SchemaRef, UnredactError, inline_refs, unredact};
+    use coqui_acp_api::guatiao::{List, Map, Value};
+
+    /// An account's table: its address, the address one standard has of its own, and its key.
+    fn table(address: &str, own: Option<&str>, key: &str) -> Value {
+        let mut table = Map::new();
+        table.set("base_url", address);
+        let standards: List = ["openai-api"].into_iter().collect();
+        table.set("standards", standards);
+        if let Some(own) = own {
+            let mut standard = Map::new();
+            standard.set("base_url", own);
+            let mut by_standard = Map::new();
+            by_standard.set("openai-api", standard);
+            table.set("by_standard", by_standard);
+        }
+        table.set("api_key", key);
+        table.into()
+    }
+
+    /// The secrets `submitted` asks for again when written over `stored`.
+    fn asked_again(submitted: &Value, stored: &Value) -> Vec<String> {
+        let schema = inline_refs(&super::settings_schema()).expect("the schema's references");
+        let schema = SchemaRef::new(&schema).expect("a schema");
+        match unredact(schema, submitted, stored, "***") {
+            Ok(_) => Vec::new(),
+            Err(UnredactError::Refused(bound)) => {
+                bound.into_iter().map(|bound| bound.key).collect()
+            }
+            Err(other) => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_changed_address_of_the_account_or_of_a_standard_asks_for_the_key_again() {
+        let one = "https://one.example";
+        let two = "https://two.example";
+        let stored = table(one, Some("https://own.example/v1"), "kept");
+        let unchanged = table(one, Some("https://own.example/v2"), "***");
+        assert!(asked_again(&unchanged, &stored).is_empty());
+        for submitted in [
+            table(two, Some("https://own.example/v1"), "***"),
+            table(one, Some("https://other.example/v1"), "***"),
+        ] {
+            assert_eq!(
+                asked_again(&submitted, &stored),
+                ["api_key"],
+                "{submitted:?}"
+            );
+        }
+        // Without its entry a standard is at the account's address, which has the key already.
+        assert!(asked_again(&table(one, None, "***"), &stored).is_empty());
+        // A standard given an address the account did not have.
+        let without = table(one, None, "kept");
+        assert_eq!(
+            asked_again(
+                &table(one, Some("https://other.example/v1"), "***"),
+                &without
+            ),
+            ["api_key"]
+        );
+    }
 }

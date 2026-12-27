@@ -127,7 +127,7 @@ fn unique_ids<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
 #[non_exhaustive]
 pub struct StandardSettings {
     /// The address for this standard, in place of the account's own.
-    #[schema(format = "uri")]
+    #[schema(format = "uri", destination = "origin")]
     pub base_url: Option<String>,
     /// The key the account's credential is given under for this standard (`auth_token` for a bearer token).
     pub credential: Option<String>,

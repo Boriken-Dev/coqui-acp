@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `guatiao` at 60dded53, `agentic-host` at b53292dd, `coqui-db` at 3f3b86b9 and `coqui-transport` at 518f6b69: the shared set, one
   copy of each library in a build.
+- A changed address of an account asks for its key or token again, for every account kind that holds one beside an
+  address (Anthropic, OpenAI, Open WebUI, LiteLLM, an API gateway and each of its standards' addresses, Claude Code, Codex).
 - `AccountProvider`, `ProcessSpawner` and `SpawnedProcess` are guatiao wrapper kinds, and `File` and `Terminal` of
   agentic-host too. **Source change for an implementor:** beside `impl AccountProvider for X`, write
   `impl AccountProviderOffers for X {}` (the same for each of those), or implement `AccountProviderWrapper` when the

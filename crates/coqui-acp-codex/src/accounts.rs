@@ -89,7 +89,7 @@ pub(crate) const SECRETS: &[&str] = &["CODEX_API_KEY", "OPENAI_API_KEY", "CODEX_
 pub struct ChatgptEndpoint {
     /// The address Codex's ChatGPT requests go to, its `chatgpt_base_url`; ChatGPT's own when absent.
     #[map(as_text)]
-    #[schema(format = "uri")]
+    #[schema(format = "uri", destination = "origin")]
     pub chatgpt_base_url: Option<Address>,
 }
 
@@ -99,7 +99,7 @@ pub struct ChatgptEndpoint {
 pub struct OpenAiEndpoint {
     /// The address Codex's model requests go to, its `openai_base_url`; OpenAI's own when absent.
     #[map(as_text)]
-    #[schema(format = "uri")]
+    #[schema(format = "uri", destination = "origin")]
     pub openai_base_url: Option<Address>,
 }
 
@@ -990,5 +990,76 @@ mod schema_tests {
             ("chatgpt_base_url", None)
         );
         assert!(to_json(&given(json!({}))).as_object().is_some());
+    }
+}
+
+#[cfg(test)]
+mod destination_tests {
+    use coqui_acp_api::guatiao::schema::{SchemaRef, UnredactError, inline_refs, unredact};
+    use coqui_acp_api::guatiao::{Map, Value};
+
+    #[test]
+    fn a_changed_address_asks_for_every_kinds_secret_again() {
+        let mut checked = 0;
+        for kind in super::full().kinds {
+            let schema = inline_refs(&kind.settings).expect("the schema's references");
+            let written: serde_json::Value = coqui_acp_harness::provider::to_json(&schema);
+            let Some(properties) = written["properties"].as_object() else {
+                continue;
+            };
+            let secrets: Vec<&String> = properties
+                .iter()
+                .filter(|(_, property)| property["x-sensitive"] == true)
+                .map(|(name, _)| name)
+                .collect();
+            if secrets.is_empty() {
+                continue;
+            }
+            let addresses: Vec<&String> = properties
+                .keys()
+                .filter(|name| name.ends_with("base_url"))
+                .collect();
+            let ([secret], [address]) = (secrets.as_slice(), addresses.as_slice()) else {
+                panic!("{}: one secret beside one address, not {written}", kind.id);
+            };
+            let table = |to: &str, value: &str| -> Value {
+                let mut table = Map::new();
+                table.set(address.as_str(), to);
+                table.set(secret.as_str(), value);
+                table.into()
+            };
+            let schema = SchemaRef::new(&schema).expect("a schema");
+            let stored = table("https://one.example/api", "kept");
+            let same = unredact(
+                schema,
+                &table("https://one.example/v1", "***"),
+                &stored,
+                "***",
+            )
+            .expect("the same server");
+            assert_eq!(same, table("https://one.example/v1", "kept"), "{}", kind.id);
+            match unredact(
+                schema,
+                &table("https://two.example/api", "***"),
+                &stored,
+                "***",
+            ) {
+                Err(UnredactError::Refused(bound)) => {
+                    let named: Vec<_> = bound
+                        .iter()
+                        .map(|bound| (bound.key.as_str(), bound.by.as_deref()))
+                        .collect();
+                    assert_eq!(
+                        named,
+                        [(secret.as_str(), Some(address.as_str()))],
+                        "{}",
+                        kind.id
+                    );
+                }
+                other => panic!("{}: {other:?}", kind.id),
+            }
+            checked += 1;
+        }
+        assert_eq!(checked, 3, "every kind that holds a secret");
     }
 }
