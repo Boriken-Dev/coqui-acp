@@ -18,8 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **`ureq` is built without its `rustls` feature.** A factory, or other code of a program, that used `ureq` over TLS
   only because this workspace turned that feature on now builds its client with coqui-syshttp or enables a TLS feature
   itself; `ureq` reports this when the request is made, not when the program is built.
-- `guatiao` at 60dded53, `agentic-host` at db1f2a71, `coqui-db` at 3f3b86b9 and `coqui-transport` at 518f6b69: the shared set, one
+- `guatiao` at ff2fb24a, `agentic-host` at 86eb5cb2, `coqui-db` at 9be758d8 and `coqui-transport` at 518f6b69: the shared set, one
   copy of each library in a build. `rustls` is 0.23.47 in the lock; coqui-sslcontext needs 0.23.46 or later.
+- `coqui-acp-seats`: a new SQLite file that holds the seats is its owner's alone on Unix (mode `0600`, its `-wal` and `-shm`
+  too), so a process of another user can no longer open it; coqui-db's `Settings::owner_only` turned off makes it as
+  before, and a file that is there keeps its permissions. A link to nothing in the file's place is refused
+  (`InvalidLocation`) where a file was made through it. `Error::Database` can carry two new kinds of coqui-db's:
+  `NoStore` (a read-only open of a database with no table yet, which was `SchemaLacking`) and `LogWaiting` (a read-only open
+  of a file whose folder cannot be written while changes wait in its log).
 - A changed address of an account asks for its key or token again, for every account kind that holds one beside an
   address (Anthropic, OpenAI, Open WebUI, LiteLLM, an API gateway and each of its standards' addresses, Claude Code, Codex).
 - `coqui-acp-secrets`: a value read from a program's output is taken by coqui-transport's `Process::run`, which wipes

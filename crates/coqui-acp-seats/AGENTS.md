@@ -156,6 +156,7 @@ A second run asking the same pool while `run-7` holds its seat gets `ana-codex`;
 
 ## What a caller must do
 
+- **Open one SQLite file from one account of the machine.** On Unix the file a store makes is its owner's alone (mode `0600`; `coqui_db::Settings::owner_only`, on by default), so processes of another user that share the seats need that setting off, or PostgreSQL. A file that is there keeps its permissions.
 - **Renew** every `lifetime.renew()`, from a timer of its own, all its runs in one `renew`. A run `renew` answers is no longer counted.
 - **Keep after a sleep.** When `renew` answers a run that is still going (the machine slept, the process stalled past the ttl), `keep` it on the account it really uses, over the cap if it must; otherwise stop the run. Never `take` for it again: that would pick by the counts and may move it.
 - **Drop the dead** before a `take`, on each machine: `drop_dead(host, is_alive)` so a crashed holder's seats go at once instead of after the ttl. A dead holder on another machine is seen only by a caller there, or by its seats lapsing.
