@@ -26,6 +26,7 @@ antigravity = [
     "dep:serde",
     "dep:time",
     "dep:ureq",
+    "dep:coqui-syshttp",
     "dep:windows-sys",
     "dep:memchr",
     "keyring",
@@ -51,6 +52,7 @@ base64.workspace = true
 serde = { workspace = true, optional = true }
 time = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
+coqui-syshttp = { workspace = true, optional = true }
 guatiao-serde = { workspace = true, optional = true }
 coqui-acp-history = { path = "../coqui-acp-history", optional = true }
 serde_json.workspace = true

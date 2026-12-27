@@ -5,12 +5,15 @@
 //! No message here carries a request's address, a header or a body: a credential sent in one never comes back in an
 //! error.
 
+use alloc::sync::Arc;
 use core::fmt;
 use core::time::Duration;
 use std::io::Read;
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use coqui_syshttp::Resolver;
+use coqui_syshttp::tls::Tls;
 use serde_json::Value;
 
 /// The HTTP client library the readers use, so a host's [`AgentFactory`] names the same version.
@@ -78,12 +81,19 @@ impl Exchange {
 /// It runs on the thread that makes the read, once for each read, so a host that keeps the account in force in a
 /// thread-local sees it. An `Err` ends the read as [`ReadError::Unreachable`]; the text is not shown, since a read's errors
 /// name nothing of its request.
+///
+/// `ureq` is built here without a TLS feature, so a factory that needs TLS builds its client with a library that brings
+/// its own (as coqui-syshttp does) or enables one of `ureq`'s features itself.
 pub type AgentFactory = fn(ureq::config::Config) -> Result<ureq::Agent, String>;
 
 static FACTORY: OnceLock<AgentFactory> = OnceLock::new();
 
-/// Installs the factory every read builds its client with, for the whole process. A host does it once, at start; nothing
-/// installed, a read uses the plain client, which applies the environment's proxy settings.
+/// What the default clients share, made once for the process: a certificate chosen for a server, a PIN a keystore
+/// refused and a proxy that did not answer are remembered from one read to the next.
+static SYSTEM: OnceLock<(Resolver, Arc<Tls>)> = OnceLock::new();
+
+/// Installs the factory every read builds its client with, for the whole process. A host does it once, at start, to
+/// route an account's traffic its own way; nothing installed, a read uses the default client of [`agent`].
 ///
 /// # Errors
 ///
@@ -92,22 +102,45 @@ pub fn install_agent(factory: AgentFactory) -> Result<(), AgentFactory> {
     FACTORY.set(factory)
 }
 
-/// The client for `config`: the installed factory's, else a plain `ureq` client. The one place a reader of this
+/// The client for `config`: the installed factory's, else one that follows the system. The one place a reader of this
 /// workspace builds a client for an address the person's account reaches.
+///
+/// The default client is coqui-syshttp's: servers are verified by the operating system against its own certificates
+/// (none is built in), and requests take the system's proxy (the environment's proxy variables as they were at the first
+/// read, else the operating system's settings), loopback always direct. The proxy and TLS settings of `config` are
+/// not used by it; its timeouts, redirects and status handling are.
 ///
 /// # Errors
 ///
-/// [`ReadError::Unreachable`] when the installed factory refused.
+/// [`ReadError::Unreachable`] when the installed factory refused, or the system's certificate verifier could not start
+/// (a Unix system with no certificate store).
 pub fn agent(config: ureq::config::Config) -> Result<ureq::Agent, ReadError> {
     match FACTORY.get() {
         Some(factory) => factory(config).map_err(|_| ReadError::Unreachable),
-        None => Ok(ureq::Agent::new_with_config(config)),
+        None => system_agent(config),
     }
 }
 
+fn system_agent(config: ureq::config::Config) -> Result<ureq::Agent, ReadError> {
+    let (resolver, tls) = match SYSTEM.get() {
+        Some(shared) => shared,
+        None => {
+            // Not remembered when it fails, so a later read tries again.
+            let tls = Tls::builder().build().map_err(|_| ReadError::Unreachable)?;
+            SYSTEM.get_or_init(|| (Resolver::system(), Arc::new(tls)))
+        }
+    };
+    coqui_syshttp::ureq::AgentBuilder::new()
+        .resolver(resolver.clone())
+        .shared_tls(Arc::clone(tls))
+        .config(config)
+        .build()
+        .map_err(|_| ReadError::Unreachable)
+}
+
 /// `GET`s `url` carrying `headers`, within `timeout` as a whole, and returns whatever status answered, with its headers:
-/// a refusal (a 429 for one) carries the figures a reader wants. Redirects are not followed. The proxy settings of the
-/// environment apply, as they do to the program the account belongs to.
+/// a refusal (a 429 for one) carries the figures a reader wants. Redirects are not followed. The client is [`agent`]'s:
+/// by default the system's certificates and proxy.
 ///
 /// # Errors
 ///

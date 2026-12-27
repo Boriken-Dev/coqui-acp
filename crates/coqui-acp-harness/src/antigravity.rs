@@ -24,6 +24,8 @@ use std::io;
 use std::time::Instant;
 
 use coqui_acp_api::usage::Bucket;
+use coqui_syshttp::tls::{ClientCertificates, Tls, Trust};
+use coqui_syshttp::{ProxySetting, Resolver};
 
 mod login;
 mod models;
@@ -341,16 +343,10 @@ impl AgyQuota {
             .http_status_as_error(false)
             .max_redirects(0)
             .max_redirects_will_error(false)
-            .proxy(None)
-            .tls_config(
-                ureq::tls::TlsConfig::builder()
-                    .disable_verification(true)
-                    .build(),
-            )
             .timeout_global(Some(remaining))
             .timeout_connect(Some(self.limits.connect.min(remaining)))
             .build();
-        let agent = ureq::Agent::new_with_config(config);
+        let agent = unverified_direct_agent(config)?;
         let url = alloc::format!("{}://{address}{STATUS_PATH}", scheme.name());
         let mut response = agent
             .post(&url)
@@ -370,6 +366,22 @@ impl AgyQuota {
             .map_err(from_ureq)?;
         Ok((status::parse(&body)?, status::account(&body)))
     }
+}
+
+/// The client for agy's own port: straight to it, never through a proxy, with no certificate checked (agy's is one it
+/// made itself) and none offered. Only an address already known to be loopback may be asked with it.
+fn unverified_direct_agent(config: ureq::config::Config) -> Result<ureq::Agent, ReadError> {
+    let tls = Tls::builder()
+        .trust(Trust::Disabled)
+        .client_certificates(ClientCertificates::None)
+        .build()
+        .map_err(|_| ReadError::Io(io::ErrorKind::Other))?;
+    coqui_syshttp::ureq::AgentBuilder::new()
+        .resolver(Resolver::builder().proxy(ProxySetting::Direct).build())
+        .tls(tls)
+        .config(config)
+        .build()
+        .map_err(|_| ReadError::Io(io::ErrorKind::Other))
 }
 
 /// Which failure says more: a body that was not the status, a refusing status, a failed connection.

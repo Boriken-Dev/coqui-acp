@@ -22,7 +22,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 # The suite every provider of the kind is held to, as a module, and `check`, which runs it
 # on a library file or a source file in any language.
 # The readers an account's usage is read with: one bounded read of a JSON document, and RFC 3339 times.
-reader = ["dep:serde_json", "dep:ureq"]
+reader = ["dep:serde_json", "dep:ureq", "dep:coqui-syshttp"]
 service = ["reader", "dep:percent-encoding"]
 # The typed JSON-RPC 2.0 envelope (`jsonrpc`) and the MCP tool types (`mcp`).
 rpc = ["dep:guatiao-serde"]
@@ -37,6 +37,7 @@ coqui-acp = { path = "../coqui-acp", optional = true }
 clap = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
+coqui-syshttp = { workspace = true, optional = true }
 percent-encoding = { workspace = true, optional = true }
 guatiao-serde = { workspace = true, optional = true }
 
@@ -53,6 +54,9 @@ guatiao-serde.workspace = true
 # The committed descriptions are written in the order the kinds declare their fields.
 serde_json = { workspace = true, features = ["preserve_order"] }
 uuid.workspace = true
+# A server whose self-signed certificate is made at test time, which the default client must refuse.
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 # A real library the tests load: `cargo test` builds it into target/<profile>/examples.
 [[example]]
