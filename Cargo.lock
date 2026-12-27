@@ -862,6 +862,7 @@ dependencies = [
  "base64 0.22.1",
  "coqui-acp",
  "coqui-acp-api",
+ "coqui-transport",
  "data-encoding",
  "rustix",
  "serde_json",
@@ -914,6 +915,9 @@ version = "0.0.0-alpha.0"
 source = "git+https://github.com/Boriken-Dev/coqui-transport?rev=518f6b692f6e89fa2a22a6960c10b20984081a1f#518f6b692f6e89fa2a22a6960c10b20984081a1f"
 dependencies = [
  "coqui-builder",
+ "rustix",
+ "win32job",
+ "zeroize",
 ]
 
 [[package]]

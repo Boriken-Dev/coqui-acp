@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   copy of each library in a build.
 - A changed address of an account asks for its key or token again, for every account kind that holds one beside an
   address (Anthropic, OpenAI, Open WebUI, LiteLLM, an API gateway and each of its standards' addresses, Claude Code, Codex).
+- `coqui-acp-secrets`: a value read from a program's output is taken by coqui-transport's `Process::run`, which wipes
+  what it reads from memory. Where that cannot start the program (a host's `Starter`, text for the Windows shell), the
+  buffer kept here is wiped each time it grows.
 - `AccountProvider`, `ProcessSpawner` and `SpawnedProcess` are guatiao wrapper kinds, and `File` and `Terminal` of
   agentic-host too. **Source change for an implementor:** beside `impl AccountProvider for X`, write
   `impl AccountProviderOffers for X {}` (the same for each of those), or implement `AccountProviderWrapper` when the

@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Instant;
 
+use coqui_transport::process as wiped;
 use serde_json::Value;
 use zeroize::Zeroizing;
 
@@ -159,6 +160,10 @@ pub trait Runner: Send + Sync {
 /// Runs the command as a child process of the host: the environment is cleared except [`CommandSpec::inherit_env`] and the one
 /// secret, standard input is closed, and when the command ends, or runs past its timeout, everything it started is ended with it (a
 /// process group on Unix, a job object on Windows), so nothing it left behind keeps the secret in its environment.
+///
+/// What a command prints may be a secret, and is held where it is wiped. A command that is given none runs through
+/// [`coqui_transport::process::Process::run`], which also wipes what it reads into, unless a [`Starter`] is named or it is
+/// text for the Windows shell.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ProcessRunner;
 
@@ -185,12 +190,22 @@ fn drain(
             if read > room {
                 held.cut = true;
             }
-            let take = read.min(room);
-            held.bytes.extend_from_slice(&buffer[..take]);
+            append(&mut held.bytes, &buffer[..read.min(room)]);
         }
         buffer.fill(0);
     });
     (capture, handle)
+}
+
+/// Appends, wiping the block that was outgrown: a vector growing by itself frees it as it is.
+fn append(bytes: &mut Zeroizing<Vec<u8>>, more: &[u8]) {
+    let needed = bytes.len() + more.len();
+    if needed > bytes.capacity() {
+        let mut larger = Zeroizing::new(Vec::with_capacity(needed.max(bytes.capacity() * 2)));
+        larger.extend_from_slice(bytes);
+        *bytes = larger;
+    }
+    bytes.extend_from_slice(more);
 }
 
 fn take(capture: &Arc<Mutex<Capture>>) -> (Zeroizing<Vec<u8>>, bool) {
@@ -358,6 +373,38 @@ fn start_own(spec: &CommandSpec<'_>) -> Result<OwnChild, Error> {
     Ok((child, Box::new(stdout), Box::new(stderr)))
 }
 
+/// Whether [`wiped::Launch`] can say `command` as it is. The Windows shell reads its text unquoted, which it cannot.
+fn sayable(command: &CommandLine) -> bool {
+    matches!(command, CommandLine::Argv(_)) || cfg!(unix)
+}
+
+/// Runs a command that holds no secret, whose output may be one.
+fn run_wiped(spec: &CommandSpec<'_>) -> Result<CommandOutput, Error> {
+    let launch = wiped::Launch::new(spec.program)
+        .cwd(spec.cwd)
+        .clear_env(true);
+    let mut launch = match spec.command {
+        CommandLine::Argv(args) => launch.args(&args[1..]),
+        CommandLine::Shell(text) => launch.arg("-c").arg(text),
+    };
+    for (name, value) in environment(spec)? {
+        launch = launch.env(name, value);
+    }
+    let mut settings = wiped::RunSettings::new();
+    settings.time_limit = spec.timeout;
+    settings.max_stdout = spec.max_output;
+    settings.stderr_tail = spec.max_output;
+    let done = wiped::Process::run(launch, Vec::new(), settings)
+        .map_err(|_| Error::Command("could not be run"))?;
+    Ok(CommandOutput {
+        status: done.stopped.is_none().then_some(done.exit.code).flatten(),
+        truncated: done.stopped == Some(wiped::Limit::Stdout) || done.stderr_dropped > 0,
+        timed_out: done.stopped == Some(wiped::Limit::Time),
+        stdout: done.stdout,
+        stderr: done.stderr,
+    })
+}
+
 impl Runner for ProcessRunner {
     fn run(&self, spec: &CommandSpec<'_>) -> Result<CommandOutput, Error> {
         #[cfg(unix)]
@@ -367,6 +414,9 @@ impl Runner for ProcessRunner {
             .clone();
         #[cfg(not(unix))]
         let named: Option<Arc<dyn Starter>> = None;
+        if spec.secret.is_none() && named.is_none() && sayable(spec.command) {
+            return run_wiped(spec);
+        }
         #[cfg(windows)]
         let mut job = None;
         let Started {
@@ -513,6 +563,15 @@ mod tests {
         assert_eq!(line.display(), "curl -H 'X: it'\\''s\\nhidden'");
         let shell = CommandLine::Shell("echo a\r\nrm -rf x".into());
         assert_eq!(shell.display(), "(shell) echo a\\r\\nrm -rf x");
+    }
+
+    #[test]
+    fn output_that_outgrows_its_buffer_is_kept_whole() {
+        let mut bytes = Zeroizing::new(Vec::new());
+        for part in [&b"ab"[..], b"cdefgh", b"i"] {
+            append(&mut bytes, part);
+        }
+        assert_eq!(bytes.as_slice(), b"abcdefghi");
     }
 
     #[test]
