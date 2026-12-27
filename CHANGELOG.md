@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- `guatiao` at cf1b1c9d, `agentic-host` at 476d5cc4, `coqui-db` at 9cc61fba and `coqui-transport` at c4b765e7: the shared set, one copy
-  of each library in a build.
+- `guatiao` at 60dded53, `agentic-host` at b53292dd, `coqui-db` at 3f3b86b9 and `coqui-transport` at 518f6b69: the shared set, one
+  copy of each library in a build.
 - `AccountProvider`, `ProcessSpawner` and `SpawnedProcess` are guatiao wrapper kinds, and `File` and `Terminal` of
   agentic-host too. **Source change for an implementor:** beside `impl AccountProvider for X`, write
   `impl AccountProviderOffers for X {}` (the same for each of those), or implement `AccountProviderWrapper` when the
