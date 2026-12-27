@@ -112,8 +112,8 @@ pub fn install_agent(factory: AgentFactory) -> Result<(), AgentFactory> {
 ///
 /// # Errors
 ///
-/// [`ReadError::Unreachable`] when the installed factory refused, or the system's certificate verifier could not start
-/// (a Unix system with no certificate store).
+/// [`ReadError::Unreachable`] when the installed factory refused, or the system's certificate verifier could not start.
+/// A Unix system with no certificate store still gets a client: its `http` reads work and each `https` read fails.
 pub fn agent(config: ureq::config::Config) -> Result<ureq::Agent, ReadError> {
     match FACTORY.get() {
         Some(factory) => factory(config).map_err(|_| ReadError::Unreachable),

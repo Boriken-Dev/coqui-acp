@@ -92,7 +92,7 @@ time = { version = "0.3", default-features = false, features = ["parsing"] }
 ureq = { version = "3.5", default-features = false }
 # Every HTTP client built here, unless a host installs its own: the system's certificates (coqui-sslcontext) and the
 # system's proxy (coqui-proxy).
-coqui-syshttp = { git = "https://github.com/Boriken-Dev/coqui-syshttp", rev = "339418ed04bb6eb3dc40ec787cdef173a077bb9d", features = ["ureq"] }
+coqui-syshttp = { git = "https://github.com/Boriken-Dev/coqui-syshttp", rev = "df4f353b05d29a33a77095fbb97f27c0df2a3283", features = ["ureq"] }
 
 [workspace.lints.rust]
 missing_docs = "warn"

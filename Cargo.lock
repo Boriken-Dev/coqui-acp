@@ -944,7 +944,7 @@ dependencies = [
 [[package]]
 name = "coqui-sslcontext"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-sslcontext?rev=459c3b8ae42af1e7cc9d174410b6d5e9ce9afe56#459c3b8ae42af1e7cc9d174410b6d5e9ce9afe56"
+source = "git+https://github.com/Boriken-Dev/coqui-sslcontext?rev=9eecec496505f9931390496fbce97df42566a266#9eecec496505f9931390496fbce97df42566a266"
 dependencies = [
  "base64 0.22.1",
  "plist",
@@ -967,7 +967,7 @@ dependencies = [
 [[package]]
 name = "coqui-syshttp"
 version = "0.1.0"
-source = "git+https://github.com/Boriken-Dev/coqui-syshttp?rev=339418ed04bb6eb3dc40ec787cdef173a077bb9d#339418ed04bb6eb3dc40ec787cdef173a077bb9d"
+source = "git+https://github.com/Boriken-Dev/coqui-syshttp?rev=df4f353b05d29a33a77095fbb97f27c0df2a3283#df4f353b05d29a33a77095fbb97f27c0df2a3283"
 dependencies = [
  "coqui-proxy",
  "coqui-sslcontext",
@@ -2724,9 +2724,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
+checksum = "4ac0e747c10d93d873fd4c50b26ef47ad92d1bfb48f6922003bb514070f6e88c"
 dependencies = [
  "once_cell",
  "ring",
@@ -2786,7 +2786,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
