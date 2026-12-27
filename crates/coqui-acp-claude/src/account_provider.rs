@@ -335,6 +335,8 @@ fn not_confirmed(error: &ModelsError) -> ModelListing {
     ModelListing::unavailable(UnknownKind::Failed, why)
 }
 
+impl coqui_acp_api::AccountProviderOffers for ClaudeAccounts {}
+
 impl AccountProvider for ClaudeAccounts {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         let mut info = AccountProviderInfo::new("Claude accounts");

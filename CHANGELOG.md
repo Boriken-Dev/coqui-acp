@@ -11,9 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `guatiao` at cf1b1c9d, `agentic-host` at 476d5cc4, `coqui-db` at 9cc61fba and `coqui-transport` at c4b765e7: the shared set, one copy
   of each library in a build.
-- **Source change for an implementor:** `ProcessSpawner`, `SpawnedProcess`, `File` and `Terminal` are wrapper kinds
-  of agentic-host: beside `impl ProcessSpawner for X`, write `impl ProcessSpawnerOffers for X {}` (the same for each),
-  or implement `ProcessSpawnerWrapper` when the calls pass on to another of the kind.
+- `AccountProvider`, `ProcessSpawner` and `SpawnedProcess` are guatiao wrapper kinds, and `File` and `Terminal` of
+  agentic-host too. **Source change for an implementor:** beside `impl AccountProvider for X`, write
+  `impl AccountProviderOffers for X {}` (the same for each of those), or implement `AccountProviderWrapper` when the
+  calls pass on to another of the kind. The accounts `stdio_vendor!` writes are wrappers of `StdioAccounts`.
+  No table or hash changed.
 - `guatiao` at db837c57, `agentic-host` at 13c65e0 and `coqui-db` at 59d192ca, so one copy of each builds with the rest of the family.
 - `coqui-db` at 0f084be5: a statement with parameters is one round trip, a transaction's begin travels with its first statement, and the connection's timeouts go with its startup.
 

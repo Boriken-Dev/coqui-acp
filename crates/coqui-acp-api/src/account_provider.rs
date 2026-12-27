@@ -385,7 +385,7 @@ impl Default for AccountUsage {
 ///
 /// A credential crosses only as a secret, and nothing a provider answers carries one: not an
 /// answer, a refusal, an error, a log line or an argument vector.
-#[guatiao::kind(name = "account_provider")]
+#[guatiao::kind(name = "account_provider", wrapper)]
 pub trait AccountProvider: Send + Sync {
     /// Who the provider is, for a host listing its providers. Cheap, and the same on every call.
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError>;

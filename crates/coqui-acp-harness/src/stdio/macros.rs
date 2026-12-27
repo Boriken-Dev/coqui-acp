@@ -213,122 +213,12 @@ macro_rules! stdio_vendor {
             }
         }
 
-        impl $crate::__private::api::AccountProvider for $accounts {
-            fn describe(
-                &self,
-            ) -> ::core::result::Result<
-                $crate::__private::api::AccountProviderInfo,
-                $crate::__private::api::guatiao::library::ProviderError,
-            > {
-                $crate::__private::api::AccountProvider::describe(&self.inner)
-            }
+        impl $crate::__private::api::AccountProviderWrapper for $accounts {
+            /// Every call passes on as it came, those of slots added later too.
+            const KNOWS: u32 = u32::MAX;
 
-            fn offers(
-                &self,
-            ) -> ::core::result::Result<
-                $crate::__private::api::AccountOffer,
-                $crate::__private::api::guatiao::library::ProviderError,
-            > {
-                $crate::__private::api::AccountProvider::offers(&self.inner)
-            }
-
-            fn login(
-                &self,
-                request: $crate::__private::api::LoginRequest,
-                spawner: $crate::__private::api::guatiao::library::Object<
-                    dyn $crate::__private::api::ProcessSpawner,
-                >,
-                prompter: $crate::__private::api::guatiao::library::Object<
-                    dyn $crate::__private::api::LoginPrompter,
-                >,
-            ) -> ::core::result::Result<
-                $crate::__private::api::LoginOutcome,
-                $crate::__private::api::guatiao::library::ProviderError,
-            > {
-                $crate::__private::api::AccountProvider::login(&self.inner, request, spawner, prompter)
-            }
-
-            fn renew(
-                &self,
-                request: $crate::__private::api::RenewRequest,
-                spawner: $crate::__private::api::guatiao::library::Object<
-                    dyn $crate::__private::api::ProcessSpawner,
-                >,
-            ) -> ::core::result::Result<
-                $crate::__private::api::RenewReport,
-                $crate::__private::api::guatiao::library::ProviderError,
-            > {
-                $crate::__private::api::AccountProvider::renew(&self.inner, request, spawner)
-            }
-
-            fn watch(
-                &self,
-                request: $crate::__private::api::WatchRequest,
-                spawner: $crate::__private::api::guatiao::library::Object<
-                    dyn $crate::__private::api::ProcessSpawner,
-                >,
-                keeper: $crate::__private::api::guatiao::library::Object<
-                    dyn $crate::__private::api::AccountKeeper,
-                >,
-            ) -> ::core::result::Result<
-                $crate::__private::api::guatiao::library::Object<
-                    dyn $crate::__private::api::AccountWatch,
-                >,
-                $crate::__private::api::guatiao::library::ProviderError,
-            > {
-                $crate::__private::api::AccountProvider::watch(&self.inner, request, spawner, keeper)
-            }
-
-            fn provides(
-                &self,
-                account: $crate::__private::api::AccountRef,
-            ) -> ::core::result::Result<
-                $crate::__private::alloc::vec::Vec<$crate::__private::alloc::string::String>,
-                $crate::__private::api::guatiao::library::ProviderError,
-            > {
-                $crate::__private::api::AccountProvider::provides(&self.inner, account)
-            }
-
-            fn signed_in(
-                &self,
-                query: $crate::__private::api::SignedInQuery,
-            ) -> ::core::result::Result<
-                $crate::__private::api::SignedInCheck,
-                $crate::__private::api::guatiao::library::ProviderError,
-            > {
-                $crate::__private::api::AccountProvider::signed_in(&self.inner, query)
-            }
-
-            fn usage(
-                &self,
-                query: $crate::__private::api::AccountUsageQuery,
-                spawner: $crate::__private::api::guatiao::library::Object<
-                    dyn $crate::__private::api::ProcessSpawner,
-                >,
-                keeper: $crate::__private::api::guatiao::library::Object<
-                    dyn $crate::__private::api::AccountKeeper,
-                >,
-            ) -> ::core::result::Result<
-                $crate::__private::api::AccountUsage,
-                $crate::__private::api::guatiao::library::ProviderError,
-            > {
-                $crate::__private::api::AccountProvider::usage(&self.inner, query, spawner, keeper)
-            }
-
-            fn models(
-                &self,
-                query: $crate::__private::api::AccountModelsQuery,
-                spawner: $crate::__private::api::guatiao::library::Object<
-                    dyn $crate::__private::api::ProcessSpawner,
-                >,
-                keeper: $crate::__private::api::guatiao::library::Object<
-                    dyn $crate::__private::api::AccountKeeper,
-                >,
-            ) -> ::core::result::Result<
-                $crate::__private::api::ModelListing,
-                $crate::__private::api::guatiao::library::ProviderError,
-            > {
-                $crate::__private::api::AccountProvider::models(&self.inner, query, spawner, keeper)
+            fn inner(&self) -> &dyn $crate::__private::api::AccountProvider {
+                &self.inner
             }
         }
     };

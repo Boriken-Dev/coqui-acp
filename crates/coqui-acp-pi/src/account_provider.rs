@@ -120,6 +120,8 @@ impl PiAccounts {
     }
 }
 
+impl coqui_acp_api::AccountProviderOffers for PiAccounts {}
+
 impl AccountProvider for PiAccounts {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         let mut info = AccountProviderInfo::new("Pi accounts");

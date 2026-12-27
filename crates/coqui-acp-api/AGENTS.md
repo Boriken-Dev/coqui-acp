@@ -24,7 +24,7 @@ A kind is a C ABI. Its table carries a hash of every slot as spelled, so adding,
 | `account_provider` | `AccountProviderVtable` | `2677651813` | the provider |
 | `account_watch` | `AccountWatchVtable` | `589148782` | the provider |
 
-Each kind has a slot enum at the crate root (`AcpHarnessSlot`, `AccountProviderSlot`, `ChannelSlot` and so on), for `has_slot`. A type that wraps another of a kind overrides `has_slot` to answer what the wrapped one answers: the default says yes to every slot.
+Each kind has a slot enum at the crate root (`AcpHarnessSlot`, `AccountProviderSlot`, `ChannelSlot` and so on), for `has_slot`. `AccountProvider`, `ProcessSpawner` and `SpawnedProcess` are wrapper kinds: one that answers every slot itself also writes `impl <Kind>Offers for X {}`; one that passes calls on implements `<Kind>Wrapper` (`const KNOWS: u32`, the newest generation it was written against or `u32::MAX` to pass every call on; `fn inner(&self) -> &dyn Kind`; only the methods it changes), whose `has_slot` says what the inner one says. A type that wraps another of any other kind overrides `has_slot` to answer what the wrapped one answers: the default says yes to every slot.
 
 The package holds all nine as data in `include/coqui_acp_api.kinds.json`, every model's JSON Schema in `include/coqui_acp_api.schemas.json`, and the kinds for Python in `python/coqui_acp_api_kinds.py` (written by `python/write_kinds.py`).
 

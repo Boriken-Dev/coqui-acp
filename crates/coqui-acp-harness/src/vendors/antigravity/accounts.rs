@@ -94,6 +94,8 @@ fn logins() -> Vec<LoginMethodInfo> {
     alloc::vec![method]
 }
 
+impl coqui_acp_api::AccountProviderOffers for AntigravityAccounts {}
+
 impl AccountProvider for AntigravityAccounts {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         let mut info = AccountProviderInfo::new("Antigravity accounts");

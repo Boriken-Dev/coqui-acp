@@ -17,7 +17,7 @@ use coqui_acp_api::guatiao::library::{Object, ProviderError, Registry};
 use coqui_acp_api::guatiao::{Map, Value};
 use coqui_acp_api::{
     AccountGrant, AccountKeeper, AccountModelsQuery, AccountOffer, AccountProvider,
-    AccountProviderInfo, AccountProviderSlot, AccountRef, AccountUsage, AccountUsageQuery,
+    AccountProviderOffers, AccountProviderSlot, AccountRef, AccountUsage, AccountUsageQuery,
     AccountWatch, Credentials, Environment, HARNESS_LOGIN, LoginOutcome, LoginPrompter,
     LoginRequest, ModelInfo, ModelListing, ProcessSpawner, RenewReport, RenewRequest,
     SignedInCheck, SignedInQuery, SignedInState, WatchRequest,
@@ -134,9 +134,11 @@ struct Breaks {
     _registry: Registry,
 }
 
-impl AccountProvider for Breaks {
-    fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
-        self.inner.describe()
+impl coqui_acp_api::AccountProviderWrapper for Breaks {
+    const KNOWS: u32 = 0;
+
+    fn inner(&self) -> &dyn AccountProvider {
+        &*self.inner
     }
 
     fn has_slot(&self, slot: AccountProviderSlot) -> bool {

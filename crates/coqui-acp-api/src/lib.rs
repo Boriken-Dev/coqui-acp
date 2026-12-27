@@ -54,9 +54,10 @@ pub use account::{
     is_account_id,
 };
 pub use account_provider::{
-    AccountModelsQuery, AccountOffer, AccountProvider, AccountProviderInfo, AccountProviderSlot,
-    AccountProviderVtable, AccountUsage, AccountUsageQuery, AccountWatch, AccountWatchSlot,
-    AccountWatchVtable, SignedInCheck, SignedInQuery, SignedInState, WatchRequest,
+    AccountModelsQuery, AccountOffer, AccountProvider, AccountProviderInfo, AccountProviderOffers,
+    AccountProviderSlot, AccountProviderVtable, AccountProviderWrapper, AccountUsage,
+    AccountUsageQuery, AccountWatch, AccountWatchSlot, AccountWatchVtable, SignedInCheck,
+    SignedInQuery, SignedInState, WatchRequest,
 };
 pub use account_standards::{AccountStandards, StandardSettings};
 pub use address::is_http_url;

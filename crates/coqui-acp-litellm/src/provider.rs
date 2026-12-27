@@ -50,6 +50,8 @@ fn proxy_of(grant: &AccountGrant) -> Result<(String, String), ProviderError> {
 #[provider(AccountProvider, id = "litellm_accounts", crate = ::coqui_acp_api::guatiao)]
 pub struct LiteLlmAccounts;
 
+impl coqui_acp_api::AccountProviderOffers for LiteLlmAccounts {}
+
 impl AccountProvider for LiteLlmAccounts {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         let mut info = AccountProviderInfo::new("LiteLLM");

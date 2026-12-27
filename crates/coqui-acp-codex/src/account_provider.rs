@@ -172,6 +172,8 @@ impl CodexAccounts {
     }
 }
 
+impl coqui_acp_api::AccountProviderOffers for CodexAccounts {}
+
 impl AccountProvider for CodexAccounts {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         let mut info = AccountProviderInfo::new("Codex accounts");

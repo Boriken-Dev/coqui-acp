@@ -38,6 +38,8 @@ fn check_kind(kind: &str) -> Result<(), ProviderError> {
 #[provider(AccountProvider, id = "api_gateway_accounts", crate = ::coqui_acp_api::guatiao)]
 pub struct ApiGatewayAccounts;
 
+impl coqui_acp_api::AccountProviderOffers for ApiGatewayAccounts {}
+
 impl AccountProvider for ApiGatewayAccounts {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         let mut info = AccountProviderInfo::new("API gateway");

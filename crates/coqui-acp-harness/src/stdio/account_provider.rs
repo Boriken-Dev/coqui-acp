@@ -91,6 +91,8 @@ impl StdioAccounts {
     }
 }
 
+impl coqui_acp_api::AccountProviderOffers for StdioAccounts {}
+
 impl AccountProvider for StdioAccounts {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         let mut info =

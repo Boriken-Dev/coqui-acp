@@ -54,6 +54,8 @@ fn key_of_grant(grant: &AccountGrant) -> Result<(Settings, &str), ProviderError>
 #[provider(AccountProvider, id = "openai_accounts", crate = ::coqui_acp_api::guatiao)]
 pub struct OpenAiAccounts;
 
+impl coqui_acp_api::AccountProviderOffers for OpenAiAccounts {}
+
 impl AccountProvider for OpenAiAccounts {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         let mut info = AccountProviderInfo::new("OpenAI");

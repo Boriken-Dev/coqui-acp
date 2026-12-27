@@ -53,6 +53,8 @@ fn key_of_grant(grant: &AccountGrant) -> Result<(String, String), ProviderError>
 #[provider(AccountProvider, id = "anthropic_accounts", crate = ::coqui_acp_api::guatiao)]
 pub struct AnthropicAccounts;
 
+impl coqui_acp_api::AccountProviderOffers for AnthropicAccounts {}
+
 impl AccountProvider for AnthropicAccounts {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         let mut info = AccountProviderInfo::new("Anthropic");

@@ -320,6 +320,8 @@ fn host_of(base: &str) -> Option<String> {
 #[provider(AccountProvider, id = "openwebui_accounts", crate = ::coqui_acp_api::guatiao)]
 pub struct OpenWebUiAccounts;
 
+impl coqui_acp_api::AccountProviderOffers for OpenWebUiAccounts {}
+
 impl AccountProvider for OpenWebUiAccounts {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         let mut info = AccountProviderInfo::new("Open WebUI");

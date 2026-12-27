@@ -617,6 +617,8 @@ fn now() -> i64 {
         .unwrap_or(0)
 }
 
+impl coqui_acp_api::AccountProviderOffers for EchoAccounts {}
+
 impl AccountProvider for EchoAccounts {
     fn describe(&self) -> Result<AccountProviderInfo, ProviderError> {
         let mut info = AccountProviderInfo::new(self.settings.title.clone());
