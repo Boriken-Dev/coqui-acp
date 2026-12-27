@@ -334,7 +334,7 @@ The request needs no session and no turn and is cheap, so a host may poll it; ho
 
 ### Account-side readers (feature `reader`, `coqui_acp_api::reader`)
 
-What a vendor's plan-limit reader shares; nothing in it knows a harness, a session or a launch. Depends on `serde_json` and `ureq`.
+What a vendor's plan-limit reader shares; nothing in it knows a harness, a session or a launch. Depends on `serde_json`, `ureq` (no TLS feature) and `coqui-syshttp`.
 
 ```rust
 pub const MAX_BODY_BYTES: u64 = 1 << 20;
@@ -342,15 +342,17 @@ pub enum ReadError { BadAddress, Unreachable, Status(u16), Malformed }   // #[no
 pub fn get_json(url: &str, headers: &[(&str, &str)], timeout: Duration) -> Result<serde_json::Value, ReadError>
 pub type AgentFactory = fn(ureq::config::Config) -> Result<ureq::Agent, String>;
 pub fn install_agent(factory: AgentFactory) -> Result<(), AgentFactory>   // process-wide, once; Err hands back the factory when one is installed
-pub fn agent(config: ureq::config::Config) -> Result<ureq::Agent, ReadError>   // the installed factory's client, else a plain ureq one
+pub fn agent(config: ureq::config::Config) -> Result<ureq::Agent, ReadError>   // the installed factory's client, else coqui-syshttp's
 pub use ureq;
 pub fn now_seconds() -> i64
 pub fn rfc3339_seconds(text: &str) -> Option<i64>   // `Z` or an offset, a fraction dropped
 ```
 
-`get_json` is a `GET` of a plain `http(s)` address, redirects never followed (a credential in `headers` goes nowhere else), the environment's proxy settings applied, at most `MAX_BODY_BYTES` read; a status other than 200 is `Status`.
+`get_json` is a `GET` of a plain `http(s)` address, redirects never followed (a credential in `headers` goes nowhere else), sent by `agent`'s client, at most `MAX_BODY_BYTES` read; a status other than 200 is `Status`.
 
-**The client is the host's to supply.** Every read, and the Antigravity login reader of `coqui-acp-harness` (feature `antigravity`), builds its client with `agent(config)`. A host that routes an account's traffic (proxy, PAC, client certificates, its own verifier) calls `install_agent` once at start with a function that builds the client from the config it is given; the function runs on the reading thread at each read, so a host that keeps the account in force in a thread-local needs nothing else (the installation is process-wide because the account is per call). An `Err` ends the read as `Unreachable`. Nothing installed, a read uses `ureq::Agent::new_with_config`, which applies the environment's proxy settings. Antigravity's read of its own language server on loopback never goes through it: that address is never routed.
+**The default client, with nothing installed, follows the system** (coqui-syshttp): servers are verified by the operating system against its own certificates (none is built in) and requests take the system's proxy (the environment's proxy variables as they were at the first default read, else the operating system's settings, loopback always direct). It keeps one resolver and one TLS setup for the process, so a chosen client certificate and a proxy that did not answer are remembered; the config's own proxy and TLS settings are unused, its timeouts, redirects and status handling apply. A client certificate is chosen as a browser does (a keystore may ask for its PIN). A PAC script off Windows and macOS needs `coqui-syshttp`'s `pac` feature and Negotiate or NTLM proxy login its `negotiate`; a program turns those on by depending on the same revision with them. On a Unix system with no certificate store the client cannot be made and every default read is `Unreachable`, plain HTTP included. On Android the program initializes `rustls-platform-verifier` before the first `https` read, or that read panics.
+
+**The client is otherwise the host's to supply.** Every read, and the Antigravity login reader of `coqui-acp-harness` (feature `antigravity`), builds its client with `agent(config)`. A host that routes an account's traffic (proxy, PAC, client certificates, its own verifier) calls `install_agent` once at start with a function that builds the client from the config it is given; the function runs on the reading thread at each read, so a host that keeps the account in force in a thread-local needs nothing else (the installation is process-wide because the account is per call). An `Err` ends the read as `Unreachable`. A provider built as a library of its own has a factory of its own, unset, so it uses the default client. `ureq` is built without a TLS feature: a factory brings TLS with its own library or enables one. Antigravity's read of its own language server on loopback never goes through the factory: it goes straight to that address.
 
 ## Accounts (`coqui_acp_api::account`)
 

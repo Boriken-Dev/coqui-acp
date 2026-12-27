@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The default HTTP client, with no factory installed, is coqui-syshttp's (at 339418ed, with coqui-proxy 3fc56a4d and
+  coqui-sslcontext 459c3b8a): servers are verified by the operating system against its own certificates, and requests
+  take the system's proxy as well as the environment's, loopback always direct. No certificate list is built in any
+  more. A provider library of its own gets the same client without a factory. On Android a program initializes
+  `rustls-platform-verifier` before the first `https` read; on a Unix system with no certificate store no default client
+  can be made.
+- **`ureq` is built without its `rustls` feature.** A factory, or other code of a program, that used `ureq` over TLS
+  only because this workspace turned that feature on now builds its client with coqui-syshttp or enables a TLS feature
+  itself; `ureq` reports this when the request is made, not when the program is built.
 - `guatiao` at 60dded53, `agentic-host` at db1f2a71, `coqui-db` at 3f3b86b9 and `coqui-transport` at 518f6b69: the shared set, one
   copy of each library in a build.
 - A changed address of an account asks for its key or token again, for every account kind that holds one beside an
