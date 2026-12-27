@@ -22,6 +22,10 @@ use rustls::pki_types::PrivatePkcs8KeyDer;
 struct Server {
     address: SocketAddr,
     /// The authority's certificate, PEM.
+    #[cfg_attr(
+        any(windows, target_vendor = "apple"),
+        allow(dead_code, reason = "read by the Unix test only")
+    )]
     authority: String,
     /// For each connection, the request head that arrived, or why the handshake ended.
     seen: Receiver<Result<String, String>>,
