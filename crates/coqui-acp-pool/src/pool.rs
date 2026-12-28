@@ -3,7 +3,9 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::settings::{Settings, Strategy};
+use coqui_route::{Route, Strategy};
+
+use crate::settings::Settings;
 
 /// One choice a pool can make: an agent with an account, a model and whatever else the host picks a start by. `T` is the host's own
 /// payload; the library never looks inside it.
@@ -74,6 +76,20 @@ impl<T> Member<T> {
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.labels.push(label.into());
         self
+    }
+}
+
+impl<T> Route for Member<T> {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn group(&self) -> &str {
+        &self.group
+    }
+
+    fn priority(&self) -> i32 {
+        self.priority
     }
 }
 

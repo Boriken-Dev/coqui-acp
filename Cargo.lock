@@ -835,6 +835,7 @@ version = "0.0.0-alpha.0"
 dependencies = [
  "coqui-acp-api",
  "coqui-acp-history",
+ "coqui-route",
  "proptest",
  "serde_json",
 ]
@@ -940,6 +941,11 @@ dependencies = [
  "tracing",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "coqui-route"
+version = "0.0.0-alpha.0"
+source = "git+https://github.com/Boriken-Dev/coqui-route?rev=ae25cc8d8b7eb5914bf61c85b4bb366021f95d4d#ae25cc8d8b7eb5914bf61c85b4bb366021f95d4d"
 
 [[package]]
 name = "coqui-sslcontext"

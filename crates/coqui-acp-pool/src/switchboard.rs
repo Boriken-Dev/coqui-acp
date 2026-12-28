@@ -9,10 +9,10 @@ use core::time::Duration;
 
 use coqui_acp_api::{CacheLifetime, LimitHit};
 use coqui_acp_history::{LossReport, TurnOutcome, TurnRecord};
+use coqui_route::{Keeper, Why};
 
 use crate::clean::Resume;
-use crate::decide::{Ask, Chosen, NoneLeft, Why, decide};
-use crate::memory::Keeper;
+use crate::decide::{Ask, Chosen, NoneLeft, decide};
 use crate::pool::{Member, Pool};
 use crate::seams::{Availability, Carry, Holds, Ledger, Occupancy, Started, Starter, UsageSource};
 use crate::standing::{Standing, Usage};

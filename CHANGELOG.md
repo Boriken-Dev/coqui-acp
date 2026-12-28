@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `coqui-acp-pool` decides through `coqui-route`, which holds the strategies, their order and the memory for any kind of routing.
+  Every name it exported is still exported and every decision is the same. `Member` is a `coqui_route::Route`. `Remembered` has one
+  more field, `turns` (how often in a row `last` was taken); a host that keeps memories without it reads them back as before.
 - The default HTTP client, with no factory installed, is coqui-syshttp's (at df4f353b, with coqui-proxy 3fc56a4d and
   coqui-sslcontext 9eecec49): servers are verified by the operating system against its own certificates, and requests
   take the system's proxy as well as the environment's, loopback always direct. No certificate list is built in any

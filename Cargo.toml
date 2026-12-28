@@ -70,6 +70,8 @@ coqui-db = { git = "https://github.com/Boriken-Dev/coqui-db", rev = "9be758d8db7
 sha2 = { version = "0.11", default-features = false }
 # Lower-case hexadecimal for digests.
 data-encoding = { version = "2", default-features = false, features = ["alloc"] }
+# Which member a pool takes: the strategies, their order and what is remembered between two decisions.
+coqui-route = { git = "https://github.com/Boriken-Dev/coqui-route", rev = "ae25cc8d8b7eb5914bf61c85b4bb366021f95d4d", default-features = false }
 # The patterns a redaction removes: linear-time matching, so a pattern a caller supplies cannot hang a reader.
 regex = { version = "1", default-features = false, features = ["std", "unicode"] }
 

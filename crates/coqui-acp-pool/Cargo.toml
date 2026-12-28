@@ -21,11 +21,12 @@ rustdoc-args = ["--cfg", "docsrs"]
 [features]
 default = ["std"]
 # `SharedMemory` and `SharedCache`: the round-robin cursor and a time-to-live map behind a mutex.
-std = []
+std = ["coqui-route/std"]
 
 [dependencies]
 coqui-acp-api = { path = "../coqui-acp-api" }
 coqui-acp-history = { path = "../coqui-acp-history" }
+coqui-route.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

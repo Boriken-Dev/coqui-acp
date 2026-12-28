@@ -5,8 +5,10 @@ use core::fmt;
 
 use coqui_acp_api::standard::is_standard;
 
+use coqui_route::{ListIssue, Strategy};
+
 use crate::accounts::automatic_standard;
-use crate::settings::{Settings, Strategy};
+use crate::settings::Settings;
 
 /// The host's names, so a pool's own can be checked against them.
 pub trait Known {
@@ -133,18 +135,8 @@ pub fn check_pool<S: AsRef<str>>(
 ///
 /// The first thing wrong: a strategy named twice, else `round_robin` before the last.
 pub fn check_strategies(strategies: &[Strategy]) -> Result<(), PoolIssue> {
-    for (at, strategy) in strategies.iter().enumerate() {
-        if strategies[..at].contains(strategy) {
-            return Err(PoolIssue::StrategyNamedTwice(*strategy));
-        }
-    }
-    if strategies
-        .iter()
-        .rev()
-        .skip(1)
-        .any(|strategy| *strategy == Strategy::RoundRobin)
-    {
-        return Err(PoolIssue::RoundRobinNotLast);
-    }
-    Ok(())
+    coqui_route::check(strategies).map_err(|issue| match issue {
+        ListIssue::NamedTwice(strategy) => PoolIssue::StrategyNamedTwice(strategy),
+        _ => PoolIssue::RoundRobinNotLast,
+    })
 }

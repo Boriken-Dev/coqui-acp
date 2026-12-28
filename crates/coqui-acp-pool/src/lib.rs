@@ -39,7 +39,6 @@ mod cache;
 mod check;
 mod clean;
 mod decide;
-mod memory;
 mod needs;
 mod pool;
 mod seams;
@@ -55,18 +54,19 @@ pub use check::{Known, PoolIssue, check_pool, check_strategies};
 pub use clean::{
     Cleaned, Cleaning, DEFAULT_CONTINUATION, DEFAULT_MAX_WINDOW, Removed, Resume, clean, resume,
 };
-pub use decide::{Ask, Chosen, NoneLeft, Ranked, Ranking, Why, decide, lifetime_span, rank};
-#[cfg(feature = "std")]
-pub use memory::SharedMemory;
-pub use memory::{Keeper, Memory, Remembered};
+pub use decide::{Ask, Chosen, NoneLeft, Ranked, Ranking, decide, lifetime_span, rank};
 pub use needs::{Fit, fits};
 pub use pool::{Member, Pool};
 pub use seams::{
     Availability, Basics, Carried, Carry, Holds, Ledger, Occupancy, Started, Starter, UsageSource,
 };
-pub use settings::{NonDefault, Settings, Strategies, Strategy, UnknownStrategy};
+pub use settings::{NonDefault, Settings};
 pub use standing::{Hold, Reason, Skipped, Standing, Usage};
 pub use switchboard::{Assigned, AtTurn, Ended, HowEnded, Moved, Switchboard, Unassigned};
 pub use time::{after, utc};
+
+#[cfg(feature = "std")]
+pub use coqui_route::SharedMemory;
+pub use coqui_route::{Keeper, Memory, Remembered, Strategies, Strategy, UnknownStrategy, Why};
 
 pub use coqui_acp_history::{Cost, TagError, Tokens, TurnOutcome, TurnRecord};
