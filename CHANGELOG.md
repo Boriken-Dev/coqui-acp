@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **`ureq` is built without its `rustls` feature.** A factory, or other code of a program, that used `ureq` over TLS
   only because this workspace turned that feature on now builds its client with coqui-syshttp or enables a TLS feature
   itself; `ureq` reports this when the request is made, not when the program is built.
-- `guatiao` at ff2fb24a, `agentic-host` at 86eb5cb2, `coqui-db` at 9be758d8 and `coqui-transport` at 518f6b69: the shared set, one
+- `guatiao` at ff2fb24a, `agentic-host` at 1a4b28b8, `coqui-db` at 9be758d8 and `coqui-transport` at 518f6b69: the shared set, one
   copy of each library in a build. `rustls` is 0.23.47 in the lock; coqui-sslcontext needs 0.23.46 or later.
 - `coqui-acp-seats`: a new SQLite file that holds the seats is its owner's alone on Unix (mode `0600`, its `-wal` and `-shm`
   too), so a process of another user can no longer open it; coqui-db's `Settings::owner_only` turned off makes it as

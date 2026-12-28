@@ -45,7 +45,7 @@ guatiao = { git = "https://github.com/Boriken-Dev/guatiao", rev = "ff2fb24a34915
 # The channel an ACP harness is started over: Guatiao's own object kinds, at the same revision.
 guatiao-channel = { git = "https://github.com/Boriken-Dev/guatiao", rev = "ff2fb24a349155f6fb4f9ca7a9012fe189083470" }
 # A launch's opaque JSON as a Guatiao value: only the adapter, no text format.
-agentic-host = { git = "https://github.com/Boriken-Dev/agentic-host", rev = "86eb5cb2a44ea3df87c1e773b9ea02dbf3c97647" }
+agentic-host = { git = "https://github.com/Boriken-Dev/agentic-host", rev = "1a4b28b801c6759feab795c9ea43279a4a676777" }
 guatiao-serde = { git = "https://github.com/Boriken-Dev/guatiao", rev = "ff2fb24a349155f6fb4f9ca7a9012fe189083470", default-features = false }
 # The event types' JSON shape.
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
@@ -71,7 +71,7 @@ sha2 = { version = "0.11", default-features = false }
 # Lower-case hexadecimal for digests.
 data-encoding = { version = "2", default-features = false, features = ["alloc"] }
 # Which member a pool takes: the strategies, their order and what is remembered between two decisions.
-coqui-route = { git = "https://github.com/Boriken-Dev/coqui-route", rev = "ae25cc8d8b7eb5914bf61c85b4bb366021f95d4d", default-features = false }
+coqui-route = { git = "https://github.com/Boriken-Dev/coqui-route", rev = "e89da61dd915d4cf1e19215d98806c8ae0705a4a", default-features = false }
 # The patterns a redaction removes: linear-time matching, so a pattern a caller supplies cannot hang a reader.
 regex = { version = "1", default-features = false, features = ["std", "unicode"] }
 

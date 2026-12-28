@@ -81,7 +81,7 @@ dependencies = [
 [[package]]
 name = "agentic-host"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/agentic-host?rev=86eb5cb2a44ea3df87c1e773b9ea02dbf3c97647#86eb5cb2a44ea3df87c1e773b9ea02dbf3c97647"
+source = "git+https://github.com/Boriken-Dev/agentic-host?rev=1a4b28b801c6759feab795c9ea43279a4a676777#1a4b28b801c6759feab795c9ea43279a4a676777"
 dependencies = [
  "guatiao",
 ]
@@ -945,7 +945,7 @@ dependencies = [
 [[package]]
 name = "coqui-route"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-route?rev=ae25cc8d8b7eb5914bf61c85b4bb366021f95d4d#ae25cc8d8b7eb5914bf61c85b4bb366021f95d4d"
+source = "git+https://github.com/Boriken-Dev/coqui-route?rev=e89da61dd915d4cf1e19215d98806c8ae0705a4a#e89da61dd915d4cf1e19215d98806c8ae0705a4a"
 
 [[package]]
 name = "coqui-sslcontext"
