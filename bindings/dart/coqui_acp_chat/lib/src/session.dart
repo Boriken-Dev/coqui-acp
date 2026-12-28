@@ -1460,10 +1460,17 @@ class ChatSession extends ChatNotifier {
     final waiter = Completer<AcpDecision>();
     _askTail = gate.future;
     _askWaiters.add(waiter);
+    var gone = false;
+    unawaited(
+      request.withdrawn?.then((_) {
+        gone = true;
+        if (!waiter.isCompleted) waiter.complete(const AcpCancel());
+      }),
+    );
     unawaited(() async {
       try {
         await prior;
-        await policy.prepare(request);
+        if (!gone) await policy.prepare(request);
         // Stop, closing the conversation or a connection that ended while this waited: nothing is answered but cancelled, and
         // what the mode, Bypass and the waiting cards are now is read after this point, not before it.
         if (!waiter.isCompleted) {
@@ -1555,6 +1562,9 @@ class ChatSession extends ChatNotifier {
       askedAt: _now(),
     );
     _pendingPermissions.add(question);
+    unawaited(
+      request.withdrawn?.then((_) => withdraw(question, Withdrawal.agent)),
+    );
     _needs(AttentionKind.permission);
     _trim();
     notifyListeners();
@@ -1580,6 +1590,11 @@ class ChatSession extends ChatNotifier {
     }
     final question = AgentQuestion._(_nextRequest++, request, _now());
     _pendingQuestions.add(question);
+    unawaited(
+      request.withdrawn?.then(
+        (_) => withdrawQuestion(question, Withdrawal.agent),
+      ),
+    );
     _needs(AttentionKind.question);
     notifyListeners();
     return question._answer.future;

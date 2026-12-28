@@ -171,7 +171,9 @@ AcpPermissionRequest request(
   String session = 's1',
   Object? rawInput = const {'file_path': 'a.txt'},
   String kind = 'edit',
+  Future<void>? withdrawn,
 }) => AcpPermissionRequest(
+  withdrawn: withdrawn,
   sessionId: session,
   toolCallId: 't$n',
   title: 'Edit a.txt',

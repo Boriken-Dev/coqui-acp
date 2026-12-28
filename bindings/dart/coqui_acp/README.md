@@ -95,6 +95,11 @@ keeps nothing. A request with no `options` list, one whose options repeat an id 
 another session's, is answered `cancelled` without asking the decider, the first two with an `AcpBlocked`. Each
 answer is also an `AcpPermission` event, whose `optionId` names the option an `AcpSelect` chose.
 
+The agent can take a request back with `$/cancel_request` while it waits. The client then answers it at once, `cancelled` for a
+permission request and `cancel` for a form, completes the request's `withdrawn` future (`AcpPermissionRequest`, `AcpElicitation`)
+so that what shows it can put it away, and sends nothing the decider or elicitor says afterwards; a permission request taken
+back is also an `AcpPermission` event. One for an id that is unknown, already answered or this client's own changes nothing.
+
 ## Questions as forms
 
 With an `elicitor`, the client advertises form elicitation (`elicitation.form`, under `clientCapabilities` in v1 and

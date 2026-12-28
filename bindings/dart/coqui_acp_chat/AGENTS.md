@@ -74,7 +74,9 @@ Host-owned plain fields: `agent`, `peerId`, `sessionId`, `cwd`, `unread`; hooks 
 - **Taking a request back**: `withdraw(question, Withdrawal why) -> bool` and `withdrawQuestion(question, why) -> bool` take a
   waiting permission request or form away with no client's answer, for a host that heard of it: `why` is `connection`, `agent`,
   `elsewhere` or `timedOut`. What waits for the answer gets `AcpCancel` / `AcpElicitCancel`, so an agent still on the connection
-  is told cancelled. False, changing nothing, for one already settled. Only `connection` marks the tool line `stopped`.
+  is told cancelled. False, changing nothing, for one already settled. Only `connection` marks the tool line `stopped`. The
+  session does it itself, with `agent`, when the request's `withdrawn` completes (the agent's `$/cancel_request`); one still
+  waiting on `permissionPolicy` then never shows.
 - **Modes and options**: `choose(option, value) -> Future<bool refused>` (held while a turn runs or the conversation opens),
   `holdChoice`, `setBypass(on)`, `chooseMode(ModeEntry)`, `cycleMode()`, `leaveBypass()`, `canChangeMode`. Mode changes run one at a
   time in the order asked; presses go on from `targetMode`; a mode the agent refused is in `refusedModes` and cycling skips it; nothing

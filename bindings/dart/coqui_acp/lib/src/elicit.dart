@@ -137,7 +137,12 @@ final class AcpElicitation {
     this.toolCallId,
     this.title,
     this.description,
+    this.withdrawn,
   });
+
+  /// Completes if the agent takes the question back (`$/cancel_request`) before it is answered. The client has then answered it
+  /// `cancel`, and nothing the elicitor says afterwards is sent. Null on a question no client made.
+  final Future<void>? withdrawn;
   final String sessionId;
 
   /// The tool call it is part of, when the agent said.
@@ -302,8 +307,9 @@ AcpField _field(String name, Map schema, bool required) {
 (AcpElicitation?, String?) _readElicitation(
   Object? params,
   int maxFields,
-  int maxOptions,
-) {
+  int maxOptions, {
+  Future<void>? withdrawn,
+}) {
   const unreadable =
       'the agent asked a question in a form this client cannot read';
   if (params is! Map) return (null, unreadable);
@@ -362,6 +368,7 @@ AcpField _field(String name, Map schema, bool required) {
       title: _string(schema, 'title'),
       description: _string(schema, 'description'),
       fields: fields,
+      withdrawn: withdrawn,
     ),
     null,
   );

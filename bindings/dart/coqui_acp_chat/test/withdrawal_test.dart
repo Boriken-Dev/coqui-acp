@@ -1,12 +1,18 @@
 // A request taken back without a client's answer: it says why, once, and what waits for the answer is told cancelled.
+import 'dart:async';
+
 import 'package:coqui_acp/coqui_acp.dart';
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:test/test.dart';
 
 import 'support/fakes.dart';
 
-AcpElicitation _form() =>
-    const AcpElicitation(sessionId: 's1', message: 'Which one?', fields: []);
+AcpElicitation _form([Future<void>? withdrawn]) => AcpElicitation(
+  sessionId: 's1',
+  message: 'Which one?',
+  fields: const [],
+  withdrawn: withdrawn,
+);
 
 void main() {
   test(
@@ -90,4 +96,111 @@ void main() {
       store.dispose();
     },
   );
+
+  group('what the agent takes back', () {
+    test('a permission request leaves the person', () async {
+      final (:store, :session, :agent) = started();
+      final taken = Completer<void>();
+      final decision = store.askPermission(
+        request(1, withdrawn: taken.future),
+        agent,
+      );
+      final question = session.pendingPermissions.single;
+
+      taken.complete();
+
+      expect(await decision, isA<AcpCancel>());
+      expect(question.outcome!.why, Withdrawal.agent);
+      expect(session.pendingPermissions, isEmpty);
+      store.dispose();
+    });
+
+    test('a question leaves the person', () async {
+      final (:store, :session, :agent) = started();
+      final taken = Completer<void>();
+      final answer = store.askQuestion(_form(taken.future), agent);
+      final question = session.pendingQuestions.single;
+
+      taken.complete();
+
+      expect(await answer, isA<AcpElicitCancel>());
+      expect(question.outcome!.why, Withdrawal.agent);
+      expect(session.pendingQuestions, isEmpty);
+      store.dispose();
+    });
+
+    test('after the person answered, their answer stays', () async {
+      final (:store, :session, :agent) = started();
+      final taken = Completer<void>();
+      final decision = store.askPermission(
+        request(1, withdrawn: taken.future),
+        agent,
+      );
+      final question = session.pendingPermissions.single;
+      session.answerPermission(allow: true);
+
+      taken.complete();
+      await settle();
+
+      expect(question.outcome!.how, Settlement.answered);
+      expect(await decision, isA<AcpAllow>());
+      store.dispose();
+    });
+
+    test('while the policy is still reading, no card ever shows', () async {
+      final (:store, :session, :agent) = started();
+      final policy = _HeldPolicy();
+      session.permissionPolicy = policy;
+      final first = Completer<void>();
+      final second = Completer<void>();
+      final one = store.askPermission(
+        request(1, withdrawn: first.future),
+        agent,
+      );
+      final two = store.askPermission(
+        request(2, withdrawn: second.future),
+        agent,
+      );
+      final three = store.askPermission(request(3), agent);
+      await settle();
+
+      first.complete();
+      second.complete();
+      expect(await one, isA<AcpCancel>());
+      expect(await two, isA<AcpCancel>());
+      policy.gate.complete();
+      await settle();
+
+      expect(policy.prepared, ['t1', 't3'], reason: 't2 had already gone');
+      expect(session.pendingPermissions.single.toolCallId, 't3');
+      expect(session.settledPermissions, isEmpty);
+      session.answerPermission(allow: true);
+      expect(await three, isA<AcpAllow>());
+      store.dispose();
+    });
+  });
+}
+
+/// Holds the preparation of `t1` until [gate] completes, and leaves every answer to the person.
+final class _HeldPolicy implements PermissionPolicy {
+  final gate = Completer<void>();
+  final prepared = <String>[];
+
+  @override
+  Future<void> prepare(AcpPermissionRequest request) async {
+    prepared.add(request.toolCallId);
+    if (request.toolCallId == 't1') await gate.future;
+  }
+
+  @override
+  PermissionReview review(
+    AcpPermissionRequest request, {
+    required bool forPerson,
+  }) => const PermissionReview();
+
+  @override
+  PermissionAnswer? answer(
+    AcpPermissionRequest request,
+    PermissionReview review,
+  ) => null;
 }

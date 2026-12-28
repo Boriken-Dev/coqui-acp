@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `coqui_acp` (Dart): the client reads the agent's `$/cancel_request` for a permission request or a form it has not answered: it answers it at once (`cancelled`, or `cancel`), completes the new `AcpPermissionRequest.withdrawn` or `AcpElicitation.withdrawn`, and sends nothing the decider or elicitor says later. `coqui_acp_chat` then withdraws the card (`Withdrawal.agent`). Before, the notification was ignored and the request waited for a person.
 - `coqui_acp_chat` (Dart): `ChatSession.withdraw` and `withdrawQuestion` take a waiting permission request or form back with no client's answer, and `Settled.why` says why (`Withdrawal`: `connection`, `agent`, `elsewhere`, `timedOut`); `connection` is what a request withdrawn by the session itself says.
 - `coqui-acp-api` exports the slot enum of each of its nine kinds (`AcpHarnessSlot`, `AccountProviderSlot`, `AccountKeeperSlot`, `AccountWatchSlot`, `LoginPrompterSlot`, `ChannelSlot`, `ChannelSinkSlot`, `ProcessSpawnerSlot`, `SpawnedProcessSlot`), so a wrapper of a provider can answer `has_slot` with what the wrapped one says.
 

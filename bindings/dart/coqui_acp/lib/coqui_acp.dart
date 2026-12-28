@@ -309,6 +309,10 @@ final class AcpPermissionRequest {
 
   /// What the agent lets the client answer, in its order: those with an id and a kind, up to [AcpClient.maxPermissionOptions].
   final List<AcpPermissionOption> options;
+
+  /// Completes if the agent takes the request back (`$/cancel_request`) before it is answered. The client has then answered it
+  /// cancelled, and nothing the decider says afterwards is sent. Null on a request no client made.
+  final Future<void>? withdrawn;
   const AcpPermissionRequest({
     required this.sessionId,
     required this.toolCallId,
@@ -318,7 +322,17 @@ final class AcpPermissionRequest {
     this.toolCall,
     this.description,
     this.options = const [],
+    this.withdrawn,
   });
+}
+
+/// A request of the agent's that waits on the decider or the elicitor.
+final class _Waiting {
+  _Waiting(this.answerCancelled);
+
+  /// Answers it cancelled, for the agent that takes it back.
+  final void Function() answerCancelled;
+  final takenBack = Completer<void>();
 }
 
 typedef AcpDecider = Future<AcpDecision> Function(AcpPermissionRequest request);
@@ -573,6 +587,9 @@ final class AcpClient {
   final Future<void> Function()? _closeSource;
   final AcpDecider? _decider;
   final Map<int, Completer<Map<String, dynamic>>> _pending = {};
+
+  /// The agent's requests not answered yet, by the id it gave each, which is apart from the ids of [_pending].
+  final Map<Object, _Waiting> _waiting = {};
   final _events = StreamController<AcpEvent>.broadcast(sync: true);
   final _updates = StreamController<AcpSessionUpdate>.broadcast(sync: true);
   final StringBuffer _text = StringBuffer();
@@ -649,6 +666,8 @@ final class AcpClient {
             _receiveUpdate(envelope['params']);
           } else if (method == acpOutputLost) {
             _receiveOutputLost(envelope['params']);
+          } else if (method == r'$/cancel_request') {
+            _receiveCancelRequest(envelope['params']);
           }
         } else if (method == 'session/request_permission') {
           unawaited(_answerPermission(id, envelope['params']));
@@ -753,6 +772,23 @@ final class AcpClient {
     _emit(AcpOutputLost(lines: count('lines'), bytes: count('bytes')));
   }
 
+  /// The agent takes back a request of its own. Only one still waiting here is answered: an unknown or answered id, or one of
+  /// this client's own requests, changes nothing.
+  void _receiveCancelRequest(Object? params) {
+    if (params is! Map) return;
+    final waiting = _waiting.remove(params['requestId']);
+    if (waiting == null) return;
+    waiting.answerCancelled();
+    waiting.takenBack.complete();
+  }
+
+  /// Ends the wait for [id]'s answer; false when the agent took the request back, which has answered it.
+  bool _stillAsked(Object id, _Waiting waiting) {
+    if (waiting.takenBack.isCompleted) return false;
+    if (identical(_waiting[id], waiting)) _waiting.remove(id);
+    return true;
+  }
+
   void _endTurn(String stop, String sessionId) {
     _flush();
     _emit(switch (stop) {
@@ -850,6 +886,22 @@ final class AcpClient {
     if (decider == null) {
       decision = const AcpDeny('no permission decider is configured');
     } else {
+      final waiting = _Waiting(() {
+        _flush();
+        _emit(
+          AcpPermission(
+            tool: tool,
+            allowed: false,
+            reason: 'the agent took the request back',
+          ),
+        );
+        _reply(id, {
+          'result': {
+            'outcome': {'outcome': 'cancelled'},
+          },
+        });
+      });
+      _waiting[id] = waiting;
       try {
         decision = await decider(
           AcpPermissionRequest(
@@ -871,11 +923,13 @@ final class AcpClient {
                 ? params['description'] as String
                 : null,
             options: options,
+            withdrawn: waiting.takenBack.future,
           ),
         );
       } catch (error) {
         decision = AcpDeny('the decider failed: $error');
       }
+      if (!_stillAsked(id, waiting)) return;
     }
     if (decision is AcpCancel) {
       _flush();
@@ -974,22 +1028,26 @@ final class AcpClient {
         !_sessions.contains(params['sessionId'])) {
       return answer(cancel);
     }
+    final waiting = _Waiting(() => answer(cancel));
     final (request, why) = _readElicitation(
       params,
       maxElicitationFields,
       maxElicitationOptions,
+      withdrawn: waiting.takenBack.future,
     );
     if (request == null) {
       _flush();
       _emit(AcpBlocked(why!, sessionId: sid));
       return answer(cancel);
     }
+    _waiting[id] = waiting;
     AcpElicitationAnswer said;
     try {
       said = await _elicitor!(request);
     } catch (_) {
       said = const AcpElicitCancel();
     }
+    if (!_stillAsked(id, waiting)) return;
     switch (said) {
       case AcpElicitAccept(:final content):
         final misfit = _misfit(request, content);

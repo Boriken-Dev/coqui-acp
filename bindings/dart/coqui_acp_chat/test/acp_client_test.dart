@@ -185,6 +185,55 @@ void main() {
   );
 
   test(
+    'a request the agent takes back with \$/cancel_request leaves the conversation, answered cancelled once',
+    () async {
+      final (:agent, :store, :session, :connection) = await _connected();
+      agent.toClient.add(
+        jsonEncode({
+          'jsonrpc': '2.0',
+          'id': 60,
+          'method': 'session/request_permission',
+          'params': {
+            'sessionId': 's1',
+            'toolCall': {'toolCallId': 't60', 'title': 'Run'},
+            'options': [
+              {'optionId': 'allow', 'name': 'Yes', 'kind': 'allow_once'},
+            ],
+          },
+        }),
+      );
+      await settle();
+      final question = session.pendingPermissions.single;
+
+      agent.toClient.add(
+        jsonEncode({
+          'jsonrpc': '2.0',
+          'method': r'$/cancel_request',
+          'params': {'requestId': 60},
+        }),
+      );
+      await settle();
+
+      expect(session.pendingPermissions, isEmpty);
+      expect(question.outcome!.why, Withdrawal.agent);
+      expect(
+        session.answerPermission(allow: true),
+        isFalse,
+        reason: 'nothing waits',
+      );
+      expect(
+        agent.received.where((m) => m['id'] == 60).map((m) => m['result']),
+        [
+          {
+            'outcome': {'outcome': 'cancelled'},
+          },
+        ],
+      );
+      store.dispose();
+    },
+  );
+
+  test(
     'a v1 turn shows its message at once and ends with the answer to its prompt',
     () async {
       final (:agent, :store, :session, :connection) = await _connected();
