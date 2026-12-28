@@ -1,0 +1,18 @@
+[
+ {
+  "after": 5,
+  "input": {
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Reply TWO."
+     }
+    ]
+   },
+   "uuid": "741e1b67-5621-4475-b1e0-00f48d516747"
+  }
+ }
+]

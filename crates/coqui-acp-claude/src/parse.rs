@@ -67,6 +67,17 @@ impl Default for ParserLimits {
 /// The answer to one of our control requests: its `response`, or Claude Code's error.
 pub type ControlAnswer = (String, Result<Value, String>);
 
+/// The capability of `init` that says `command_lifecycle` lines and `user_message_uuids` are written.
+const LIFECYCLE: &str = "msg_lifecycle_v1";
+
+/// A message written as a prompt, as far as Claude Code has said where it is.
+#[derive(Debug)]
+struct Prompt {
+    uuid: String,
+    queued: bool,
+    started: bool,
+}
+
 #[derive(Debug)]
 struct Tool {
     name: String,
@@ -92,6 +103,10 @@ pub struct Parser {
     interrupted: bool,
     /// Whether a prompt has been written whose result has not come.
     running: bool,
+    /// The prompts written with a `uuid` that no `result` has answered yet, oldest first.
+    prompts: Vec<Prompt>,
+    /// Whether `init` said Claude Code reports each message's delivery and names the ones a `result` answers.
+    lifecycle: bool,
     /// The last rejected `rate_limit_event`: the only place that says when the limit resets.
     rejected: Option<LimitHit>,
     /// A turn an `error` line has ended: the `result` that may follow it is not a second end.
@@ -145,6 +160,8 @@ impl Parser {
             context_used: None,
             interrupted: false,
             running: false,
+            prompts: Vec::new(),
+            lifecycle: false,
             rejected: None,
             ended_by_error: false,
             limits: ParserLimits::new(),
@@ -190,6 +207,36 @@ impl Parser {
         self.running = true;
         self.interrupted = false;
         self.ended_by_error = false;
+    }
+
+    /// [`prompting`](Self::prompting) for a `user` line written with this `uuid`. Where `init` names `msg_lifecycle_v1`,
+    /// the turn then ends only at a `result` that answers it: one whose `user_message_uuids` holds `uuid`, or, once the
+    /// message has started, one that names no message and is not a `task-notification`'s. Any other `result` is of a
+    /// turn Claude Code began by itself.
+    pub fn prompting_as(&mut self, uuid: &str) {
+        self.prompting();
+        self.prompts.push(Prompt {
+            uuid: uuid.to_string(),
+            queued: false,
+            started: false,
+        });
+    }
+
+    /// Forgets a prompt that could not be written.
+    pub(crate) fn unwritten(&mut self, uuid: &str) {
+        self.prompts.retain(|prompt| prompt.uuid != uuid);
+    }
+
+    /// The `uuid`s of the prompts Claude Code holds and has not started. A stop takes each back with a
+    /// `cancel_async_message` control request, or it runs after the turn the stop ends. Empty where Claude Code does not
+    /// report delivery.
+    #[must_use]
+    pub fn unstarted(&self) -> Vec<String> {
+        self.prompts
+            .iter()
+            .filter(|prompt| !prompt.started && (prompt.queued || self.lifecycle))
+            .map(|prompt| prompt.uuid.clone())
+            .collect()
     }
 
     /// Marks the running turn as interrupted: its error result reads as cancelled. With no turn running this does
@@ -268,6 +315,7 @@ impl Parser {
                 events.extend(in_child(parent_of(value), said));
             }
             "result" => events.extend(self.result(value)),
+            "command_lifecycle" => events.extend(self.command_lifecycle(value)),
             "error" => events.extend(self.error_line(value)),
             "rate_limit_event" => {
                 self.rejected = limits::limit(value);
@@ -297,8 +345,30 @@ impl Parser {
         };
         self.ended_by_error = true;
         self.running = false;
+        self.prompts.clear();
         self.interrupted = false;
         vec![Event::TurnEnd(end)]
+    }
+
+    /// Where a message of ours is. One cancelled before it started never runs and gets no `result`, so its turn ends
+    /// here.
+    fn command_lifecycle(&mut self, value: &Value) -> Option<Event> {
+        let uuid = value.get("command_uuid").and_then(Value::as_str)?;
+        let at = self.prompts.iter().position(|prompt| prompt.uuid == uuid)?;
+        match value.get("state").and_then(Value::as_str)? {
+            "queued" => self.prompts[at].queued = true,
+            "started" => self.prompts[at].started = true,
+            "cancelled" | "discarded" if !self.prompts[at].started => {
+                self.prompts.remove(at);
+                if self.prompts.is_empty() {
+                    self.running = false;
+                    self.interrupted = false;
+                    return Some(Event::TurnEnd(TurnEnd::stopped(Stop::Cancelled)));
+                }
+            }
+            _ => {}
+        }
+        None
     }
 
     /// The events of one line of a session's transcript, as history: the person's messages are told too.
@@ -490,6 +560,10 @@ impl Parser {
                 if let Some(version) = value.get("claude_code_version").and_then(Value::as_str) {
                     self.version = Some(version.to_string());
                 }
+                self.lifecycle = value
+                    .get("capabilities")
+                    .and_then(Value::as_array)
+                    .is_some_and(|all| all.iter().any(|each| each == LIFECYCLE));
                 Vec::new()
             }
             "compact_boundary" => {
@@ -1049,9 +1123,24 @@ impl Parser {
         if !denied.is_empty() {
             events.push(Event::Denied(denied));
         }
+        if !self.answers_prompt(value) {
+            // A turn Claude Code began by itself: what a stop, a limit and an error line left stays for ours. Its words
+            // came as messages, except an error's, which only the `result` holds; a stop's own is no news.
+            let aborted = value
+                .get("terminal_reason")
+                .and_then(Value::as_str)
+                .is_some_and(|reason| reason.starts_with("aborted"));
+            if limits::is_error(value) && !aborted {
+                events.push(Event::Notice {
+                    severity: Severity::Warning,
+                    title: limits::error_text(value),
+                });
+            }
+            return events;
+        }
         let interrupted = core::mem::take(&mut self.interrupted);
         let rejected = self.rejected.take();
-        self.running = false;
+        self.running = !self.prompts.is_empty();
         if core::mem::take(&mut self.ended_by_error) {
             return events;
         }
@@ -1090,6 +1179,33 @@ impl Parser {
         };
         events.push(Event::TurnEnd(end));
         events
+    }
+
+    /// Whether this `result` ends a turn of ours, taking off the prompts it answers. With no prompt written with a
+    /// `uuid`, or a Claude Code that does not report delivery, every `result` does.
+    fn answers_prompt(&mut self, value: &Value) -> bool {
+        if !self.lifecycle || self.prompts.is_empty() {
+            self.prompts.clear();
+            return true;
+        }
+        let named: Vec<&str> = value
+            .get("user_message_uuids")
+            .and_then(Value::as_array)
+            .map(|all| all.iter().filter_map(Value::as_str).collect())
+            .or_else(|| {
+                let one = value.get("user_message_uuid").and_then(Value::as_str)?;
+                Some(vec![one])
+            })
+            .unwrap_or_default();
+        let before = self.prompts.len();
+        if !named.is_empty() {
+            self.prompts
+                .retain(|prompt| !named.contains(&prompt.uuid.as_str()));
+        } else if value.pointer("/origin/kind").and_then(Value::as_str) != Some("task-notification")
+        {
+            self.prompts.retain(|prompt| !prompt.started);
+        }
+        self.prompts.len() < before
     }
 }
 

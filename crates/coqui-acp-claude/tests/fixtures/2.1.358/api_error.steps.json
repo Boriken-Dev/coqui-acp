@@ -1,0 +1,18 @@
+[
+ {
+  "after": 0,
+  "input": {
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "FAIL429"
+     }
+    ]
+   },
+   "uuid": "e2c15fc3-d3b0-4c93-a5e1-42b723194580"
+  }
+ }
+]

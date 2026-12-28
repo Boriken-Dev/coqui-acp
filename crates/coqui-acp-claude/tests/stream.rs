@@ -1817,3 +1817,235 @@ fn history_rebuilds_the_same_children_and_keeps_a_sidechain_out_of_the_parents_s
         "content": [{"type": "text", "text": "inside"}]}});
     assert!(parser.history(&stray).is_empty());
 }
+
+// Recorded: Claude Code 2.1.358, a real model or a loopback stand-in for it, each prompt written with a `uuid`.
+
+/// The recording `name`, and the `uuid` its prompt was written with.
+fn prompted(name: &str) -> (String, Vec<Value>) {
+    let name = format!("../2.1.358/{name}");
+    let steps: Vec<Value> = serde_json::from_str(
+        &std::fs::read_to_string(support::fixtures().join(format!("{name}.steps.json"))).unwrap(),
+    )
+    .unwrap();
+    let uuid = steps[0]["input"]["uuid"].as_str().unwrap().to_string();
+    (uuid, recorded(&name))
+}
+
+/// The line after which each turn end of `lines` came, and the end.
+fn turns_of(parser: &mut Parser, lines: &[Value]) -> Vec<(usize, TurnEnd)> {
+    let mut ends = Vec::new();
+    for (at, line) in lines.iter().enumerate() {
+        for event in parser.line(line) {
+            if let Event::TurnEnd(end) = event {
+                ends.push((at, end));
+            }
+        }
+    }
+    ends
+}
+
+fn said(events: &[Event]) -> String {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::MessageChunk { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_turn_ends_at_the_result_that_answers_the_prompt_and_at_no_other() {
+    for name in [
+        "own_turn_first_empty",
+        "own_turn_first_words",
+        "own_turn_folded",
+    ] {
+        let (uuid, lines) = prompted(name);
+        let (mut parser, _) = parser();
+        parser.prompting_as(&uuid);
+        let ends = turns_of(&mut parser, &lines);
+        let answer = lines
+            .iter()
+            .rposition(|line| line["type"] == "result")
+            .unwrap();
+        assert!(
+            matches!(
+                ends.as_slice(),
+                [(at, TurnEnd::Stopped { stop: Stop::EndTurn, result: Some(result) })]
+                    if *at == answer && result == "TWO"
+            ),
+            "{name}: {ends:?}"
+        );
+    }
+}
+
+#[test]
+fn the_words_of_the_programs_own_turn_are_passed_on_before_the_answer() {
+    let (uuid, lines) = prompted("own_turn_first_words");
+    let (mut parser, _) = parser();
+    parser.prompting_as(&uuid);
+    let events: Vec<Event> = lines.iter().flat_map(|line| parser.line(line)).collect();
+    let text = said(&events);
+    assert!(
+        text.starts_with("1\n2\n3\n") && text.ends_with("TWO"),
+        "{text}"
+    );
+    let ends = events
+        .iter()
+        .filter(|event| matches!(event, Event::TurnEnd(_)));
+    assert_eq!(ends.count(), 1, "{events:?}");
+}
+
+#[test]
+fn an_api_error_names_the_prompt_and_the_cancelled_that_follows_ends_nothing_more() {
+    let (uuid, lines) = prompted("api_error");
+    let (mut parser, _) = parser();
+    parser.prompting_as(&uuid);
+    let ends = turns_of(&mut parser, &lines);
+    assert!(
+        matches!(ends.as_slice(), [(at, TurnEnd::Limited(_))] if lines[*at]["type"] == "result"),
+        "{ends:?}"
+    );
+}
+
+#[test]
+fn a_prompt_cancelled_before_it_started_ends_its_turn_there() {
+    let (uuid, lines) = prompted("stopped_while_queued");
+    let (mut parser, _) = parser();
+    parser.prompting_as(&uuid);
+    let cancelled = lines
+        .iter()
+        .position(|line| line["state"] == "cancelled")
+        .unwrap();
+    assert!(turns_of(&mut parser, &lines[..cancelled]).is_empty());
+    assert_eq!(parser.unstarted(), [uuid.as_str()]);
+    parser.interrupting();
+    let ends = turns_of(&mut parser, &lines[cancelled..=cancelled]);
+    assert!(
+        matches!(
+            ends.as_slice(),
+            [(
+                _,
+                TurnEnd::Stopped {
+                    stop: Stop::Cancelled,
+                    ..
+                }
+            )]
+        ),
+        "{ends:?}"
+    );
+    assert!(parser.unstarted().is_empty());
+}
+
+fn init_with(capabilities: &[&str]) -> Value {
+    json!({"type": "system", "subtype": "init", "capabilities": capabilities})
+}
+
+fn lifecycle(uuid: &str, state: &str) -> Value {
+    json!({"type": "command_lifecycle", "command_uuid": uuid, "state": state})
+}
+
+fn nameless(origin: Option<&str>) -> Value {
+    let mut line = json!({"type": "result", "subtype": "success", "is_error": false, "stop_reason": "end_turn"});
+    if let Some(kind) = origin {
+        line["origin"] = json!({"kind": kind});
+    }
+    line
+}
+
+#[test]
+fn a_result_that_names_no_prompt_is_ours_only_once_ours_started_and_no_task_began_it() {
+    let (mut parser, _) = parser();
+    parser.prompting_as("ours");
+    let before = [
+        init_with(&["msg_lifecycle_v1"]),
+        lifecycle("ours", "queued"),
+        nameless(None),
+        lifecycle("another", "started"),
+        nameless(None),
+        lifecycle("ours", "started"),
+        nameless(Some("task-notification")),
+    ];
+    assert!(turns_of(&mut parser, &before).is_empty());
+    assert_eq!(turns_of(&mut parser, &[nameless(None)]).len(), 1);
+}
+
+#[test]
+fn a_claude_code_that_does_not_report_delivery_ends_a_turn_at_any_result() {
+    let (mut parser, _) = parser();
+    parser.prompting_as("ours");
+    let lines = [init_with(&["interrupt_receipt_v1"]), nameless(None)];
+    assert_eq!(turns_of(&mut parser, &lines).len(), 1);
+    assert!(parser.unstarted().is_empty());
+}
+
+#[test]
+fn the_programs_own_result_leaves_a_stop_and_a_limit_for_ours() {
+    let named = |is_error: bool| {
+        json!({"type": "result", "subtype": if is_error { "error_during_execution" } else { "success" },
+            "is_error": is_error, "errors": ["it failed"], "user_message_uuids": ["ours"]})
+    };
+    let rejected = json!({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected",
+        "rateLimitType": "five_hour", "resetsAt": 1_790_000_000}});
+
+    let (mut stopped, _) = parser();
+    stopped.prompting_as("ours");
+    stopped.line(&init_with(&["msg_lifecycle_v1"]));
+    stopped.interrupting();
+    assert!(turns_of(&mut stopped, &[nameless(Some("task-notification"))]).is_empty());
+    let ends = turns_of(&mut stopped, &[named(true)]);
+    assert!(
+        matches!(
+            ends.as_slice(),
+            [(
+                _,
+                TurnEnd::Stopped {
+                    stop: Stop::Cancelled,
+                    ..
+                }
+            )]
+        ),
+        "{ends:?}"
+    );
+
+    let (mut limited, _) = parser();
+    limited.prompting_as("ours");
+    limited.line(&init_with(&["msg_lifecycle_v1"]));
+    limited.line(&rejected);
+    assert!(turns_of(&mut limited, &[nameless(Some("task-notification"))]).is_empty());
+    let ends = turns_of(&mut limited, &[named(true)]);
+    assert!(
+        matches!(ends.as_slice(), [(_, TurnEnd::Limited(_))]),
+        "{ends:?}"
+    );
+}
+
+#[test]
+fn an_error_of_the_programs_own_turn_is_told_as_a_notice() {
+    let (mut parser, _) = parser();
+    parser.prompting_as("ours");
+    parser.line(&init_with(&["msg_lifecycle_v1"]));
+    let events = parser.line(&json!({"type": "result", "subtype": "success", "is_error": true,
+        "result": "API Error: 500", "api_error_status": 500, "origin": {"kind": "task-notification"}}));
+    assert!(
+        matches!(events.as_slice(), [Event::Notice { title, .. }] if title == "API Error: 500"),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn each_of_two_prompts_ends_at_the_result_that_names_it_and_one_result_may_name_both() {
+    let named = |names: &[&str]| json!({"type": "result", "subtype": "success", "is_error": false, "user_message_uuids": names});
+    for (results, ends) in [
+        (vec![named(&["one"]), named(&["two"])], 2),
+        (vec![named(&["one", "two"])], 1),
+    ] {
+        let (mut parser, _) = parser();
+        parser.line(&init_with(&["msg_lifecycle_v1"]));
+        parser.prompting_as("one");
+        parser.prompting_as("two");
+        assert_eq!(turns_of(&mut parser, &results).len(), ends);
+        assert!(parser.unstarted().is_empty());
+    }
+}

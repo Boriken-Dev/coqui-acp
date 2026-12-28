@@ -60,8 +60,8 @@ pub fn ClaudeSession::start(launch: &ClaudeLaunch, spawn: &dyn Spawn, settings: 
 pub fn id(&self) -> Option<String>                       // the last one Claude Code reported (a `/clear` gives the process a new one), else the one asked for
 pub fn version(&self) -> Option<String>
 pub fn models(&self) -> Option<Vec<Model>>               // None: it listed none at all, not an empty list; and None when nobody is signed in (its built-in picker is no account's models)
-pub fn prompt(&self, content: &[Content]) -> Result<(), Error>
-pub fn interrupt(&self) -> Result<(), Error>
+pub fn prompt(&self, content: &[Content]) -> Result<(), Error>      // a `user` line with a new `uuid`; its `TurnEnd` is the result that answers it, not one of a turn Claude Code began by itself
+pub fn interrupt(&self) -> Result<(), Error>                          // `cancel_async_message` for a prompt not started yet (it would run after the stop), then `interrupt`
 pub fn set_model(&self, model: &str) -> Result<(), Error>
 pub fn set_effort(&self, effort: Option<&str>) -> Result<(), Error>      // None: Claude Code's own
 pub fn permission_mode(&self) -> Option<String>                          // `current_permission_mode` of its initialize answer
@@ -118,6 +118,8 @@ pub fn Parser::with_limits(writer: Writer, max_tools: usize, limits: ParserLimit
 pub fn line(&mut self, value: &Value) -> Vec<Event>
 pub fn history(&mut self, value: &Value) -> Vec<Event>     // a transcript line: the person's messages told too
 pub fn prompting(&mut self);  pub fn interrupting(&mut self);  pub fn end_of_output(&mut self) -> Option<TurnEnd>
+pub fn prompting_as(&mut self, uuid: &str)                 // `prompting`, for a `user` line that carries this `uuid`: the turn is that prompt's (below)
+pub fn unstarted(&self) -> Vec<String>                     // the `uuid`s Claude Code holds and has not started (queued, or any where it reports delivery): what an interrupt takes back
 pub fn answers(&mut self) -> Vec<ControlAnswer>            // our control requests' answers since the last call
 pub fn version(&self) -> Option<&str>;  pub fn session(&self) -> Option<&str>
 ```
@@ -125,7 +127,8 @@ pub fn version(&self) -> Option<&str>;  pub fn session(&self) -> Option<&str>
 | Line | Events |
 | --- | --- |
 | any with `session_id` | `SessionId`, when it changes |
-| `system` `init` | its `claude_code_version` is kept |
+| `system` `init` | its `claude_code_version` is kept, and whether `capabilities` lists `msg_lifecycle_v1` (Claude Code reports each message's delivery) |
+| `command_lifecycle` | `queued` and `started` mark the prompt of its `command_uuid`; `cancelled` or `discarded` before `started`, with no other prompt open, is `TurnEnd` `Stopped(Cancelled)` (no `result` follows) |
 | `system` `compact_boundary`, then a synthetic message of the person's | `Compaction` with the summary |
 | `system` `informational`, `notification` | `Notice` |
 | `stream_event` text and thinking deltas | `MessageChunk`, `ThoughtChunk`, then `MessageEnd`, `ThoughtEnd`; message ids `<message id>:<block index>` |
@@ -134,11 +137,13 @@ pub fn version(&self) -> Option<&str>;  pub fn session(&self) -> Option<&str>
 | `Agent` (and `Task`) call | `Tool` and `Child` `Starting` (title from `description`, task from `prompt`); its return is `Child` `Completed` with the text as the result, `Failed` when it errored, and nothing when it says `Async agent launched` (a background launch reports its end later) |
 | `system` `task_started`, `task_progress`, `task_updated`, `task_notification` of a subagent (`subagent_type` or `task_type` `local_agent`) | `Child` `Working`, then `Working` with `usage` (`total_tokens`, `tool_uses`, `duration_ms`), the `patch.status`, and the end with the summary as result; `task_updated` names only the task id, kept against the call that started it. Measured on Claude Code 2.1.311 (`tests/fixtures/2.1.311/`); a parent's `result.usage` leaves its children's tokens out, `modelUsage` has them in |
 | `user` tool results | `Tool` completed or failed: `Edit` and `Write` with a diff whose `patch` is made from `structuredPatch`, located at each hunk; a command's output as `Terminal` with exit 0, or the code its failure names; other output as `ToolChunk` text (not `Read`'s); the Task tools' results update the `Plan` |
-| `result` | `Usage` (`total_cost_usd`, `contextWindow` of `modelUsage` as the size, the last request's tokens as context used) with the session's `Spend`: `modelUsage` summed, one `ModelSpend` row per model with its `costUSD`, `thinkingTokens` as `reasoning`, `total_cost_usd` as `cost_micro_usd` rounded to the nearest (unset when absent, never 0); the `usage` beside them is the turn's own and stands in only when `modelUsage` is absent, and then the cost stays unset (a partial pair), `Denied` with `permission_denials` named once each, then `TurnEnd` |
+| `result` | `Usage` (`total_cost_usd`, `contextWindow` of `modelUsage` as the size, the last request's tokens as context used) with the session's `Spend`: `modelUsage` summed, one `ModelSpend` row per model with its `costUSD`, `thinkingTokens` as `reasoning`, `total_cost_usd` as `cost_micro_usd` rounded to the nearest (unset when absent, never 0); the `usage` beside them is the turn's own and stands in only when `modelUsage` is absent, and then the cost stays unset (a partial pair), `Denied` with `permission_denials` named once each, then `TurnEnd` when the result is the prompt's (below), and for another turn's error a warning `Notice` in its words instead |
 | `rate_limit_event` | `Buckets`, one per `unifiedWindows` entry (else the `rateLimitType`, else `unknown`), its id the window's name: `permille` of `utilization` taken only as a fraction, a fixed window ending at `resetsAt` whose length comes from the name (`five_hour` 5 h, `seven_day` and `seven_day_*` 7 d, any other none), coverage `only {opus}` for `seven_day_opus` and `only {sonnet}` for `seven_day_sonnet` and unknown for every other name, status `allowed`, `allowed_warning`, `rejected` as `ok`, `warning`, `exhausted`; a rejected one kept for the turn it came in |
 | `error` | `TurnEnd`: `Limited` when its words or a rejected event say so, else `Failed`; a `result` after it is no second end |
 | `control_request` `can_use_tool` | `Permission`; any other subtype is answered with an error at once |
 | `control_response` | kept for `answers`, never an event |
+
+Whose turn a `result` ends: after `prompting_as`, and where `init` lists `msg_lifecycle_v1`, it is a prompt's when `user_message_uuids` (or `user_message_uuid`) names it, or when it names none, the prompt had `started` and `origin.kind` is not `task-notification`. Any other result is the turn Claude Code began by itself (a background task reported, at a resume before the prompt is read): its words, usage and denials are passed on, the turn goes on, and what an `interrupting` or a rejected limit left is kept for the prompt's own result. Without `prompting_as` or without the capability every result ends the turn.
 
 `TurnEnd`: a usage limit (`rate_limit_event` `rejected`, or an error result naming `usage limit`, `limit reached`, `hit your limit`, or with `api_error_status` 429; a reset after a trailing `|`, in seconds or milliseconds; the bucket `five_hour` or `seven_day` from the text, source `inferred`; a hit a rejected event backs, in the same turn or alone, is `reported`, and that event's bucket and reset win over the text's; `retry_after` is never set, Claude Code gives none) is `Limited` with a `LimitHit`; an error result after `interrupting`, or with a `terminal_reason` starting `aborted`, is `Stopped(Cancelled)`; `error_max_turns` is `Stopped(MaxTurnRequests)`; another error is `Failed` with its `result` or `errors`; otherwise `Stopped` by `stop_reason` (`max_tokens`, `refusal`, else `EndTurn`).
 

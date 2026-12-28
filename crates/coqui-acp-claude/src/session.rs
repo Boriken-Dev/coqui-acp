@@ -617,11 +617,16 @@ impl ClaudeSession {
         if let Some(hooks) = &self.hooks {
             hooks.state.begin_turn();
         }
-        locked(&self.parser).prompting();
-        (self.writer)(&json!({"type": "user", "message": {"role": "user", "content": blocks}}))
-            .map_err(|error| {
-                Error::Harness(format!("Claude Code could not be written to: {error}"))
-            })?;
+        // Named, so the `result` that answers it is known from one of a turn Claude Code began by itself.
+        let uuid = uuid::Uuid::new_v4().to_string();
+        locked(&self.parser).prompting_as(&uuid);
+        (self.writer)(
+            &json!({"type": "user", "uuid": uuid, "message": {"role": "user", "content": blocks}}),
+        )
+        .map_err(|error| {
+            locked(&self.parser).unwritten(&uuid);
+            Error::Harness(format!("Claude Code could not be written to: {error}"))
+        })?;
         if !self.titled.swap(true, Ordering::SeqCst)
             && let Some(title) = content.iter().find_map(|block| match block {
                 Content::Text(text) => text.lines().find(|line| !line.trim().is_empty()),
@@ -636,17 +641,31 @@ impl ClaudeSession {
     }
 
     /// Interrupts the running turn with an `interrupt` control request, as the Agent SDK does; the turn then ends as
-    /// cancelled. Its answer is not awaited.
+    /// cancelled. A prompt Claude Code has not started yet is first taken back with `cancel_async_message`. Neither
+    /// answer is awaited.
     ///
     /// # Errors
     ///
     /// [`Error::Harness`] when it could not be written.
     pub fn interrupt(&self) -> Result<(), Error> {
-        locked(&self.parser).interrupting();
+        let unstarted = {
+            let mut parser = locked(&self.parser);
+            parser.interrupting();
+            parser.unstarted()
+        };
+        // Taken back first: Claude Code otherwise runs it once the interrupt has stopped what is before it.
+        for uuid in unstarted {
+            self.tell(json!({"subtype": "cancel_async_message", "message_uuid": uuid}))?;
+        }
+        self.tell(json!({"subtype": "interrupt"}))
+    }
+
+    /// Writes a control request whose answer nothing waits for.
+    fn tell(&self, request: Value) -> Result<(), Error> {
         let number = self.requests.fetch_add(1, Ordering::SeqCst) + 1;
         (self.writer)(
             &json!({"type": "control_request", "request_id": format!("coqui-acp-{number}"),
-            "request": {"subtype": "interrupt"}}),
+            "request": request}),
         )
         .map_err(|error| Error::Harness(format!("Claude Code could not be written to: {error}")))
     }

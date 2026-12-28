@@ -843,3 +843,61 @@ fn only_a_clear_excuses_a_new_id_and_only_once() {
     assert!(why.contains("id-third"), "{why}");
     session.close();
 }
+
+// Recorded on Claude Code 2.1.358: turns the program began by itself, around the prompt's own.
+
+#[test]
+fn a_turn_the_program_began_by_itself_does_not_end_the_prompts_turn() {
+    for name in [
+        "own_turn_first_empty",
+        "own_turn_first_words",
+        "own_turn_folded",
+    ] {
+        let scratch = Scratch::new(name);
+        let launch = replaying(Some(&format!("../2.1.358/{name}")), &scratch.0);
+        let (session, events) = start(&launch);
+        let session = session.unwrap();
+        session
+            .prompt(&[Content::Text("Reply TWO.".into())])
+            .unwrap();
+        let seen = until_end(&events);
+        assert!(
+            matches!(
+                seen.last(),
+                Some(Event::TurnEnd(TurnEnd::Stopped { stop: Stop::EndTurn, result: Some(result) }))
+                    if result == "TWO"
+            ),
+            "{name}: {seen:?}"
+        );
+        session.close();
+    }
+}
+
+#[test]
+fn a_stop_takes_back_a_prompt_still_queued_behind_the_programs_own_turn() {
+    let scratch = Scratch::new("stopped-queued");
+    // The stand-in writes `cancelled` only once it has read `cancel_async_message` and then `interrupt`.
+    let launch = replaying(Some("../2.1.358/stopped_while_queued"), &scratch.0);
+    let (session, events) = start(&launch);
+    let session = session.unwrap();
+    session.prompt(&[Content::Text("hello".into())]).unwrap();
+    session.interrupt().unwrap();
+    let seen = until_end(&events);
+    assert!(
+        matches!(
+            seen.last(),
+            Some(Event::TurnEnd(TurnEnd::Stopped {
+                stop: Stop::Cancelled,
+                ..
+            }))
+        ),
+        "{seen:?}"
+    );
+    assert!(
+        !seen
+            .iter()
+            .any(|event| matches!(event, Event::MessageChunk { .. })),
+        "it ended when the prompt was taken back, before the own turn's words: {seen:?}"
+    );
+    session.close();
+}

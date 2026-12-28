@@ -1,0 +1,39 @@
+[
+ {
+  "after": 4,
+  "input": {
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "hello"
+     }
+    ]
+   },
+   "uuid": "cb52c429-08ed-41e5-85a1-88d79a06ae4d"
+  }
+ },
+ {
+  "after": 5,
+  "input": {
+   "type": "control_request",
+   "request_id": "probe-2",
+   "request": {
+    "subtype": "cancel_async_message",
+    "message_uuid": "cb52c429-08ed-41e5-85a1-88d79a06ae4d"
+   }
+  }
+ },
+ {
+  "after": 5,
+  "input": {
+   "type": "control_request",
+   "request_id": "probe-3",
+   "request": {
+    "subtype": "interrupt"
+   }
+  }
+ }
+]

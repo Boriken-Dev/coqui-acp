@@ -3,7 +3,9 @@
 //! `COQUI_ACP_CLAUDE_REPLAY` names a recording without its extension: `<name>.stdout` holds the lines Claude Code
 //! wrote, as it wrote them, and `<name>.steps.json` the lines written to it, each with how many output lines came
 //! before it. Before each such point this waits for a line on its standard input, and the id of a control request it
-//! reads takes the place of the recorded one in the answer. An `initialize` the recording did not have is answered
+//! reads takes the place of the recorded one in the answer. The `uuid` of a prompt it reads takes the place of the
+//! recorded one in what follows; a recording whose prompt had none gets the `command_lifecycle` lines `queued` and
+//! `started` for it. An `initialize` the recording did not have is answered
 //! with no models or commands. Once the recording is told it answers control requests until its input ends.
 //!
 //! `COQUI_ACP_CLAUDE_CONTROLS` names a file each control request it reads is appended to, a line of JSON each. It answers
@@ -135,6 +137,8 @@ fn main() {
         _ => lines,
     };
     let mut ids: HashMap<String, String> = HashMap::new();
+    // Each recorded prompt's `uuid`, and the one the client wrote in its place.
+    let mut prompts: Vec<(String, String)> = Vec::new();
     let mut step = 0;
     let mode = std::cell::RefCell::new(String::new());
     // The next input of the kind `expected` names; one of another kind is answered here, a control request with
@@ -276,6 +280,20 @@ fn main() {
             ) {
                 ids.insert(recorded.to_string(), actual.to_string());
             }
+            if let Some(actual) = input.get("uuid").and_then(Value::as_str) {
+                match steps[step].pointer("/input/uuid").and_then(Value::as_str) {
+                    Some(recorded) => prompts.push((recorded.to_string(), actual.to_string())),
+                    // Recorded from a client that named no prompt: Claude Code says where a named one is. No
+                    // `session_id`: a `/clear` in the recording changes it, and these lines are not recorded ones.
+                    None => {
+                        for state in ["queued", "started"] {
+                            let line = json!({"type": "command_lifecycle", "command_uuid": actual, "state": state});
+                            writeln!(out, "{line}").unwrap();
+                        }
+                        out.flush().unwrap();
+                    }
+                }
+            }
             step += 1;
         }
         let mut value: Option<Value> = serde_json::from_slice(line).ok();
@@ -287,7 +305,14 @@ fn main() {
         });
         match renamed {
             Some(text) => writeln!(out, "{text}").unwrap(),
-            None => out.write_all(line).unwrap(),
+            None if prompts.is_empty() => out.write_all(line).unwrap(),
+            None => {
+                let mut text = String::from_utf8_lossy(line).into_owned();
+                for (recorded, actual) in &prompts {
+                    text = text.replace(recorded, actual);
+                }
+                out.write_all(text.as_bytes()).unwrap();
+            }
         }
         out.flush().unwrap();
     }
