@@ -238,6 +238,10 @@ fn respond(
 
 /// A server that answers HTTPS only, as agy's gRPC port does: a plain request gets the 400 a Go
 /// server gives, and a TLS client gets `body` under a certificate made here.
+#[allow(
+    deprecated,
+    reason = "rustls deprecates its ring provider from 0.23.48, and the family stays on ring"
+)]
 fn tls_only(body: Vec<u8>) -> Server {
     use rustls::pki_types::PrivatePkcs8KeyDer;
     let key = rcgen::KeyPair::generate().unwrap();

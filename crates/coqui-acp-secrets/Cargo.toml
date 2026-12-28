@@ -24,7 +24,7 @@ base64.workspace = true
 coqui-acp-api = { path = "../coqui-acp-api", features = ["rpc"] }
 coqui-acp = { path = "../coqui-acp", features = ["secret"] }
 # Runs a program whose output is a secret: what it prints is wiped from memory.
-coqui-transport = { git = "https://github.com/Boriken-Dev/coqui-transport", rev = "518f6b692f6e89fa2a22a6960c10b20984081a1f", default-features = false, features = ["process"] }
+coqui-transport = { git = "https://github.com/Boriken-Dev/coqui-transport", rev = "c8b3829786393f89f34b892d223a394d9af1e7d1", default-features = false, features = ["process"] }
 data-encoding.workspace = true
 serde_json.workspace = true
 # A secret typed composed or decomposed is looked for both ways.

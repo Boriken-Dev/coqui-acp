@@ -41,12 +41,12 @@ agent-client-protocol = { version = "3.6", default-features = false }
 futures = "0.3"
 # The provider kind and what crosses it. Alpha, by revision: every project building against the kind needs the same
 # one, and nothing else carries a kind across languages.
-guatiao = { git = "https://github.com/Boriken-Dev/guatiao", rev = "ff2fb24a349155f6fb4f9ca7a9012fe189083470" }
+guatiao = { git = "https://github.com/Boriken-Dev/guatiao", rev = "846de4a43e17be6b7e3c146279be2c799d2128c2" }
 # The channel an ACP harness is started over: Guatiao's own object kinds, at the same revision.
-guatiao-channel = { git = "https://github.com/Boriken-Dev/guatiao", rev = "ff2fb24a349155f6fb4f9ca7a9012fe189083470" }
+guatiao-channel = { git = "https://github.com/Boriken-Dev/guatiao", rev = "846de4a43e17be6b7e3c146279be2c799d2128c2" }
 # A launch's opaque JSON as a Guatiao value: only the adapter, no text format.
-agentic-host = { git = "https://github.com/Boriken-Dev/agentic-host", rev = "1a4b28b801c6759feab795c9ea43279a4a676777" }
-guatiao-serde = { git = "https://github.com/Boriken-Dev/guatiao", rev = "ff2fb24a349155f6fb4f9ca7a9012fe189083470", default-features = false }
+agentic-host = { git = "https://github.com/Boriken-Dev/agentic-host", rev = "e4c88f8ccc8fceb01a78d776a77aedde7a8fdcae" }
+guatiao-serde = { git = "https://github.com/Boriken-Dev/guatiao", rev = "846de4a43e17be6b7e3c146279be2c799d2128c2", default-features = false }
 # The event types' JSON shape.
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 serde_json = "1"
@@ -65,7 +65,7 @@ rustix = { version = "1.1", default-features = false, features = ["std", "proces
 # A harness and everything it starts in one job object, ended together.
 win32job = "2.0.3"
 # Records kept on SQLite or PostgreSQL: the seats' tables. Alpha, by revision, the one guatiao above is built with.
-coqui-db = { git = "https://github.com/Boriken-Dev/coqui-db", rev = "9be758d8db7627fe313576c39d209cdb020332ae", default-features = false, features = ["records"] }
+coqui-db = { git = "https://github.com/Boriken-Dev/coqui-db", rev = "24b390bb873edba91b6ddb335ad8573215bf8c41", default-features = false, features = ["records"] }
 # The history format's body digest.
 sha2 = { version = "0.11", default-features = false }
 # Lower-case hexadecimal for digests.

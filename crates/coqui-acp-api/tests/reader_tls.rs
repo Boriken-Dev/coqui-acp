@@ -36,6 +36,10 @@ impl Server {
         format!("https://{}/usage", self.address)
     }
 
+    #[allow(
+        deprecated,
+        reason = "rustls deprecates its ring provider from 0.23.48, and the family stays on ring"
+    )]
     fn start() -> Self {
         let authority_key = KeyPair::generate().expect("key");
         let mut authority = CertificateParams::new(Vec::new()).expect("params");

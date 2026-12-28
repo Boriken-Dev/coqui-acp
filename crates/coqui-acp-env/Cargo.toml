@@ -26,7 +26,7 @@ testing = []
 # The environment kind, the host kinds it serves and the path rules; the contract crate only.
 agentic-host.workspace = true
 # The channel the layer sits on.
-coqui-transport = { git = "https://github.com/Boriken-Dev/coqui-transport", rev = "518f6b692f6e89fa2a22a6960c10b20984081a1f", default-features = false }
+coqui-transport = { git = "https://github.com/Boriken-Dev/coqui-transport", rev = "c8b3829786393f89f34b892d223a394d9af1e7d1", default-features = false }
 serde_json.workspace = true
 # The typed JSON-RPC envelope and the MCP tool types.
 coqui-acp-api = { path = "../coqui-acp-api", features = ["rpc"] }
