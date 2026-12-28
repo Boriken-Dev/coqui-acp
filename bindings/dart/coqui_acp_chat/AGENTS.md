@@ -68,9 +68,13 @@ Host-owned plain fields: `agent`, `peerId`, `sessionId`, `cwd`, `unread`; hooks 
   change an edit would make as a `ToolDiff` (`describeToolDiff`), `options` in the agent's order, `forPerson`, `toolCallId`,
   `outcome`), `AgentQuestion`. `answerPermission(allow:, by:)`, `choosePermission(option, by:)`, `cancelPermission`,
   `settle(question, decision, by:)`, `answerQuestion`, `settleQuestion`: each returns whether **it** settled the request (the first
-  answer wins; `outcome` is `Settled`: `how` answered/cancelled/withdrawn, `by`, `at`, `answer`). A request whose connection ended
-  or was replaced, or whose conversation was let go, is **withdrawn**: its tool line is `stopped` and the agent is told it was
-  cancelled (so it never waits). Bypass is checked before the waiting limit.
+  answer wins; `outcome` is `Settled`: `how` answered/cancelled/withdrawn, `by`, `at`, `answer`, `why`). A request whose connection
+  ended or was replaced, or whose conversation was let go, is **withdrawn** (`why`: `Withdrawal.connection`): its tool line is
+  `stopped` and the agent is told it was cancelled (so it never waits). Bypass is checked before the waiting limit.
+- **Taking a request back**: `withdraw(question, Withdrawal why) -> bool` and `withdrawQuestion(question, why) -> bool` take a
+  waiting permission request or form away with no client's answer, for a host that heard of it: `why` is `connection`, `agent`,
+  `elsewhere` or `timedOut`. What waits for the answer gets `AcpCancel` / `AcpElicitCancel`, so an agent still on the connection
+  is told cancelled. False, changing nothing, for one already settled. Only `connection` marks the tool line `stopped`.
 - **Modes and options**: `choose(option, value) -> Future<bool refused>` (held while a turn runs or the conversation opens),
   `holdChoice`, `setBypass(on)`, `chooseMode(ModeEntry)`, `cycleMode()`, `leaveBypass()`, `canChangeMode`. Mode changes run one at a
   time in the order asked; presses go on from `targetMode`; a mode the agent refused is in `refusedModes` and cycling skips it; nothing

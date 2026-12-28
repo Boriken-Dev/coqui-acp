@@ -11,7 +11,8 @@ prompts, the queue, answers.
 - **Messages and thoughts**, built from v1 chunks (by order) and v2 messages (by id, patched or replaced).
 - **Tool calls** with their status, locations, text, diffs, patches and terminals; the plan as a checklist; compactions; usage.
 - **Permission requests and questions** that wait for the person, with Bypass; **a request from a connection that ended is
-  withdrawn** and its tool line marked `stopped`, never answered.
+  withdrawn** and its tool line marked `stopped`, never answered. A host takes one back itself with `withdraw`
+  (`withdrawQuestion` for a form), saying why.
 - **The prompt queue**: messages written during a turn go when it ends, held (not dropped) after a stop or a failure; **steer**
   puts one ahead and ends the turn.
 - **Several attached clients**: each prompt is stamped with the client that sent it, **the first answer to a request wins** and the

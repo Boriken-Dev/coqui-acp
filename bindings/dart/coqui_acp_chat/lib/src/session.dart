@@ -107,16 +107,33 @@ enum Settlement {
   /// It was answered cancelled because the turn was stopped or the conversation closed.
   cancelled,
 
-  /// The connection it came by ended or was replaced, or the conversation was let go: nobody can answer it, and the agent, if it
-  /// is still there, was told it was cancelled.
+  /// It was taken away with no client's answer, for the reason in [Settled.why]; what waited for the answer got a cancel.
   withdrawn,
+}
+
+/// Why a request was [Settlement.withdrawn].
+enum Withdrawal {
+  /// The connection it came by ended or was replaced, or the conversation was let go.
+  connection,
+
+  /// The agent took it back.
+  agent,
+
+  /// It was answered somewhere else: by another client, or by the host.
+  elsewhere,
+
+  /// Nobody answered it in time.
+  timedOut,
 }
 
 /// What became of a request.
 final class Settled<T> {
-  const Settled._(this.how, this.at, {this.by, this.answer});
+  const Settled._(this.how, this.at, {this.by, this.answer, this.why});
   final Settlement how;
   final DateTime at;
+
+  /// Why it was withdrawn; null for any other end.
+  final Withdrawal? why;
 
   /// The client that answered it, [bypassClient] for Bypass; null when nobody did.
   final String? by;
@@ -1614,6 +1631,47 @@ class ChatSession extends ChatNotifier {
     return true;
   }
 
+  /// Takes [question] away without a client's answer, saying [why]: its host heard that the agent took it back, that it was
+  /// answered elsewhere, or that its time ran out. What waits for the answer gets [AcpCancel]. Only [Withdrawal.connection]
+  /// marks its tool line stopped, as an agent still there says itself what became of the call. Whether it was still open.
+  bool withdraw(PermissionQuestion question, Withdrawal why) {
+    if (!question.isOpen || !_pendingPermissions.contains(question)) {
+      return false;
+    }
+    _takeBack(question, why);
+    notifyListeners();
+    return true;
+  }
+
+  /// [withdraw] for a form; what waits for its answer gets [AcpElicitCancel].
+  bool withdrawQuestion(AgentQuestion question, Withdrawal why) {
+    if (!question.isOpen || !_pendingQuestions.contains(question)) return false;
+    _takeBackQuestion(question, why);
+    notifyListeners();
+    return true;
+  }
+
+  void _takeBack(PermissionQuestion question, Withdrawal why) {
+    if (why == Withdrawal.connection) {
+      if (question.toolCallId case final id?) _toolEntries[id]?.tool?.stop();
+    }
+    const answer = AcpCancel();
+    _settle(
+      question,
+      Settled._(Settlement.withdrawn, _now(), answer: answer, why: why),
+    );
+    question._answer.complete(answer);
+  }
+
+  void _takeBackQuestion(AgentQuestion question, Withdrawal why) {
+    const answer = AcpElicitCancel();
+    _settleQuestion(
+      question,
+      Settled._(Settlement.withdrawn, _now(), answer: answer, why: why),
+    );
+    question._answer.complete(answer);
+  }
+
   /// The oldest waiting request's answer: the agent's first option that allows once, or refuses once. Whether this settled it.
   bool answerPermission({required bool allow, String? by}) {
     if (_pendingPermissions.isEmpty) return false;
@@ -1668,21 +1726,10 @@ class ChatSession extends ChatNotifier {
   void _withdraw() {
     _cancelWaiters();
     for (final question in [..._pendingPermissions]) {
-      if (question.toolCallId case final id?) _toolEntries[id]?.tool?.stop();
-      const answer = AcpCancel();
-      _settle(
-        question,
-        Settled._(Settlement.withdrawn, _now(), answer: answer),
-      );
-      question._answer.complete(answer);
+      _takeBack(question, Withdrawal.connection);
     }
     for (final question in [..._pendingQuestions]) {
-      const answer = AcpElicitCancel();
-      _settleQuestion(
-        question,
-        Settled._(Settlement.withdrawn, _now(), answer: answer),
-      );
-      question._answer.complete(answer);
+      _takeBackQuestion(question, Withdrawal.connection);
     }
   }
 
