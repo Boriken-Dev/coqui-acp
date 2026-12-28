@@ -216,6 +216,17 @@ impl Session {
                 self.finish(shared, end);
                 self.read_usage_in_background(shared);
             }
+            Event::OwnTurnEnd(end) => {
+                let end = self.stated(shared, end);
+                let version = {
+                    let state = self.state();
+                    state.turn.is_none().then_some(state.shapes.version)
+                };
+                if let Some(version) = version {
+                    self.own_turn_over(shared, version, &end);
+                }
+                self.read_usage_in_background(shared);
+            }
             Event::Exited(reason) => {
                 self.state().gone = Some(reason.clone());
                 shared.note(NoticeKind::Exited, crate::stream::without_tail(&reason));
@@ -491,7 +502,17 @@ impl Session {
         }
     }
 
-    fn finish(&self, shared: &Shared, end: TurnEnd) {
+    /// Tells a version 2 client that the session is idle after a turn no prompt began.
+    fn own_turn_over(&self, shared: &Shared, version: u8, end: &TurnEnd) {
+        if version >= 2
+            && let TurnEnd::Stopped { stop, .. } = end
+        {
+            self.update(shared, json!({"sessionUpdate": "state_update", "state": "idle", "stopReason": stop.as_str()}));
+        }
+    }
+
+    /// The end with what is known of its limit, which is reported.
+    fn stated(&self, shared: &Shared, end: TurnEnd) -> TurnEnd {
         // A hit nobody dated is dated when the connection hears it, in the report and in the answer alike.
         let end = match end {
             TurnEnd::Limited(mut hit) => {
@@ -516,6 +537,11 @@ impl Session {
         if let TurnEnd::Limited(hit) = &end {
             shared.usage_limit(self.id(), hit.clone());
         }
+        end
+    }
+
+    fn finish(&self, shared: &Shared, end: TurnEnd) {
+        let end = self.stated(shared, end);
         let mut state = self.state();
         let asking = core::mem::take(&mut state.asking);
         if state.stale_ends > 0 && state.turn.is_none() {
@@ -531,11 +557,7 @@ impl Session {
             drop(state);
             shared.withdraw(&asking);
             // A turn the harness ran by itself, or an exit between turns.
-            if version >= 2
-                && let TurnEnd::Stopped { stop, .. } = end
-            {
-                self.update(shared, json!({"sessionUpdate": "state_update", "state": "idle", "stopReason": stop.as_str()}));
-            }
+            self.own_turn_over(shared, version, &end);
             return;
         };
         drop(state);

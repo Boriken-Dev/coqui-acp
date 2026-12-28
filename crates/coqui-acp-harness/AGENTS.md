@@ -259,6 +259,7 @@ pub fn read_diagnostics(reader: impl Read, max_line: u64, tail: &Mutex<Tail>)   
 | `Child(Child)` | a child agent (subagent) announced or changed: `Child { id, parent_tool_call, title, task, state: Option<ChildState>, result, model, usage: Option<ChildUsage> }` (`#[non_exhaustive]`, `Child::new(id)`; a field left `None` is unchanged); `ChildState` is `Starting`, `Working`, `Completed`, `Failed`, `Cancelled`; `ChildUsage { total_tokens, tool_uses, duration_ms }`. Becomes a `tool_call_update` of `parent_tool_call` carrying only `_meta[CHILD_META_KEY]` |
 | `InChild { child, parent_tool_call, event }` | an event of a child's own, told as `event` is with `_meta[CHILD_META_KEY] = {id, parentToolCallId}` added to each update |
 | `TurnEnd(TurnEnd)` | `Stopped { stop, result }`, `Failed(String)` or `Limited(LimitHit)` (`coqui_acp_api::usage::LimitHit`: `bucket`, `resets_at`, `retry_after`, `source`, `text`, `observed_at`; 0 is stamped) |
+| `OwnTurnEnd(TurnEnd)` | the end of a turn the harness began by itself while it held no prompt: it ends no prompt's turn, whenever it is read; a version 2 client is told `idle` when none runs, and a limit in it is reported |
 | `Output(String)` | a line that was not protocol |
 | `Exited(String)` | the harness ended, how, and what it wrote last |
 

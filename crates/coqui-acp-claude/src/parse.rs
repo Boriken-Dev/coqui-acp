@@ -105,6 +105,8 @@ pub struct Parser {
     running: bool,
     /// The prompts written with a `uuid` that no `result` has answered yet, oldest first.
     prompts: Vec<Prompt>,
+    /// Whether every prompt is written with a `uuid`, so a `result` that finds none open is of no prompt of ours.
+    naming: bool,
     /// Whether `init` said Claude Code reports each message's delivery and names the ones a `result` answers.
     lifecycle: bool,
     /// The last rejected `rate_limit_event`: the only place that says when the limit resets.
@@ -161,6 +163,7 @@ impl Parser {
             interrupted: false,
             running: false,
             prompts: Vec::new(),
+            naming: false,
             lifecycle: false,
             rejected: None,
             ended_by_error: false,
@@ -212,9 +215,10 @@ impl Parser {
     /// [`prompting`](Self::prompting) for a `user` line written with this `uuid`. Where `init` names `msg_lifecycle_v1`,
     /// the turn then ends only at a `result` that answers it: one whose `user_message_uuids` holds `uuid`, or, once the
     /// message has started, one that names no message and is not a `task-notification`'s. Any other `result` is of a
-    /// turn Claude Code began by itself.
+    /// turn Claude Code began by itself, and with no prompt open it is an [`Event::OwnTurnEnd`].
     pub fn prompting_as(&mut self, uuid: &str) {
         self.prompting();
+        self.naming = true;
         self.prompts.push(Prompt {
             uuid: uuid.to_string(),
             queued: false,
@@ -222,9 +226,15 @@ impl Parser {
         });
     }
 
+    /// Says before the first prompt that each one will come through [`prompting_as`](Self::prompting_as).
+    pub(crate) fn names_prompts(&mut self) {
+        self.naming = true;
+    }
+
     /// Forgets a prompt that could not be written.
     pub(crate) fn unwritten(&mut self, uuid: &str) {
         self.prompts.retain(|prompt| prompt.uuid != uuid);
+        self.running = !self.prompts.is_empty();
     }
 
     /// The `uuid`s of the prompts Claude Code holds and has not started. A stop takes each back with a
@@ -1123,6 +1133,7 @@ impl Parser {
         if !denied.is_empty() {
             events.push(Event::Denied(denied));
         }
+        let own = self.lifecycle && self.naming && !self.running;
         if !self.answers_prompt(value) {
             // A turn Claude Code began by itself: what a stop, a limit and an error line left stays for ours. Its words
             // came as messages, except an error's, which only the `result` holds; a stop's own is no news.
@@ -1177,7 +1188,11 @@ impl Parser {
                     .map(str::to_string),
             }
         };
-        events.push(Event::TurnEnd(end));
+        events.push(if own {
+            Event::OwnTurnEnd(end)
+        } else {
+            Event::TurnEnd(end)
+        });
         events
     }
 

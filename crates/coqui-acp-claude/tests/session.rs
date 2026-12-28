@@ -874,6 +874,33 @@ fn a_turn_the_program_began_by_itself_does_not_end_the_prompts_turn() {
 }
 
 #[test]
+fn a_turn_the_program_ends_before_the_first_prompt_is_its_own() {
+    let scratch = Scratch::new("own-first");
+    let lines = [
+        serde_json::json!({"type": "system", "subtype": "init", "session_id": "5b0f5c1e-0000-4000-8000-0000000000a1", "capabilities": ["msg_lifecycle_v1"]}),
+        serde_json::json!({"type": "result", "subtype": "success", "is_error": false, "session_id": "5b0f5c1e-0000-4000-8000-0000000000a1", "result": "",
+            "origin": {"kind": "task-notification"}}),
+    ];
+    let written: String = lines.iter().map(|line| format!("{line}\n")).collect();
+    std::fs::write(scratch.0.join("own.stdout"), written).unwrap();
+    std::fs::write(scratch.0.join("own.steps.json"), "[]").unwrap();
+    let recording = scratch.0.join("own");
+    let launch = replaying(Some(recording.to_str().unwrap()), &scratch.0);
+    let (session, events) = start(&launch);
+    let session = session.unwrap();
+    let end = loop {
+        let event = events
+            .recv_timeout(Duration::from_secs(20))
+            .expect("the turn did not end");
+        if matches!(event, Event::TurnEnd(_) | Event::OwnTurnEnd(_)) {
+            break event;
+        }
+    };
+    assert!(matches!(end, Event::OwnTurnEnd(_)), "{end:?}");
+    session.close();
+}
+
+#[test]
 fn a_stop_takes_back_a_prompt_still_queued_behind_the_programs_own_turn() {
     let scratch = Scratch::new("stopped-queued");
     // The stand-in writes `cancelled` only once it has read `cancel_async_message` and then `interrupt`.

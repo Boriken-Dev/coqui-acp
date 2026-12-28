@@ -1938,6 +1938,51 @@ fn a_prompt_cancelled_before_it_started_ends_its_turn_there() {
     assert!(parser.unstarted().is_empty());
 }
 
+#[test]
+fn a_turn_of_the_programs_own_that_ends_with_no_prompt_open_is_no_prompts_end() {
+    // The prompt is taken back, and then the turn the stop ended writes its result.
+    let (uuid, lines) = prompted("stopped_while_queued");
+    let (mut parser, _) = parser();
+    parser.prompting_as(&uuid);
+    parser.interrupting();
+    let events: Vec<Event> = lines.iter().flat_map(|line| parser.line(line)).collect();
+    let ends: Vec<&Event> = events
+        .iter()
+        .filter(|event| matches!(event, Event::TurnEnd(_) | Event::OwnTurnEnd(_)))
+        .collect();
+    assert!(
+        matches!(
+            ends.as_slice(),
+            [
+                Event::TurnEnd(TurnEnd::Stopped {
+                    stop: Stop::Cancelled,
+                    ..
+                }),
+                Event::OwnTurnEnd(_)
+            ]
+        ),
+        "{ends:?}"
+    );
+}
+
+#[test]
+fn an_error_line_and_a_prompt_with_no_name_end_their_turn_as_before() {
+    let (mut parser, _) = parser();
+    parser.line(&init_with(&["msg_lifecycle_v1"]));
+    parser.prompting_as("ours");
+    let both = [
+        json!({"type": "error", "error": {"message": "it broke"}}),
+        nameless(None),
+    ];
+    let events: Vec<Event> = both.iter().flat_map(|line| parser.line(line)).collect();
+    assert!(
+        matches!(events.as_slice(), [Event::TurnEnd(TurnEnd::Failed(_))]),
+        "one end, and none for the result after it: {events:?}"
+    );
+    parser.prompting();
+    assert_eq!(turns_of(&mut parser, &[nameless(None)]).len(), 1);
+}
+
 fn init_with(capabilities: &[&str]) -> Value {
     json!({"type": "system", "subtype": "init", "capabilities": capabilities})
 }

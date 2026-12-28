@@ -358,6 +358,7 @@ impl ClaudeSession {
         let modes = Arc::new(ModeWatch::default());
         let mut reading_parser =
             Parser::with_limits(Arc::clone(&writer), settings.max_tools, settings.parser);
+        reading_parser.names_prompts();
         {
             let modes = Arc::clone(&modes);
             reading_parser.on_permission_mode(Arc::new(move |mode| {

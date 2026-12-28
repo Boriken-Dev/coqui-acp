@@ -39,6 +39,8 @@ enum Mode {
     AsksAfterItsEnd,
     /// A turn sends many chunks of one tool call and ends.
     ToolChunks,
+    /// A turn of the harness's own ends while the prompt is taken, and the prompt's own a moment later.
+    EndsItsOwn,
 }
 
 #[derive(Clone)]
@@ -131,6 +133,10 @@ impl Conversation for FakeConversation {
     }
 
     fn prompt(&self, _content: Vec<coqui_acp_harness::event::Content>) -> Result<(), HarnessError> {
+        if self.fake.mode == Mode::EndsItsOwn {
+            self.sink
+                .send(Event::OwnTurnEnd(TurnEnd::stopped(Stop::EndTurn)));
+        }
         std::thread::sleep(self.fake.stuck_prompt);
         self.fake.log.lock().unwrap().push("prompt".into());
         let sink = self.sink.clone();
@@ -182,6 +188,11 @@ impl Conversation for FakeConversation {
                 }
             }
             Mode::Hangs => {}
+            Mode::EndsItsOwn => {
+                std::thread::sleep(Duration::from_millis(300));
+                sink.send(Event::TurnEnd(TurnEnd::stopped(Stop::MaxTokens)));
+                sink.send(Event::OwnTurnEnd(TurnEnd::stopped(Stop::Refusal)));
+            }
             Mode::AsksAfterItsEnd => {
                 sink.send(Event::TurnEnd(TurnEnd::stopped(Stop::EndTurn)));
                 let log = Arc::clone(&fake.log);
@@ -743,6 +754,29 @@ fn a_cancel_of_a_prompt_that_never_reaches_the_harness_still_ends_within_the_gra
         "{:?}",
         started.elapsed()
     );
+}
+
+#[test]
+fn a_turn_of_the_harness_s_own_ends_no_prompt() {
+    for version in [1, 2] {
+        let mut client = Client::serve(Fake::new(Mode::EndsItsOwn), Settings::new());
+        let session = client.open(version);
+        for _ in 0..2 {
+            let prompt = client.request(
+                "session/prompt",
+                json!({"sessionId": session, "prompt": [{"type": "text", "text": "go"}]}),
+            );
+            let answer = client.answer(prompt);
+            if version == 1 {
+                assert_eq!(answer["result"]["stopReason"], "max_tokens", "{answer}");
+                continue;
+            }
+            let ends: Vec<Value> = (0..2)
+                .map(|_| client.until(idle)["params"]["update"]["stopReason"].clone())
+                .collect();
+            assert_eq!(ends, ["max_tokens", "refusal"]);
+        }
+    }
 }
 
 #[test]

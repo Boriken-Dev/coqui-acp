@@ -808,6 +808,9 @@ pub enum Event {
     },
     /// The end of a turn.
     TurnEnd(TurnEnd),
+    /// The end of a turn the harness began by itself, while it held no prompt. It ends no prompt's turn, whenever it is
+    /// read.
+    OwnTurnEnd(TurnEnd),
     /// A line the harness wrote that was not protocol.
     Output(String),
     /// The harness has exited, and how, with what it wrote last.
