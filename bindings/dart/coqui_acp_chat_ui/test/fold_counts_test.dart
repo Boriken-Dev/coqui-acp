@@ -1,8 +1,9 @@
 // What a streamed message costs a long conversation: 500 entries and 100 updates of the last message, with the host's entries kept,
-// made again with a key and a version, and made again with neither.
+// made again with a key and a version, and made again with neither, there also with four times the entries.
 
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';
+import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fixtures.dart';
@@ -24,12 +25,12 @@ final class _Kept implements ChatEntryData {
   Compaction? get compaction => null;
 }
 
-/// 100 turns of a question, a thought, two tool calls and an answer.
-List<ChatEntry> history({required bool keyed}) {
+/// [turns] turns of a question, a thought, two tool calls and an answer.
+List<ChatEntry> history({required bool keyed, int turns = 100}) {
   ChatEntry entry(MessageRole role, String text, DateTime at, String key, {ToolCall? tool}) =>
       ChatEntry(role, text, at: at, tool: tool, key: keyed ? key : null, version: keyed ? 0 : null);
   return [
-    for (var i = 0; i < 100; i++) ...[
+    for (var i = 0; i < turns; i++) ...[
       entry(MessageRole.user, 'question $i', t0.add(Duration(seconds: 10 * i)), 'u$i'),
       entry(MessageRole.thought, 'thinking $i', t0.add(Duration(seconds: 10 * i + 1)), 't$i'),
       entry(MessageRole.tool, 'a$i', t0.add(Duration(seconds: 10 * i + 2)), 'a$i', tool: tool('a$i', kind: 'read', title: 'read $i')),
@@ -54,10 +55,12 @@ void main() {
     );
     await tester.pumpWidget(transcript(entries(0), renderers: renderers, working: true));
     final fold = tester.state<ChatTranscriptState>(find.byType(ChatTranscript)).fold;
-    // The first updates bring the end of the list into view; what is counted is the rest.
+    // The list opens at a guess of where its end is and moves to it over some frames; what is counted is what comes after.
     for (var update = 1; update <= 5; update++) {
       await tester.pumpWidget(transcript(entries(update), renderers: renderers, working: true));
+      await tester.pump(const Duration(seconds: 1));
     }
+    expect(find.textContaining('streaming').hitTestable(), findsOneWidget, reason: 'the end of the conversation is on the screen');
     final (drawn, visited, folded, kept) = (draws, fold.visited, fold.foldedTurns, fold.keptTurns);
     for (var update = 6; update <= 105; update++) {
       await tester.pumpWidget(transcript(entries(update), renderers: renderers, working: true));
@@ -97,15 +100,21 @@ void main() {
     expect(result.held, 502);
   });
 
-  testWidgets('with new entries that carry neither: everything is folded again, as before, and drawn as little', (tester) async {
-    final result = await stream(tester, (update) => [
-      ...history(keyed: false),
+  testWidgets('with new entries that carry neither: everything is folded again, and drawn as little however long the history', (tester) async {
+    Future<({int draws, int visited, int folded, int kept, int held})> after(int turns) => stream(tester, (update) => [
+      ...history(keyed: false, turns: turns),
       ChatEntry(MessageRole.user, 'ask', at: last.subtract(const Duration(seconds: 1))),
       ChatEntry(MessageRole.agent, 'streaming ${List.generate(update, (i) => 'word$i').join(' ')}', at: last),
     ]);
-    expect(result.draws, 100, reason: 'only the end of the list is on the screen');
+    final result = await after(100);
     expect(result.visited, 100 * 502);
     expect((result.folded, result.kept), (100 * 101, 0));
     expect(result.held, 502, reason: 'and what is kept does not grow');
+
+    await tester.pumpWidget(const SizedBox());
+    final longer = await after(400);
+    expect(longer.visited, 100 * 2002);
+    // How many that is depends on how far off the screen Flutter's lists build, which its versions differ in.
+    expect(longer.draws, result.draws, reason: 'only the end of the list is built, and so drawn');
   });
 }
