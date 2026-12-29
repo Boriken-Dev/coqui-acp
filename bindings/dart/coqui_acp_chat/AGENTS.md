@@ -77,6 +77,12 @@ Host-owned plain fields: `agent`, `peerId`, `sessionId`, `cwd`, `unread`; hooks 
   is told cancelled. False, changing nothing, for one already settled. Only `connection` marks the tool line `stopped`. The
   session does it itself, with `agent`, when the request's `withdrawn` completes (the agent's `$/cancel_request`); one still
   waiting on `permissionPolicy` then never shows.
+- **`_meta` of the answers**: `permissionMeta` (`PermissionMeta`: `(request, decision, AnsweredBy by) -> Map<String, Object?>?`, none by
+  default) is asked just before each answer the session gives a permission request, and what it returns goes out as the response's `_meta`
+  and is in `Settled.answer`. `by` is `person` (a client's answer), `policy`, `bypass` or `nobody` (cancelled by Stop or close, withdrawn, or past
+  the waiting limit). A key the decision has in its own `meta` keeps its value. A callback that throws, or whose map JSON cannot hold, loses its
+  `_meta` and never the answer. Not asked for what the client answers without the session: a request the agent took back, one whose policy
+  threw, one with no usable options; nor for a request about no session here, or for forms.
 - **Modes and options**: `choose(option, value) -> Future<bool refused>` (held while a turn runs or the conversation opens),
   `holdChoice`, `setBypass(on)`, `chooseMode(ModeEntry)`, `cycleMode()`, `leaveBypass()`, `canChangeMode`. Mode changes run one at a
   time in the order asked; presses go on from `targetMode`; a mode the agent refused is in `refusedModes` and cycling skips it; nothing

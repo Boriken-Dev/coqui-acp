@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 
 import 'package:coqui_acp/coqui_acp.dart';
 
@@ -142,10 +143,35 @@ final class Settled<T> {
   final T? answer;
 }
 
+/// Who the answer to a permission request came from, as [ChatSession.permissionMeta] is told.
+enum AnsweredBy {
+  /// A client, for a person.
+  person,
+
+  /// The host's [PermissionPolicy].
+  policy,
+
+  /// The chat's own Bypass.
+  bypass,
+
+  /// Nobody: it was cancelled or withdrawn, or came past [ChatLimits.pendingPermissions].
+  nobody,
+}
+
+/// What a host adds as `_meta` to the answer to [request], which is about to be [decision]: a map of values JSON can hold, or
+/// null for nothing.
+typedef PermissionMeta =
+    Map<String, Object?>? Function(
+      AcpPermissionRequest request,
+      AcpDecision decision,
+      AnsweredBy by,
+    );
+
 /// A tool an agent wants to use, waiting on the person. Nothing answers it for them but Bypass, which answers a request that
 /// offers an allow before it would wait here. The first client to answer it settles it; the rest find [outcome] set.
 final class PermissionQuestion {
   PermissionQuestion._(
+    this._request,
     this.id,
     this.title,
     this.kind, {
@@ -159,6 +185,8 @@ final class PermissionQuestion {
     this.hostData,
     required this.askedAt,
   });
+
+  final AcpPermissionRequest _request;
 
   /// Its place in the order the conversation was asked, from 1.
   final int id;
@@ -451,6 +479,11 @@ class ChatSession extends ChatNotifier {
   /// What the host decides about a request before the person is asked; see [PermissionPolicy].
   PermissionPolicy? permissionPolicy;
 
+  /// Asked for the `_meta` of each answer this conversation gives a permission request, whoever it came from, just before it is
+  /// given; [Settled.answer] holds it too. A key the decision carries already keeps its value. If this throws, or its map is not
+  /// one JSON can hold, the answer goes without it.
+  PermissionMeta? permissionMeta;
+
   /// Told, as it settles, of each permission request: who answered it and how is in [PermissionQuestion.outcome].
   void Function(PermissionQuestion question)? onPermissionSettled;
 
@@ -483,7 +516,7 @@ class ChatSession extends ChatNotifier {
 
   int _askEpoch = 0;
   Future<void> _askTail = Future.value();
-  final List<Completer<AcpDecision>> _askWaiters = [];
+  final Map<Completer<AcpDecision>, AcpPermissionRequest> _askWaiters = {};
 
   String _title;
   bool _agentNames;
@@ -1459,7 +1492,7 @@ class ChatSession extends ChatNotifier {
     final gate = Completer<void>();
     final waiter = Completer<AcpDecision>();
     _askTail = gate.future;
-    _askWaiters.add(waiter);
+    _askWaiters[waiter] = request;
     var gone = false;
     unawaited(
       request.withdrawn?.then((_) {
@@ -1476,7 +1509,7 @@ class ChatSession extends ChatNotifier {
         if (!waiter.isCompleted) {
           waiter.complete(
             _askEpoch != epoch
-                ? const AcpCancel()
+                ? _withMeta(request, const AcpCancel(), AnsweredBy.nobody)
                 : _ask(
                     request,
                     policy.review(request, forPerson: _isForPerson(request)),
@@ -1498,10 +1531,37 @@ class ChatSession extends ChatNotifier {
   /// told so by the time it is decided finds it so by the count.
   void _cancelWaiters() {
     _askEpoch++;
-    for (final waiter in [..._askWaiters]) {
-      if (!waiter.isCompleted) waiter.complete(const AcpCancel());
+    for (final MapEntry(key: waiter, value: request) in [
+      ..._askWaiters.entries,
+    ]) {
+      if (waiter.isCompleted) continue;
+      waiter.complete(_withMeta(request, const AcpCancel(), AnsweredBy.nobody));
     }
     _askWaiters.clear();
+  }
+
+  /// [decision] with what [permissionMeta] adds to it: every answer to a permission request passes here.
+  AcpDecision _withMeta(
+    AcpPermissionRequest request,
+    AcpDecision decision,
+    AnsweredBy by,
+  ) {
+    final Map<String, Object?> meta;
+    try {
+      final added = permissionMeta?.call(request, decision, by);
+      if (added == null || added.isEmpty) return decision;
+      meta = {...added, ...?decision.meta};
+      // A map that cannot be written would fail when the answer is sent, and the agent would wait for good.
+      jsonEncode(meta);
+    } on Object {
+      return decision;
+    }
+    return switch (decision) {
+      AcpAllow() => AcpAllow(meta: meta),
+      AcpDeny(:final reason) => AcpDeny(reason, meta: meta),
+      AcpCancel() => AcpCancel(meta: meta),
+      AcpSelect(:final optionId) => AcpSelect(optionId, meta: meta),
+    };
   }
 
   Future<AcpDecision> _ask(
@@ -1525,7 +1585,9 @@ class ChatSession extends ChatNotifier {
         );
         _trim();
         notifyListeners();
-        return Future.value(AcpSelect(allow.optionId));
+        return Future.value(
+          _withMeta(request, AcpSelect(allow.optionId), AnsweredBy.bypass),
+        );
       }
     }
     if (_pendingPermissions.length >= limits.pendingPermissions) {
@@ -1534,7 +1596,9 @@ class ChatSession extends ChatNotifier {
         'were answered cancelled.',
       );
       notifyListeners();
-      return Future.value(const AcpCancel());
+      return Future.value(
+        _withMeta(request, const AcpCancel(), AnsweredBy.nobody),
+      );
     }
     // ACP has the tool call applied before the prompt shows, so the conversation shows what is being asked about.
     if (request.toolCall != null && review.ownCall) {
@@ -1545,9 +1609,12 @@ class ChatSession extends ChatNotifier {
       _note(decided.note);
       _trim();
       notifyListeners();
-      return Future.value(decided.decision);
+      return Future.value(
+        _withMeta(request, decided.decision, AnsweredBy.policy),
+      );
     }
     final question = PermissionQuestion._(
+      request,
       _nextRequest++,
       title,
       shortText(request.kind, limits),
@@ -1637,11 +1704,16 @@ class ChatSession extends ChatNotifier {
     if (!question.isOpen || !_pendingPermissions.contains(question)) {
       return false;
     }
+    final answer = _withMeta(
+      question._request,
+      decision,
+      by == bypassClient ? AnsweredBy.bypass : AnsweredBy.person,
+    );
     _settle(
       question,
-      Settled._(Settlement.answered, _now(), by: by, answer: decision),
+      Settled._(Settlement.answered, _now(), by: by, answer: answer),
     );
-    question._answer.complete(decision);
+    question._answer.complete(answer);
     notifyListeners();
     return true;
   }
@@ -1670,7 +1742,10 @@ class ChatSession extends ChatNotifier {
     if (why == Withdrawal.connection) {
       if (question.toolCallId case final id?) _toolEntries[id]?.tool?.stop();
     }
-    const answer = AcpCancel();
+    // The client has already answered a request the agent took back, so this one is never sent.
+    final answer = why == Withdrawal.agent
+        ? const AcpCancel()
+        : _withMeta(question._request, const AcpCancel(), AnsweredBy.nobody);
     _settle(
       question,
       Settled._(Settlement.withdrawn, _now(), answer: answer, why: why),
@@ -1748,10 +1823,11 @@ class ChatSession extends ChatNotifier {
     }
   }
 
-  /// Answers everything still waiting: its permission requests with [answer], and its questions cancelled.
-  void _endWaiting(AcpDecision answer) {
+  /// Answers everything still waiting: its permission requests with [decision], and its questions cancelled.
+  void _endWaiting(AcpDecision decision) {
     _cancelWaiters();
     for (final question in [..._pendingPermissions]) {
+      final answer = _withMeta(question._request, decision, AnsweredBy.nobody);
       _settle(
         question,
         Settled._(Settlement.cancelled, _now(), answer: answer),

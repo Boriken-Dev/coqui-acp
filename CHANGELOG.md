@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `coqui_acp_chat` (Dart): `ChatSession.permissionMeta`, a callback asked just before each answer a conversation gives a permission request, with the request, the decision and who it came from (`AnsweredBy`: `person`, `policy`, `bypass`, `nobody`); what it returns goes out as the response's `_meta`, beside what the decision carries already. Without it nothing changes on the wire.
 - `coqui-acp-history`: `record::SessionRecorder` keeps the `_meta` of a client's answer to a permission request on the answer's line. The format is unchanged, and no reader of it puts that `_meta` in a conversation; redaction covers it as any line's.
 - `coqui_acp` (Dart): `AcpAllow`, `AcpDeny`, `AcpCancel` and `AcpSelect` take an optional `meta`, sent as `_meta` of the permission response; without it the response is unchanged.
 - `coqui_acp` (Dart): the client reads the agent's `$/cancel_request` for a permission request or a form it has not answered: it answers it at once (`cancelled`, or `cancel`), completes the new `AcpPermissionRequest.withdrawn` or `AcpElicitation.withdrawn`, and sends nothing the decider or elicitor says later. `coqui_acp_chat` then withdraws the card (`Withdrawal.agent`). Before, the notification was ignored and the request waited for a person.
