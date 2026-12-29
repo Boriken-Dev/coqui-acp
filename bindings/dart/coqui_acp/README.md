@@ -90,6 +90,9 @@ without an id or a kind is left out, and at most `maxPermissionOptions` are kept
 | `AcpDeny(reason)` | the first `reject_once` option of those kept, else `cancelled` with an `AcpBlocked` |
 | `AcpCancel()` | `cancelled`, as ACP requires for a request still open when its turn is cancelled |
 
+Each decision takes an optional `meta`, a map of values JSON can hold, sent as the response's `_meta` (with the `cancelled`
+ones above too, when a decision comes to that); without it the response holds the outcome alone.
+
 What an `allow_always` or `reject_always` answer remembers, and for how long, is the agent's: the client passes the choice on and
 keeps nothing. A request with no `options` list, one whose options repeat an id (which the agent could take for either), or
 another session's, is answered `cancelled` without asking the decider, the first two with an `AcpBlocked`. Each

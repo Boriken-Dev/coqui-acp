@@ -234,25 +234,29 @@ class AcpFailure implements Exception {
 }
 
 sealed class AcpDecision {
-  const AcpDecision();
+  const AcpDecision({this.meta});
+
+  /// Sent as `_meta` of the response this decision is answered with, whatever its outcome comes to: a map of values JSON can
+  /// hold. Null adds nothing.
+  final Map<String, Object?>? meta;
 }
 
 final class AcpAllow extends AcpDecision {
-  const AcpAllow();
+  const AcpAllow({super.meta});
   @override
   String toString() => 'AcpAllow()';
 }
 
 final class AcpDeny extends AcpDecision {
   final String reason;
-  const AcpDeny(this.reason);
+  const AcpDeny(this.reason, {super.meta});
   @override
   String toString() => 'AcpDeny($reason)';
 }
 
 /// The turn was cancelled while this was waiting. ACP requires this answer, rather than a refusal, for a request still open then.
 final class AcpCancel extends AcpDecision {
-  const AcpCancel();
+  const AcpCancel({super.meta});
   @override
   String toString() => 'AcpCancel()';
 }
@@ -261,7 +265,7 @@ final class AcpCancel extends AcpDecision {
 /// answered cancelled, and an [AcpBlocked] says why.
 final class AcpSelect extends AcpDecision {
   final String optionId;
-  const AcpSelect(this.optionId);
+  const AcpSelect(this.optionId, {super.meta});
   @override
   String toString() => 'AcpSelect($optionId)';
 }
@@ -931,6 +935,10 @@ final class AcpClient {
       }
       if (!_stillAsked(id, waiting)) return;
     }
+    final meta = decision.meta;
+    void say(Map<String, Object?> outcome) => _reply(id, {
+      'result': {'outcome': outcome, '_meta': ?meta},
+    });
     if (decision is AcpCancel) {
       _flush();
       _emit(
@@ -940,11 +948,7 @@ final class AcpClient {
           reason: 'the turn was cancelled',
         ),
       );
-      _reply(id, {
-        'result': {
-          'outcome': {'outcome': 'cancelled'},
-        },
-      });
+      say({'outcome': 'cancelled'});
       return;
     }
     if (decision is AcpSelect) {
@@ -960,11 +964,7 @@ final class AcpClient {
             sessionId: sid,
           ),
         );
-        _reply(id, {
-          'result': {
-            'outcome': {'outcome': 'cancelled'},
-          },
-        });
+        say({'outcome': 'cancelled'});
         return;
       }
       _emit(
@@ -975,11 +975,7 @@ final class AcpClient {
           optionId: option.optionId,
         ),
       );
-      _reply(id, {
-        'result': {
-          'outcome': {'outcome': 'selected', 'optionId': option.optionId},
-        },
-      });
+      say({'outcome': 'selected', 'optionId': option.optionId});
       return;
     }
     final wanted = decision is AcpAllow ? 'allow_once' : 'reject_once';
@@ -993,11 +989,7 @@ final class AcpClient {
     );
     for (final option in options) {
       if (option.kind == wanted) {
-        _reply(id, {
-          'result': {
-            'outcome': {'outcome': 'selected', 'optionId': option.optionId},
-          },
-        });
+        say({'outcome': 'selected', 'optionId': option.optionId});
         return;
       }
     }
@@ -1007,11 +999,7 @@ final class AcpClient {
         sessionId: sid,
       ),
     );
-    _reply(id, {
-      'result': {
-        'outcome': {'outcome': 'cancelled'},
-      },
-    });
+    say({'outcome': 'cancelled'});
   }
 
   /// Answers `elicitation/create` through the elicitor. Another session's question is cancelled without asking; one that cannot
