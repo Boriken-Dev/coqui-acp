@@ -238,6 +238,13 @@ impl Fake {
         let command = line["type"].as_str().unwrap_or("");
         match command {
             "get_state" => respond(id, command, Some(self.state())),
+            // `fake-models` of the home, when there, is the list instead.
+            "get_available_models" if self.home.join("fake-models").exists() => {
+                let text =
+                    std::fs::read_to_string(self.home.join("fake-models")).unwrap_or_default();
+                let models: Value = serde_json::from_str(&text).expect("a model list");
+                respond(id, command, Some(json!({"models": models})));
+            }
             "get_available_models" => respond(
                 id,
                 command,

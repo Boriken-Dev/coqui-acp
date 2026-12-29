@@ -17,5 +17,5 @@ The `api-key` method prompts for `api_key` through a secret form and stores it a
 It accepts the optional `base_url` setting for `model_api`. Sign-in makes no network call.
 
 Models use `GET /v1/models` with bearer authorization and return an unknown listing with a reason
-on failure. Usage reads rate-limit headers and the budget at a custom gateway's `/key/info` when
+on failure, an empty list and a list with no entry that has an id included. Usage reads rate-limit headers and the budget at a custom gateway's `/key/info` when
 available. Renewing, watching and checking a program's sign-in are unsupported.

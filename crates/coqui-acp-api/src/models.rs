@@ -500,7 +500,8 @@ impl ModelListing {
         }
     }
 
-    /// The models a provider listed.
+    /// The models a provider listed, taken as they are. A list read from a program or a service
+    /// goes through [`read`](Self::read).
     #[must_use]
     pub fn of(models: Vec<ModelInfo>) -> Self {
         Self {
@@ -510,6 +511,25 @@ impl ModelListing {
             signed_out: false,
             models,
         }
+    }
+
+    /// The listing made of a list that was read: it held `rows` entries, and `models` are those an
+    /// id was found in (an empty id is none). With no model it is a failed listing and never a known
+    /// empty one, so a host keeps the list it holds; the reason says whether `list`, the list's name
+    /// for people, was empty or had entries and no id among them. A provider which truly offers no
+    /// model does not come here: it says so in its own words with [`unknown`](Self::unknown).
+    #[must_use]
+    pub fn read(list: &str, rows: usize, mut models: Vec<ModelInfo>) -> Self {
+        models.retain(|model| !model.id.trim().is_empty());
+        if !models.is_empty() {
+            return Self::of(models);
+        }
+        let why = if rows == 0 {
+            alloc::format!("{list} is empty")
+        } else {
+            alloc::format!("no entry of {list} has an id ({rows} read)")
+        };
+        Self::unavailable(UnknownKind::Failed, why)
     }
 
     /// The same listing, saying nobody is signed in.

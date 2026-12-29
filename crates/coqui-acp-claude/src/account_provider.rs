@@ -331,6 +331,7 @@ fn not_confirmed(error: &ModelsError) -> ModelListing {
         ),
         ModelsError::Read(ReadError::Unreachable) => "Claude's servers could not be reached, so the account's models are not confirmed (Claude Code's own list is its built-in names)".to_string(),
         ModelsError::Read(error) => format!("the account's models could not be read: {error}"),
+        ModelsError::NoModel(why) => why.clone(),
     };
     ModelListing::unavailable(UnknownKind::Failed, why)
 }
@@ -510,6 +511,7 @@ fn listing(
     match ClaudeSession::start(launch, spawn, settings, |_| true) {
         Ok(session) => {
             let signed_out = session.signed_out();
+            let rows = session.model_rows();
             let listing = session.models().map_or_else(
                 || {
                     // A Claude Code with nobody signed in can list none; that is the person's next step, not a
@@ -524,7 +526,9 @@ fn listing(
                     }
                 },
                 |models| {
-                    ModelListing::of(
+                    ModelListing::read(
+                        "Claude Code's model list",
+                        rows,
                         models
                             .into_iter()
                             .map(|model| {

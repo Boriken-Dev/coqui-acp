@@ -47,19 +47,25 @@ pub fn list_models(spawn: &dyn Spawn, program: &str, limit: Duration) -> ModelLi
             );
         }
     };
-    let models = parse_models(&String::from_utf8_lossy(&done.stdout));
-    if !done.succeeded() || models.is_empty() {
+    listed(&done, &String::from_utf8_lossy(&done.stdout))
+}
+
+/// The listing of `text`, which `agy models` wrote: a line with a tab is an entry of its list.
+fn listed(done: &cli::Done, text: &str) -> ModelListing {
+    if !done.succeeded() {
         return ModelListing::unavailable(
             UnknownKind::Failed,
             if done.timed_out {
                 "Antigravity did not list its models in time"
             } else {
-                "Antigravity listed no model"
+                "Antigravity could not list its models"
             },
         );
     }
-    ModelListing::of(
-        models
+    ModelListing::read(
+        "Antigravity's model list",
+        text.lines().filter(|line| line.contains('\t')).count(),
+        parse_models(text)
             .into_iter()
             .map(|model| {
                 let mut info = ModelInfo::new(model.id);
@@ -85,6 +91,28 @@ mod tests {
         );
         assert_eq!(models[3].id, "gemini-4-argon-medium");
         assert_eq!(models[4].name, "Claude Opus 5.5 (High)");
+    }
+
+    #[test]
+    fn a_listing_with_no_model_says_whether_it_was_empty_or_had_no_id() {
+        let done = cli::Done {
+            exit: Some(crate::process::Exit {
+                code: Some(0),
+                signal: None,
+            }),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+            timed_out: false,
+        };
+        let why = |text: &str| listed(&done, text).unknown_because;
+        assert_eq!(
+            why("Fetching available models...\n").as_deref(),
+            Some("Antigravity's model list is empty")
+        );
+        assert_eq!(
+            why("Fetching available models...\nnot a model\tx y\n").as_deref(),
+            Some("no entry of Antigravity's model list has an id (1 read)")
+        );
     }
 
     #[test]

@@ -377,9 +377,12 @@ fn listing(launch: &CodexLaunch, spawn: &ThroughSpawner, settings: CodexSettings
     match CodexSession::read_models(launch, spawn, settings) {
         Ok(ModelRead {
             models: Some(models),
+            rows,
             signed_out,
         }) => {
-            let listing = ModelListing::of(
+            let listing = ModelListing::read(
+                "Codex's model list",
+                rows,
                 models
                     .into_iter()
                     .map(|model| {

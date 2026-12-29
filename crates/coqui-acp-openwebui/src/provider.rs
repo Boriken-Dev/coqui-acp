@@ -648,7 +648,7 @@ fn models(base: &str, key: &str) -> ModelListing {
         }
         models.push(model);
     }
-    ModelListing::of(models)
+    ModelListing::read("the server's model list", list.len(), models)
 }
 
 coqui_acp_api::guatiao::local_providers!(

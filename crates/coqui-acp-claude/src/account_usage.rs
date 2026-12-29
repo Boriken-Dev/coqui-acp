@@ -22,7 +22,9 @@ use coqui_acp_api::guatiao::library::ProviderError;
 use coqui_acp_api::key_usage::{KeySources, read_key as read_key_sources};
 use coqui_acp_api::reader::{ReadError, get_json, now_seconds, rfc3339_seconds};
 use coqui_acp_api::usage::{Bucket, Coverage, Refill, Source, Status as Room, Unit};
-use coqui_acp_api::{AccountGrant, Credentials, HARNESS_LOGIN, UsageReport};
+use coqui_acp_api::{
+    AccountGrant, Credentials, HARNESS_LOGIN, ModelInfo, ModelListing, UsageReport,
+};
 use serde_json::Value;
 
 use crate::accounts::{self, API_KEY, AUTH_TOKEN, CONSOLE, FILE_KEY, LOGIN, OAUTH_TOKEN};
@@ -244,6 +246,8 @@ pub enum ModelsError {
     Credential(ProviderError),
     /// The model API could not be reached, refused the credential (`Status(401 | 403)`) or answered something else.
     Read(ReadError),
+    /// The list was read and names no model; the text says whether it was empty or had no id.
+    NoModel(String),
 }
 
 /// The most pages of the model list read: Anthropic's lists are a few dozen entries.
@@ -314,6 +318,7 @@ pub fn read_models(
         headers.push(("anthropic-beta", OAUTH_BETA));
     }
     let mut ids = Vec::new();
+    let mut rows = 0;
     let mut after: Option<String> = None;
     for _ in 0..MODEL_PAGES {
         let mut url = format!("{base}/v1/models?limit=1000");
@@ -326,6 +331,7 @@ pub fn read_models(
             .get("data")
             .and_then(Value::as_array)
             .ok_or(ModelsError::Read(ReadError::Malformed))?;
+        rows += data.len();
         ids.extend(
             data.iter()
                 .filter_map(|model| model.get("id").and_then(Value::as_str))
@@ -348,7 +354,11 @@ pub fn read_models(
             _ => break,
         }
     }
-    Ok(Some(ids))
+    let models = ids.iter().map(|id| ModelInfo::new(id.as_str())).collect();
+    match ModelListing::read("the account's own model list", rows, models).unknown_because {
+        Some(why) => Err(ModelsError::NoModel(why)),
+        None => Ok(Some(ids)),
+    }
 }
 
 /// The API version the model list is asked under.

@@ -449,7 +449,7 @@ pub fn parse_models(text: &str) -> Vec<AcpModel>;                 // one per lin
 pub fn list_models(spawn: &dyn Spawn, program: &str, limit: Duration) -> ModelListing;
 ```
 
-`agy models` prints `Fetching available models...` and then one `<id>\t<name>` line for each model its ACP session offers (`gemini-4-neon-high\tGemini 4 Neon (High)`), with no turn and no quota spent. `list_models` runs it through `spawn`, ended after `limit`, and answers a known `ModelListing` (id and name for each); no listing is `unavailable` (`NotInstalled` for a program not found, else `Failed`). The account provider of `agy` answers `unknown` for its models, since the harness lists them in a session: a host that wants them before a session calls this. Recorded output: `tests/fixtures/agy-1.5.15/models.txt`.
+`agy models` prints `Fetching available models...` and then one `<id>\t<name>` line for each model its ACP session offers (`gemini-4-neon-high\tGemini 4 Neon (High)`), with no turn and no quota spent. `list_models` runs it through `spawn`, ended after `limit`, and answers a known `ModelListing` (id and name for each); no listing is `unavailable` (`NotInstalled` for a program not found, else `Failed`), and so is a run that printed no model line, or none with an id (`ModelListing::read`, saying which). The account provider of `agy` answers `unknown` for its models, since the harness lists them in a session: a host that wants them before a session calls this. Recorded output: `tests/fixtures/agy-1.5.15/models.txt`.
 
 ### From a session (`AgyQuota`)
 

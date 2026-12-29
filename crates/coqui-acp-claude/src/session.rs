@@ -562,6 +562,14 @@ impl ClaudeSession {
         models_of(&self.answer)
     }
 
+    /// The entries of the model list in Claude Code's answer to `initialize`, with a model in them or not.
+    pub(crate) fn model_rows(&self) -> usize {
+        self.answer
+            .get("models")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len)
+    }
+
     /// Whether Claude Code's answer to `initialize` says it runs on Anthropic's own service with no login at all: no
     /// token and no API key. An answer that names no account, or another provider, is not signed out.
     #[must_use]

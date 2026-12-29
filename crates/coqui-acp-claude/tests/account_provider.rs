@@ -1779,3 +1779,57 @@ fn an_unreachable_anthropic_lists_no_model_instead_of_claude_codes_built_in_name
         "{out:?}"
     );
 }
+
+#[test]
+fn a_claude_code_list_with_no_model_is_a_failed_listing_that_says_why() {
+    let dir = scratch("models-none");
+    let environment: coqui_acp_api::Environment =
+        [("CLAUDE_CONFIG_DIR", dir.to_string_lossy().into_owned())]
+            .into_iter()
+            .collect();
+    for (models, why) in [
+        ("[]", "Claude Code's model list is empty"),
+        (
+            r#"[{"displayName":"a"},{"value":""}]"#,
+            "no entry of Claude Code's model list has an id (2 read)",
+        ),
+    ] {
+        std::fs::write(dir.join("fake-models"), models).expect("the list");
+        let listing = listing_of(fake(), environment.clone());
+        assert!(!listing.known && listing.models.is_empty(), "{listing:?}");
+        assert_eq!(
+            listing.unknown_kind,
+            Some(coqui_acp_api::UnknownKind::Failed)
+        );
+        assert_eq!(listing.unknown_because.as_deref(), Some(why));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_accounts_own_list_with_no_model_is_a_failed_listing_that_says_why() {
+    for (name, body, why) in [
+        (
+            "own-empty",
+            r#"{"data":[]}"#,
+            "the account's own model list is empty",
+        ),
+        (
+            "own-no-id",
+            r#"{"data":[{"type":"model"},{"id":""}]}"#,
+            "no entry of the account's own model list has an id (2 read)",
+        ),
+    ] {
+        let (endpoint, _) = model_api(vec![(200, body.to_owned())]);
+        let listing = confirmed_listing(name, &endpoint);
+        assert!(!listing.known && listing.models.is_empty(), "{listing:?}");
+        assert_eq!(listing.unknown_because.as_deref(), Some(why));
+    }
+    // An empty page after one that holds the model is the end of the list.
+    let (endpoint, _) = model_api(vec![
+        (200, page(&["claude-standin"], true)),
+        (200, page(&[], false)),
+    ]);
+    let listing = confirmed_listing("own-then-empty", &endpoint);
+    assert!(listing.known && listing.models.len() == 1, "{listing:?}");
+}

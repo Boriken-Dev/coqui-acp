@@ -46,7 +46,7 @@ Two-factor (`next_step` `enroll`, `verify`, `recover`), an account awaiting appr
 
 ## What it reports
 
-- `models`: `GET <address>/models` with `Authorization: Bearer`: the models the person may see (workspace models, Ollama and OpenAI connections together), with name, description and `image_input` when the listing says `vision`. A refusal or an unreachable server is an unknown with the reason, never an empty list.
+- `models`: `GET <address>/models` with `Authorization: Bearer`: the models the person may see (workspace models, Ollama and OpenAI connections together), with name, description and `image_input` when the listing says `vision`. A refusal, an unreachable server, and a list that is empty or has no entry with an id are each an unknown with the reason (`ModelListing::read`), never an empty list.
 - `usage`: `GET <address>/v1/users/usage` as token buckets, each with `used` and **no limit** (Open WebUI has none to report): `tokens`, `input_tokens` and `output_tokens` for every model, and `model:<id>` for each of the person's top models. They are what Open WebUI counted from the person's stored chats. A server older than the version that has the route answers `supported: false`. A refused key is an error.
 - `renew` returns `UNSUPPORTED`: a key never expires, and no password is kept to sign in again; a kept session that ended is replaced by signing in again. `watch` and `signed_in` return `UNSUPPORTED`.
 

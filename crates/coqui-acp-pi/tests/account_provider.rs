@@ -625,3 +625,36 @@ fn a_providers_key_variable_counts_by_its_name_and_never_by_its_value() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_pi_list_with_no_model_says_why() {
+    let dir = scratch("models-none");
+    let environment: coqui_acp_api::Environment =
+        [("PI_CODING_AGENT_DIR", dir.to_string_lossy().into_owned())]
+            .into_iter()
+            .collect();
+    let listed = |models: &str| {
+        std::fs::write(dir.join("fake-models"), models).expect("the list");
+        listing_of(environment.clone())
+    };
+    // Nothing configured is Pi's own to say; its placeholder is nothing configured too.
+    for nothing in ["[]", r#"[{"provider":"unknown","id":"unknown"}]"#] {
+        let listing = listed(nothing);
+        assert!(!listing.known && listing.models.is_empty(), "{listing:?}");
+        assert_eq!(
+            listing.unknown_because.as_deref(),
+            Some("Pi lists no model: none has a credential")
+        );
+    }
+    let listing = listed(r#"[{"provider":"stub"},{"provider":"stub","id":""}]"#);
+    assert!(!listing.known && listing.models.is_empty(), "{listing:?}");
+    assert_eq!(
+        listing.unknown_kind,
+        Some(coqui_acp_api::UnknownKind::Failed)
+    );
+    assert_eq!(
+        listing.unknown_because.as_deref(),
+        Some("no entry of Pi's model list has an id (2 read)")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

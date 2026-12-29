@@ -548,3 +548,56 @@ fn nothing_renews_or_is_watched_and_another_kind_is_refused() {
         );
     }
 }
+
+/// An address that answers every request with `body`.
+fn answering(body: &'static str) -> String {
+    use std::io::{Read as _, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let address = format!("http://{}", listener.local_addr().expect("its address"));
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut bytes = Vec::new();
+            let mut chunk = [0_u8; 1024];
+            while !bytes.windows(4).any(|window| window == b"\r\n\r\n") {
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => bytes.extend_from_slice(&chunk[..n]),
+                }
+            }
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    address
+}
+
+#[test]
+fn a_server_list_with_no_model_is_a_failed_listing_that_says_why() {
+    let ask = |body: &'static str| {
+        OpenWebUiAccounts
+            .models(
+                AccountModelsQuery::new(grant(&answering(body), KEY)),
+                spawner(),
+                NoKeeper.into_object(),
+            )
+            .expect("a listing")
+    };
+    for (body, why) in [
+        (r#"{"data":[]}"#, "the server's model list is empty"),
+        (
+            r#"{"data":[{"name":"a"},{"id":""}]}"#,
+            "no entry of the server's model list has an id (2 read)",
+        ),
+    ] {
+        let listing = ask(body);
+        assert!(!listing.known && listing.models.is_empty(), "{listing:?}");
+        assert_eq!(listing.unknown_kind, Some(UnknownKind::Failed));
+        assert_eq!(listing.unknown_because.as_deref(), Some(why));
+    }
+    let mixed = ask(r#"{"data":[{"name":"a"},{"id":"one"}]}"#);
+    assert!(mixed.known && mixed.models.len() == 1, "{mixed:?}");
+}

@@ -100,6 +100,12 @@ impl Fake {
             "current_permission_mode": self.mode,
             "session_state": "idle",
         });
+        // `fake-models` of the configuration directory, when there, is the list instead.
+        if let Some(text) = std::env::var_os("CLAUDE_CONFIG_DIR")
+            .and_then(|dir| std::fs::read_to_string(PathBuf::from(dir).join("fake-models")).ok())
+        {
+            answer["models"] = serde_json::from_str(&text).expect("a model list");
+        }
         if std::env::var_os("COQUI_ACP_FAKE_CLAUDE_NO_MODELS").is_some() {
             answer.as_object_mut().map(|map| map.remove("models"));
         }

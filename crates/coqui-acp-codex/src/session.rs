@@ -165,6 +165,8 @@ impl Default for CodexSettings {
 pub struct ModelRead {
     /// The models Codex listed; `None` when it listed none at all.
     pub models: Option<Vec<Model>>,
+    /// The entries its list held, the hidden ones left out: more than `models` when some had no id.
+    pub rows: usize,
     /// Whether Codex said nobody is signed in and it needs a login (`account` null with `requiresOpenaiAuth`).
     pub signed_out: bool,
 }
@@ -187,15 +189,23 @@ pub struct Model {
     pub is_default: bool,
 }
 
+/// The entries of a `model/list` result that Codex does not hide.
+fn shown(result: &Value) -> impl Iterator<Item = &Value> {
+    result
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|model| model.get("hidden") != Some(&Value::Bool(true)))
+}
+
 /// The models of a `model/list` result, those Codex hides left out; `None` when it lists none at all, as distinct from an
 /// empty list.
 #[must_use]
 pub fn models_of(result: &Value) -> Option<Vec<Model>> {
-    let listed = result.get("data")?.as_array()?;
+    result.get("data")?.as_array()?;
     Some(
-        listed
-            .iter()
-            .filter(|model| model.get("hidden") != Some(&Value::Bool(true)))
+        shown(result)
             .filter_map(|model| {
                 let id = model
                     .get("model")
@@ -283,6 +293,8 @@ pub struct CodexSession {
     closed: Arc<AtomicBool>,
     version: Option<String>,
     models: Option<Vec<Model>>,
+    /// As [`ModelRead::rows`].
+    model_rows: usize,
     choice: Mutex<(Option<String>, Option<String>)>,
     /// The mode in use and whether a client chose it: until one has, a turn names none of a mode's settings, and the
     /// thread's own configuration holds.
@@ -410,8 +422,13 @@ impl CodexSession {
                 });
         }
         let models = session.models.clone();
+        let rows = session.model_rows;
         session.close();
-        handshake.map(|()| ModelRead { models, signed_out })
+        handshake.map(|()| ModelRead {
+            models,
+            rows,
+            signed_out,
+        })
     }
 
     /// Starts the process and its readers, with no request made yet.
@@ -514,6 +531,7 @@ impl CodexSession {
             closed,
             version: None,
             models: None,
+            model_rows: 0,
             choice: Mutex::new((launch.model.clone(), launch.effort.clone())),
             mode: Mutex::new((None, false)),
             thread_model: None,
@@ -933,6 +951,7 @@ impl CodexSession {
     /// Asks for the models. Their being unknown stops nothing: a notice says so.
     fn list_models(&mut self) {
         let mut models = Vec::new();
+        let mut rows = 0;
         let mut cursor: Option<String> = None;
         for _ in 0..self.settings.max_model_pages {
             let mut params = json!({});
@@ -952,6 +971,7 @@ impl CodexSession {
             let Some(listed) = models_of(&page) else {
                 return;
             };
+            rows += shown(&page).count();
             models.extend(listed);
             cursor = page
                 .get("nextCursor")
@@ -963,6 +983,7 @@ impl CodexSession {
             }
         }
         self.models = Some(models);
+        self.model_rows = rows;
     }
 
     fn write(&self, message: &Value) -> Result<(), Error> {

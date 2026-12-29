@@ -311,6 +311,16 @@ fn plain(fake: &Fake, message: &Value) -> bool {
                 "platformOs": "fake",
             }),
         ),
+        // `fake-models` of the home, when there, is the first page's answer; a later page is empty.
+        Some("model/list") if fake.home.join("fake-models").exists() => {
+            let text = std::fs::read_to_string(fake.home.join("fake-models")).unwrap_or_default();
+            let page = if message["params"]["cursor"].is_string() {
+                json!({"data": []})
+            } else {
+                serde_json::from_str(&text).expect("a model list")
+            };
+            answer(id, &page);
+        }
         Some("model/list") => answer(
             id,
             &json!({"data": [{

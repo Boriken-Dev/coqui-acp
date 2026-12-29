@@ -264,11 +264,11 @@ impl AccountProvider for PiAccounts {
 
 /// The models Pi lists once started on `launch`, with no turn.
 fn listing(launch: &PiLaunch, spawn: &ThroughSpawner, settings: PiSettings) -> ModelListing {
-    match PiSession::read_models(launch, spawn, settings) {
-        Ok(models) if models.is_empty() => {
-            ModelListing::unknown("Pi lists no model: none has a credential")
-        }
-        Ok(models) => ModelListing::of(
+    match PiSession::read_counted(launch, spawn, settings) {
+        Ok((_, 0)) => ModelListing::unknown("Pi lists no model: none has a credential"),
+        Ok((models, rows)) => ModelListing::read(
+            "Pi's model list",
+            rows,
             models
                 .into_iter()
                 .map(|model| {

@@ -146,7 +146,7 @@ pub struct Model {
 
 fn model_of(model: &Value) -> Option<Model> {
     let provider = model.get("provider")?.as_str()?;
-    let id = model.get("id")?.as_str()?;
+    let id = model.get("id")?.as_str().filter(|id| !id.is_empty())?;
     Some(Model {
         id: format!("{provider}/{id}"),
         provider: provider.to_string(),
@@ -259,6 +259,16 @@ impl PiSession {
         spawn: &dyn Spawn,
         settings: PiSettings,
     ) -> Result<Vec<Model>, Error> {
+        Self::read_counted(launch, spawn, settings).map(|(models, _)| models)
+    }
+
+    /// [`PiSession::read_models`] with the entries Pi's list held, its placeholder left out: more than the models
+    /// when some had no id.
+    pub(crate) fn read_counted(
+        launch: &PiLaunch,
+        spawn: &dyn Spawn,
+        settings: PiSettings,
+    ) -> Result<(Vec<Model>, usize), Error> {
         let session = Self::connect(launch, spawn, settings, |_| true, true)?;
         let listed = session.read_listing();
         session.close();
@@ -267,13 +277,20 @@ impl PiSession {
 
     /// The models, with the model Pi would use marked and, for that one alone, its thinking levels: Pi lists levels only for
     /// the model in use, and a switch per model would be a command per entry.
-    fn read_listing(&self) -> Result<Vec<Model>, Error> {
+    fn read_listing(&self) -> Result<(Vec<Model>, usize), Error> {
         let state = self.request("get_state", json!({}), self.settings.initialize_timeout)?;
         let data = self.request(
             "get_available_models",
             json!({}),
             self.settings.request_timeout,
         )?;
+        let rows = data
+            .get("models")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|model| model.get("provider").and_then(Value::as_str) != Some("unknown"))
+            .count();
         let mut models = models_of(&data);
         let current = state
             .get("model")
@@ -302,7 +319,7 @@ impl PiSession {
                     .collect();
             }
         }
-        Ok(models)
+        Ok((models, rows))
     }
 
     /// Starts the process and its readers, with no command sent yet. `ephemeral` leaves the gate out and keeps no session.

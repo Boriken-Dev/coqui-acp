@@ -34,7 +34,7 @@ One way in, `api-key` (`AnthropicAccounts::login`): the key is asked in the form
 
 ## What it reports
 
-- `models`: `GET <address>/v1/models` with `x-api-key` and `anthropic-version: 2023-06-01`, page after page. An address that does not answer or refuses the key is an unknown with the reason, never a guess.
+- `models`: `GET <address>/v1/models` with `x-api-key` and `anthropic-version: 2023-06-01`, page after page. An address that does not answer or refuses the key, or whose list is empty or has no entry with an id, is an unknown with the reason, never a guess.
 - `usage`: the rate-limit headers of `GET <address>/v1/models?limit=1` (`anthropic-ratelimit-*`) as buckets, and, when the account has a `base_url`, the gateway's `/key/info` budget for the key. The provider's own address serves no such route.
 - `renew` and `watch` return `UNSUPPORTED` for an API key.
 

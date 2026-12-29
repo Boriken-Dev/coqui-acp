@@ -194,7 +194,8 @@ HarnessInfo::new(title, versions)
     pub audio_in_formats: Vec<String>, pub audio_out_formats: Vec<String>, pub max_audio_bytes: Option<u64>, pub voices: Vec<String>, pub styles: Vec<String> }
 #[non_exhaustive] pub struct ModelListing { pub known: bool, pub unknown_because: Option<String>, pub unknown_kind: Option<UnknownKind>, pub signed_out: bool, pub models: Vec<ModelInfo> }
 ModelListing::unknown(reason)  // no kind: the program lists only in a session, or cannot list
-ModelListing::unavailable(kind, reason);  ModelListing::of(models).signed_out()   // signed_out: it listed, and says nobody is signed in (Claude Code and Codex list their models signed out too)
+ModelListing::unavailable(kind, reason);  ModelListing::of(models).signed_out()   // signed_out: it listed, and says nobody is signed in (Claude Code and Codex list their models signed out too); `of` takes the models as they are
+ModelListing::read(list, rows, models)   // for a list a program or service answered, `rows` its entries: models with an empty or blank id are left out; none left is `unavailable(Failed)`, "{list} is empty" or "no entry of {list} has an id ({rows} read)", never a known empty list, so a host keeps the list it holds. A provider which truly offers no model says so with `unknown(its own words)`
 #[non_exhaustive] pub enum UnknownKind { NotInstalled, Failed }   // JSON `not_installed`, `failed`: the program is not found; it is there and could not be asked (the text says what)
 #[non_exhaustive] pub struct SessionQuery { pub session_id: String, pub working_directory: String, pub environment: Secret<Environment> }
 SessionQuery::new(session_id, working_directory).environment(env)
@@ -589,6 +590,7 @@ pub fn check_address(url: &str) -> Result<(), AddressError>;
 pub fn models_url(base: &str) -> String;
 pub fn openai_models(base: &str, key: &str) -> ModelListing;
 pub fn anthropic_models(base: &str, key: &str, bearer: bool) -> ModelListing;
+// both: every page, then `ModelListing::read` over all of them, so an empty page after one with rows is fine and a list with no id in it is a failed listing
 
 pub mod http {
     pub const WAIT: Duration; // 30 seconds

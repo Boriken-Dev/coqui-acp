@@ -1240,3 +1240,38 @@ fn a_login_kept_in_the_keyring_is_asked_for_by_presence_under_the_name_codex_kee
     );
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn a_codex_list_with_no_model_is_a_failed_listing_that_says_why() {
+    let dir = scratch("models-empty");
+    std::fs::write(dir.join("auth.json"), "a login").expect("a login");
+    let environment: coqui_acp_api::Environment =
+        [("CODEX_HOME", dir.to_string_lossy().into_owned())]
+            .into_iter()
+            .collect();
+    let listed = |answer: &str| {
+        std::fs::write(dir.join("fake-models"), answer).expect("the list");
+        listing_of(fake(), environment.clone())
+    };
+    for (answer, why) in [
+        (r#"{"data":[]}"#, "Codex's model list is empty"),
+        (
+            r#"{"data":[{"displayName":"a"},{"model":""},{"model":"h","hidden":true}]}"#,
+            "no entry of Codex's model list has an id (2 read)",
+        ),
+    ] {
+        let listing = listed(answer);
+        assert!(!listing.known && listing.models.is_empty(), "{listing:?}");
+        assert_eq!(
+            listing.unknown_kind,
+            Some(coqui_acp_api::UnknownKind::Failed)
+        );
+        assert_eq!(listing.unknown_because.as_deref(), Some(why));
+    }
+    // An empty page after one with a model ends the list.
+    let paged = listed(r#"{"data":[{"displayName":"a"},{"model":"one"}],"nextCursor":"2"}"#);
+    assert!(paged.known, "{paged:?}");
+    assert_eq!(paged.models.len(), 1, "{paged:?}");
+    assert_eq!(paged.models[0].id, "one");
+    let _ = std::fs::remove_dir_all(&dir);
+}

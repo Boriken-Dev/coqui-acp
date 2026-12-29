@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A model list that was read and is empty, or has no entry with an id, is a failed listing (`known` false,
+  `unknown_kind` `Failed`) whose reason says which of the two it was, where several account providers answered it as a
+  known list with no model: a host keeps the list it holds. `coqui-acp-api` has the check, `ModelListing::read`, and
+  the Anthropic, OpenAI, gateway, LiteLLM, Open WebUI, Codex, Claude Code, Pi and Antigravity listings go through it.
+  Entries with no id are left out of a list that has others, and a later page that is empty is not an error. Pi's list
+  with no entry at all stays `unknown`, saying that no model has a credential. `coqui_acp_claude::account_usage::ModelsError`
+  has `NoModel`, and `coqui_acp_codex::ModelRead` has `rows`.
 - `bindings/dart/coqui_acp_chat_ui`: `AgentMarkdown` reads a text that grows from its last block on and keeps the widgets of the blocks before it, where each streamed piece had the whole answer read, built and painted again. It draws, and tells a screen reader, what the whole text does: a block is closed only when nothing written after it can change it, and a link reference defined later has the blocks that name it read again. A text that is replaced or shortened, another look or text scale, and other `inlineSyntaxes` or `builders` start over, so a host that makes new ones at each build gains nothing until it keeps them; a text with footnotes is read whole. While a screen reader is on, Flutter still goes over every block at each piece.
 - `coqui-acp-pool` decides through `coqui-route`, which holds the strategies, their order and the memory for any kind of routing.
   Every name it exported is still exported and every decision is the same. `Member` is a `coqui_route::Route`. `Remembered` has one

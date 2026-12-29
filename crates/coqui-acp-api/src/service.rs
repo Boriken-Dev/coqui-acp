@@ -123,6 +123,7 @@ fn list_models(
         return ModelListing::unavailable(UnknownKind::Failed, why.to_string());
     }
     let mut models = Vec::new();
+    let mut rows = 0;
     let mut after: Option<String> = None;
     loop {
         let mut url = models_url(base);
@@ -152,6 +153,7 @@ fn list_models(
                 format!("the address's model list is not an {format_name} one (no `data`)"),
             );
         };
+        rows += list.len();
         models.extend(list.iter().filter_map(|each| {
             let id = each.get("id").and_then(Value::as_str)?;
             let mut model = ModelInfo::new(id);
@@ -174,13 +176,13 @@ fn list_models(
             None => break,
         }
     }
-    ModelListing::of(models)
+    ModelListing::read("the address's model list", rows, models)
 }
 
 /// The models an OpenAI-API address serves, as its `GET /v1/models` lists them with `key`.
 ///
-/// Anything it cannot say is an unknown with the reason (the address does not answer, refuses the key, answers what is not a list),
-/// never a guess.
+/// Anything it cannot say is an unknown with the reason (the address does not answer, refuses the key, answers what is not a list,
+/// lists nothing or nothing with an id: [`ModelListing::read`]), never a guess.
 #[must_use]
 pub fn openai_models(base: &str, key: &str) -> ModelListing {
     let authorization = format!("Bearer {key}");
@@ -190,8 +192,8 @@ pub fn openai_models(base: &str, key: &str) -> ModelListing {
 /// The models an Anthropic-API address serves, as its `GET /v1/models` lists them, page after page while it says there is more, with `key` (sent as `Authorization: Bearer`
 /// when `bearer` is set, else `x-api-key`) and `anthropic-version: 2023-06-01`.
 ///
-/// Anything it cannot say is an unknown with the reason (the address does not answer, refuses the key, answers what is not a list),
-/// never a guess.
+/// Anything it cannot say is an unknown with the reason (the address does not answer, refuses the key, answers what is not a list,
+/// lists nothing or nothing with an id over all its pages: [`ModelListing::read`]), never a guess.
 #[must_use]
 pub fn anthropic_models(base: &str, key: &str, bearer: bool) -> ModelListing {
     let authorization;
