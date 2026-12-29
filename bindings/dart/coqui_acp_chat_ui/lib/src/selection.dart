@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/rendering.dart' show SelectedContent;
+import 'package:flutter/rendering.dart' show Selectable, SelectedContent;
 
 /// Blocks of a conversation that the selection copies on lines of their own: what a [SelectionArea] copies from the text widgets
 /// under it is their text laid end to end, so a paragraph, a code block and the next message would run together.
@@ -38,6 +38,47 @@ class _BlockDelegate extends StaticSelectionContainerDelegate {
 
   final String lead;
   final String join;
+
+  /// The children not yet put in their place among the others, each with whether it comes after all of them once that is known.
+  final Map<Selectable, bool?> _added = Map.identity();
+
+  /// The others, in order.
+  List<Selectable> _placed = const [];
+
+  @override
+  void add(Selectable selectable) {
+    _added[selectable] = null;
+    super.add(selectable);
+  }
+
+  @override
+  void remove(Selectable selectable) {
+    _added.remove(selectable);
+    super.remove(selectable);
+  }
+
+  @override
+  void didChangeSelectables() {
+    // The class this extends leaves out of the selection a new child that is put right before the selection's last one.
+    final edges = [currentSelectionStartIndex, currentSelectionEndIndex]..sort();
+    for (var at = edges.first + 1; _added.isNotEmpty && edges.first >= 0 && at < edges.last; at++) {
+      if (_added.containsKey(selectables[at])) ensureChildUpdated(selectables[at]);
+    }
+    _added.clear();
+    _placed = selectables;
+    super.didChangeSelectables();
+  }
+
+  /// A new child is compared with each of the others, which finds where both are on the screen every time, and a growing text can
+  /// have a thousand. One that comes after the last comes after them all.
+  @override
+  Comparator<Selectable> get compareOrder {
+    final order = super.compareOrder;
+    return (a, b) {
+      if (_added.isEmpty || !_added.containsKey(b) || _added.containsKey(a)) return order(a, b);
+      return (_added[b] ??= order(_placed.last, b) < 0) ? -1 : order(a, b);
+    };
+  }
 
   @override
   SelectedContent? getSelectedContent() {

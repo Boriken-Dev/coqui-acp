@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `bindings/dart/coqui_acp_chat_ui`: `AgentMarkdown` reads a text that grows from its last block on and keeps the widgets of the blocks before it, where each streamed piece had the whole answer read, built and painted again. It draws, and tells a screen reader, what the whole text does: a block is closed only when nothing written after it can change it, and a link reference defined later has the blocks that name it read again. A text that is replaced or shortened, another look or text scale, and other `inlineSyntaxes` or `builders` start over, so a host that makes new ones at each build gains nothing until it keeps them; a text with footnotes is read whole. While a screen reader is on, Flutter still goes over every block at each piece.
 - `coqui-acp-pool` decides through `coqui-route`, which holds the strategies, their order and the memory for any kind of routing.
   Every name it exported is still exported and every decision is the same. `Member` is a `coqui_route::Route`. `Remembered` has one
   more field, `turns` (how often in a row `last` was taken); a host that keeps memories without it reads them back as before.
@@ -83,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `bindings/dart/coqui_acp_chat_ui`: with flutter_markdown_plus 1.2 a selection in an agent's Markdown is copied a block to a line again, without blank lines between the blocks, and part of one code block can be copied alone.
 - `coqui-acp-harness`, `coqui-acp-claude`: a turn a harness began by itself can no longer end a prompt that was accepted but not
   written yet. Its end is the new `Event::OwnTurnEnd`, which `ClaudeSession` sends for a `result` that comes with no prompt open
   where Claude Code reports delivery; before, it was a `TurnEnd`, and one read in that moment answered the next prompt.

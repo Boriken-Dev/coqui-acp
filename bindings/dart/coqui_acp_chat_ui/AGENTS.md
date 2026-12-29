@@ -196,8 +196,14 @@ version, and a comment on a line written into the message. `diffLines`, `withCon
 ## Also exported
 
 `ToolCard`, `ToolEntry`, `ToolBlockView`, `CodeBox`, `TerminalBlock`, `TranscriptEntry`, `AgentMarkdown({text, inlineSyntaxes, builders, onTapLink, softLineBreak})` (an image shows only its
-description, a link is copied unless `onTapLink` says what it does; `inlineSyntaxes` and `builders` give a host's own words a meaning), `CopyButton`, `Thought`, `CompactionView`, `MessageBox`, `FoldLine`, `SummaryText`,
+description, a link is copied unless `onTapLink` says what it does; `inlineSyntaxes` and `builders` give a host's own words a meaning; growing text: below), `CopyButton`, `Thought`, `CompactionView`, `MessageBox`, `FoldLine`, `SummaryText`,
 `ToolBurst`, `TurnWork`, `PlanChecklist`, `conversationText(entries)`, `plainMarkdown(text)`, `shortLine(value)`.
+
+**A growing `AgentMarkdown`.** Given a `text` that starts with the one before it, in the same place of the tree, it reads from the last block on and keeps the
+widgets of the blocks before, drawing what the whole text does; a link reference defined later has the blocks that name it read again, and a text with
+footnotes is read whole. Any other text, another look or text scale, and other `inlineSyntaxes`, `builders` or `softLineBreak` start over (the last three
+when the text next changes). Syntaxes and builders are compared with `==` one by one: **keep the same objects between builds** (a field, not an expression in `build`), or every piece reads the whole text. A
+builder draws a closed block once: what else it reads tells it through the `BuildContext` it is given, or the widget it returns listens to it.
 
 ## Gotchas
 

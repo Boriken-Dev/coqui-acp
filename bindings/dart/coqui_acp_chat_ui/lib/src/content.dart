@@ -5,6 +5,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 
 import 'entry.dart';
+import 'growing_markdown.dart';
 import 'look.dart';
 import 'renderers.dart';
 import 'selection.dart';
@@ -46,7 +47,7 @@ class AgentMarkdown extends StatelessWidget {
     final code = base?.copyWith(fontFamily: look.codeFont, fontSize: look.bodySize - 1);
     // The conversation's own selection takes this text in, so it is not a selection of its own.
     // Each block of the Markdown is a line of its own when copied; a list's markers are drawn but not copied.
-    return SelectionBlock(child: MarkdownBody(
+    return SelectionBlock(child: GrowingMarkdown(
       data: text,
       bulletBuilder: (parameters) => SelectionContainer.disabled(
         child: Text(
@@ -55,7 +56,7 @@ class AgentMarkdown extends StatelessWidget {
           style: base,
         ),
       ),
-      builders: {'pre': _CodeBlock(look), ...builders},
+      builders: {'pre': _codeBlock, ...builders},
       inlineSyntaxes: inlineSyntaxes,
       softLineBreak: softLineBreak,
       styleSheet: _sheetOf(Theme.of(context)).copyWith(
@@ -196,15 +197,13 @@ class CopyButton extends StatelessWidget {
 }
 
 /// A code block in an agent's Markdown, with a button that copies its code alone.
+///
+/// `pre` is a block to flutter_markdown_plus already: saying so again in `isBlockElement` would add it once more, at every build, to
+/// the list the package looks each tag up in.
 class _CodeBlock extends MarkdownElementBuilder {
-  _CodeBlock(this.look);
-  final ChatLook look;
-
-  @override
-  bool isBlockElement() => true;
-
   @override
   Widget? visitElementAfterWithContext(BuildContext context, md.Element element, TextStyle? preferredStyle, TextStyle? parentStyle) {
+    final look = context.chatLook;
     var code = element.textContent;
     if (code.endsWith('\n')) code = code.substring(0, code.length - 1);
     return Container(
@@ -222,6 +221,9 @@ class _CodeBlock extends MarkdownElementBuilder {
     );
   }
 }
+
+/// One for every text, as a text is read again from its start when its builders change.
+final _codeBlock = _CodeBlock();
 
 /// An agent's thinking, kept out of the way until asked for, or open while streaming.
 class Thought extends StatelessWidget {
