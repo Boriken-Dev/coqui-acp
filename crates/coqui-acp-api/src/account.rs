@@ -46,6 +46,8 @@ pub const MODEL_API: &str = "model_api";
 pub const AUTH: &str = "auth";
 /// [`EndpointSlot::purpose`]: a gateway or proxy in front of the model API.
 pub const PROXY: &str = "proxy";
+/// [`EndpointSlot::purpose`]: another service of the vendor's the credential is sent to.
+pub const SERVICE: &str = "service";
 
 /// [`LoginMethodInfo::steps`]: the person opens a URL.
 pub const OPEN_URL: &str = "open_url";
@@ -455,7 +457,10 @@ pub struct AccountKindInfo {
     /// [`Credentials`]. A host renders its form from this.
     #[map(default = empty_settings())]
     pub settings: Value,
-    /// The URLs the kind talks to, for the host's egress policy.
+    /// The URLs the kind talks to, for the host's egress policy: every host the credential is sent to, by the
+    /// provider or by the program that runs on the account. A host sends what goes to these by the account's
+    /// route, so one left out is reached another way; a slot with neither a set nor a default URL says that
+    /// not all of them are known.
     #[map(default)]
     pub endpoints: Vec<EndpointSlot>,
     /// A renewal replaces a credential so that an older copy stops working. The host holds such an
@@ -714,7 +719,7 @@ impl AccountCatalog {
 pub struct EndpointSlot {
     /// The kind's text setting holding an absolute URL; absent when the harness fixes it.
     pub key: Option<String>,
-    /// What it is for: [`MODEL_API`], [`AUTH`] or [`PROXY`].
+    /// What it is for: [`MODEL_API`], [`AUTH`], [`PROXY`] or [`SERVICE`].
     pub purpose: String,
     /// The URL used when the setting is absent.
     pub default: Option<String>,

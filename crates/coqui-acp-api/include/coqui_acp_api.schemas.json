@@ -3000,7 +3000,7 @@
                   },
                   "purpose": {
                     "type": "string",
-                    "description": "What it is for: [`MODEL_API`], [`AUTH`] or [`PROXY`]."
+                    "description": "What it is for: [`MODEL_API`], [`AUTH`], [`PROXY`] or [`SERVICE`]."
                   },
                   "default": {
                     "type": [
@@ -3015,7 +3015,7 @@
                   "purpose"
                 ]
               },
-              "description": "The URLs the kind talks to, for the host's egress policy.",
+              "description": "The URLs the kind talks to, for the host's egress policy: every host the credential is sent to, by the provider or by the program that runs on the account. A host sends what goes to these by the account's route, so one left out is reached another way; a slot with neither a set nor a default URL says that not all of them are known.",
               "default": []
             },
             "rotates": {
@@ -3399,7 +3399,7 @@
             },
             "purpose": {
               "type": "string",
-              "description": "What it is for: [`MODEL_API`], [`AUTH`] or [`PROXY`]."
+              "description": "What it is for: [`MODEL_API`], [`AUTH`], [`PROXY`] or [`SERVICE`]."
             },
             "default": {
               "type": [
@@ -3414,7 +3414,7 @@
             "purpose"
           ]
         },
-        "description": "The URLs the kind talks to, for the host's egress policy.",
+        "description": "The URLs the kind talks to, for the host's egress policy: every host the credential is sent to, by the provider or by the program that runs on the account. A host sends what goes to these by the account's route, so one left out is reached another way; a slot with neither a set nor a default URL says that not all of them are known.",
         "default": []
       },
       "rotates": {
@@ -3478,7 +3478,7 @@
       },
       "purpose": {
         "type": "string",
-        "description": "What it is for: [`MODEL_API`], [`AUTH`] or [`PROXY`]."
+        "description": "What it is for: [`MODEL_API`], [`AUTH`], [`PROXY`] or [`SERVICE`]."
       },
       "default": {
         "type": [
@@ -3917,7 +3917,7 @@
                   },
                   "purpose": {
                     "type": "string",
-                    "description": "What it is for: [`MODEL_API`], [`AUTH`] or [`PROXY`]."
+                    "description": "What it is for: [`MODEL_API`], [`AUTH`], [`PROXY`] or [`SERVICE`]."
                   },
                   "default": {
                     "type": [
@@ -3932,7 +3932,7 @@
                   "purpose"
                 ]
               },
-              "description": "The URLs the kind talks to, for the host's egress policy.",
+              "description": "The URLs the kind talks to, for the host's egress policy: every host the credential is sent to, by the provider or by the program that runs on the account. A host sends what goes to these by the account's route, so one left out is reached another way; a slot with neither a set nor a default URL says that not all of them are known.",
               "default": []
             },
             "rotates": {

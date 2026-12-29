@@ -264,7 +264,10 @@ pub(super) fn kind_rules(kinds: &[AccountKindInfo]) -> Outcome {
         }
         for slot in &info.endpoints {
             ensure!(
-                matches!(slot.purpose.as_str(), "model_api" | "auth" | "proxy"),
+                matches!(
+                    slot.purpose.as_str(),
+                    "model_api" | "auth" | "proxy" | "service"
+                ),
                 "{} has an endpoint for {:?}",
                 info.id,
                 slot.purpose

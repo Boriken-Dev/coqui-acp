@@ -18,7 +18,7 @@ use coqui_acp_api::standard::{ANTHROPIC_API, CLAUDE_CODE};
 use coqui_acp_api::{
     AUTH, Accepted, AcceptedSlot, AccountCatalog, AccountGrant, AccountKeeper, AccountKindInfo,
     AccountOffer, AccountRef, Credentials, EndpointSlot, HARNESS_LOGIN, LoginMethodInfo, MODEL_API,
-    OPEN_URL, PASTE_CODE, PROXY,
+    OPEN_URL, PASTE_CODE, PROXY, SERVICE,
 };
 use coqui_acp_harness::account::{
     Accounts, Files, Hold, Watched, harness_catalog, kind_info, method_info, provide_standards,
@@ -56,6 +56,12 @@ pub const FILE_KEY: &str = "credentials_file";
 
 /// The model endpoint Claude Code uses without `ANTHROPIC_BASE_URL`.
 const API: &str = crate::account_usage::DEFAULT_ENDPOINT;
+/// Where Claude Code renews a login: its refresh token is sent there.
+const TOKEN_URL: &str = "https://platform.claude.com/v1/oauth/token";
+/// The relay Claude Code reaches the login's claude.ai connectors through, with the login's token.
+const CONNECTORS: &str = "https://mcp-proxy.anthropic.com";
+/// The relay between Claude Code and the person's browser (`wss`), which it opens with the login's token.
+const BROWSER_BRIDGE: &str = "https://bridge.claudeusercontent.com";
 
 /// Every variable Claude Code reads for a credential, for where its requests go, or for which provider it signs in to,
 /// so a start on an account removes them all and sets only the kind's.
@@ -211,7 +217,13 @@ fn login(id: &str, title: &str, description: &str, auth: &str) -> AccountKindInf
         EndpointSlot::new(MODEL_API)
             .key("base_url")
             .default_url(API),
+        // The first of its purpose is the page a sign-in may open.
         EndpointSlot::new(AUTH).default_url(auth),
+        EndpointSlot::new(AUTH).default_url(TOKEN_URL),
+        // The profile and the plan's limits are read here whatever `base_url` is.
+        EndpointSlot::new(AUTH).default_url(API),
+        EndpointSlot::new(SERVICE).default_url(CONNECTORS),
+        EndpointSlot::new(SERVICE).default_url(BROWSER_BRIDGE),
     ];
     kind.rotates = true;
     kind.state_dir = true;
@@ -234,6 +246,11 @@ fn environment(
         slot = slot.default_url(API);
     }
     kind.endpoints = vec![slot];
+    if id == OAUTH_TOKEN {
+        // The plan's limits are read here whatever `base_url` is.
+        kind.endpoints
+            .push(EndpointSlot::new(AUTH).default_url(API));
+    }
     kind.history_portable = true;
     kind.key = matches!(id, API_KEY | AUTH_TOKEN);
     kind.notices = vec![
@@ -773,6 +790,34 @@ mod tests {
         for id in [API_KEY, AUTH_TOKEN] {
             assert!(catalog.kind(id).expect(id).key, "{id}");
         }
+    }
+
+    /// The addresses of `kind` whose requests stay where they are when the account's own address moves.
+    fn fixed(kind: &str) -> Vec<String> {
+        catalog()
+            .kind(kind)
+            .expect(kind)
+            .endpoints
+            .iter()
+            .filter(|slot| slot.key.is_none())
+            .filter_map(|slot| slot.default.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_login_names_every_address_its_token_is_sent_to() {
+        for id in [LOGIN, CONSOLE] {
+            let fixed = fixed(id);
+            for address in [
+                "https://platform.claude.com/v1/oauth/token",
+                "https://api.anthropic.com",
+                "https://mcp-proxy.anthropic.com",
+                "https://bridge.claudeusercontent.com",
+            ] {
+                assert!(fixed.iter().any(|each| each == address), "{id}: {address}");
+            }
+        }
+        assert_eq!(fixed(OAUTH_TOKEN), ["https://api.anthropic.com"]);
     }
 
     #[test]

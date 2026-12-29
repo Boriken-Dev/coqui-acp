@@ -386,7 +386,7 @@ impl<'a> AccountStandards<'a> {
     pub fn applied_as(&self, settings: Option<&guatiao::Map>, standard: &str) -> StandardSettings;
 }
 #[non_exhaustive] pub struct StandardSettings { pub base_url: Option<String>, pub credential: Option<String> }   // Default, FromValue, ToValue, Schema
-#[non_exhaustive] pub struct EndpointSlot { pub key: Option<String>, pub purpose: String /* MODEL_API AUTH PROXY */, pub default: Option<String> }
+#[non_exhaustive] pub struct EndpointSlot { pub key: Option<String>, pub purpose: String /* MODEL_API AUTH PROXY SERVICE */, pub default: Option<String> }
 EndpointSlot::new(purpose).key(k).default_url(u)
 #[non_exhaustive] pub struct LoginMethodInfo { pub id: String, pub title: String, pub description: String, pub produces: String,
     pub inputs: Value, pub steps: Vec<String> /* OPEN_URL USER_CODE ASK PASTE_CODE */, pub remote: bool }

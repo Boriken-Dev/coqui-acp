@@ -19,7 +19,7 @@ use coqui_acp_api::standard::{CODEX, OPENAI_API};
 use coqui_acp_api::{
     AUTH, Accepted, AcceptedSlot, AccountCatalog, AccountGrant, AccountKeeper, AccountKindInfo,
     AccountOffer, AccountRef, Credentials, EndpointSlot, HARNESS_LOGIN, MODEL_API, OPEN_URL,
-    PASTE_CODE, USER_CODE,
+    PASTE_CODE, SERVICE, USER_CODE,
 };
 use coqui_acp_harness::ThroughSpawner;
 use coqui_acp_harness::account::{
@@ -52,6 +52,10 @@ pub const ACCESS_TOKEN_METHOD: &str = "access-token";
 pub(crate) const OPENAI_API_URL: &str = "https://api.openai.com/v1";
 /// Where a ChatGPT login's requests go when the account names no `chatgpt_base_url`.
 const CHATGPT_CODEX: &str = "https://chatgpt.com/backend-api/codex";
+/// ChatGPT's backend, which parts of Codex name themselves whatever `chatgpt_base_url` is.
+const CHATGPT_BACKEND: &str = "https://chatgpt.com/backend-api";
+/// Where Codex signs in, renews a login and asks whose an access token is.
+const OPENAI_AUTH: &str = "https://auth.openai.com";
 
 /// The file in Codex's home directory that holds a login or a key.
 pub const AUTH_FILE: &str = "auth.json";
@@ -203,7 +207,8 @@ fn full() -> AccountCatalog {
         EndpointSlot::new(MODEL_API)
             .key("chatgpt_base_url")
             .default_url(CHATGPT_CODEX),
-        EndpointSlot::new(AUTH).default_url("https://auth.openai.com"),
+        EndpointSlot::new(AUTH).default_url(OPENAI_AUTH),
+        EndpointSlot::new(SERVICE).default_url(CHATGPT_BACKEND),
     ];
     chatgpt.rotates = true;
     chatgpt.renews = true;
@@ -234,6 +239,8 @@ fn full() -> AccountCatalog {
         EndpointSlot::new(MODEL_API)
             .key("chatgpt_base_url")
             .default_url(CHATGPT_CODEX),
+        EndpointSlot::new(AUTH).default_url(OPENAI_AUTH),
+        EndpointSlot::new(SERVICE).default_url(CHATGPT_BACKEND),
     ];
     // Codex checks the token's format offline and no refresh credential comes with it, so nothing of it is renewed
     // behind the host's back: the success path was not run, and this is what its failure path shows.
@@ -853,6 +860,26 @@ mod tests {
         assert!(catalog.kind(API_KEY).expect("key").key);
         for id in [CHATGPT, ACCESS_TOKEN, HARNESS_LOGIN] {
             assert!(!catalog.kind(id).expect(id).key, "{id}");
+        }
+    }
+
+    #[test]
+    fn a_login_and_an_access_token_name_every_address_they_are_sent_to() {
+        let catalog = catalog();
+        for id in [CHATGPT, ACCESS_TOKEN] {
+            let fixed: Vec<&str> = catalog
+                .kind(id)
+                .expect(id)
+                .endpoints
+                .iter()
+                .filter(|slot| slot.key.is_none())
+                .filter_map(|slot| slot.default.as_deref())
+                .collect();
+            assert_eq!(
+                fixed,
+                ["https://auth.openai.com", "https://chatgpt.com/backend-api"],
+                "{id}"
+            );
         }
     }
 

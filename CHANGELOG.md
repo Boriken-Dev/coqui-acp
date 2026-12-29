@@ -97,6 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `coqui-acp-claude`, `coqui-acp-codex`: `AccountKindInfo::endpoints` names every host a login's token is sent to. Claude's lacked `platform.claude.com`, where the login is renewed, the relay of claude.ai's connectors and the browser bridge; its long-lived token lacked `api.anthropic.com` beside a gateway's address. Codex's login lacked `chatgpt.com` beside another address, and its access token `auth.openai.com` and `chatgpt.com`. A host that sends an account's traffic by a route of its own sent these another way. `coqui-acp-api` adds the purpose `SERVICE` for another service of the vendor's.
 - `bindings/dart/coqui_acp_chat_ui`: with flutter_markdown_plus 1.2 a selection in an agent's Markdown is copied a block to a line again, without blank lines between the blocks, and part of one code block can be copied alone.
 - `coqui-acp-harness`, `coqui-acp-claude`: a turn a harness began by itself can no longer end a prompt that was accepted but not
   written yet. Its end is the new `Event::OwnTurnEnd`, which `ClaudeSession` sends for a `result` that comes with no prompt open

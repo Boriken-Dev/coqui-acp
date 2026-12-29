@@ -50,8 +50,8 @@ pub use account::{
     AccountRenewal, BY_STANDARD, Credentials, DEFAULT_LOGIN_TIMEOUT_MS, EndpointSlot,
     HARNESS_LOGIN, LOCAL_ACCOUNT, LoginAnswer, LoginForm, LoginMethodInfo, LoginOutcome,
     LoginPrompter, LoginPrompterSlot, LoginPrompterVtable, LoginRequest, MODEL_API, OPEN_URL,
-    OpenUrl, PASTE_CODE, PROVIDES, PROVIDES_BY_VALUE, PROXY, RenewReport, RenewRequest, USER_CODE,
-    is_account_id,
+    OpenUrl, PASTE_CODE, PROVIDES, PROVIDES_BY_VALUE, PROXY, RenewReport, RenewRequest, SERVICE,
+    USER_CODE, is_account_id,
 };
 pub use account_provider::{
     AccountModelsQuery, AccountOffer, AccountProvider, AccountProviderInfo, AccountProviderOffers,
