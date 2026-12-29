@@ -163,6 +163,22 @@ fn empty_settings() -> Value {
     Value::from(Map::new())
 }
 
+/// An account's settings, or the answers to a sign-in, in a `Debug` text: the names and never a value,
+/// since one may hold a secret (a key in an address, a password).
+struct SettingNames<'a>(&'a Value);
+
+impl fmt::Debug for SettingNames<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match <&Map>::try_from(self.0) {
+            Ok(map) => f
+                .debug_set()
+                .entries(map.iter().map(|entry| entry.key()))
+                .finish(),
+            Err(_) => f.write_str("[redacted]"),
+        }
+    }
+}
+
 /// The account a call runs on, with its credentials: what a host hands every call that runs the
 /// harness (`start`, `import_session`, `export_session`) and what an account provider is asked
 /// (`usage`, `models`).
@@ -170,7 +186,7 @@ fn empty_settings() -> Value {
 /// A provider that applies it (sets variables, writes files into `state_dir`) clears every name
 /// in its catalog's `credential_variables` first, then sets the chosen kind's, and shows no
 /// credential in an answer, a refusal, an error, a log line or an argument vector.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
+#[derive(ToValue, FromValue, Schema, Clone, PartialEq)]
 #[map(crate = ::guatiao, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct AccountGrant {
@@ -197,6 +213,20 @@ pub struct AccountGrant {
     /// first of its `accepts` that this names.
     #[map(default)]
     pub provides: Vec<String>,
+}
+
+impl fmt::Debug for AccountGrant {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AccountGrant")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("settings", &SettingNames(&self.settings))
+            .field("credentials", &self.credentials)
+            .field("state_dir", &self.state_dir)
+            .field("revision", &self.revision)
+            .field("provides", &self.provides)
+            .finish()
+    }
 }
 
 impl AccountGrant {
@@ -274,7 +304,7 @@ impl AccountGrant {
 }
 
 /// An [`AccountGrant`] without the credentials: for a question that needs only which account.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
+#[derive(ToValue, FromValue, Schema, Clone, PartialEq)]
 #[map(crate = ::guatiao, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct AccountRef {
@@ -293,6 +323,19 @@ pub struct AccountRef {
     /// As [`AccountGrant::provides`].
     #[map(default)]
     pub provides: Vec<String>,
+}
+
+impl fmt::Debug for AccountRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AccountRef")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("settings", &SettingNames(&self.settings))
+            .field("state_dir", &self.state_dir)
+            .field("revision", &self.revision)
+            .field("provides", &self.provides)
+            .finish()
+    }
 }
 
 impl AccountRef {
@@ -753,7 +796,7 @@ impl LoginMethodInfo {
 }
 
 /// A sign-in to run, for [`AccountProvider::login`](crate::AccountProvider::login).
-#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
+#[derive(ToValue, FromValue, Schema, Clone, PartialEq)]
 #[map(crate = ::guatiao, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct LoginRequest {
@@ -762,12 +805,28 @@ pub struct LoginRequest {
     /// The answers to the method's `inputs` schema.
     #[map(default = empty_settings())]
     pub inputs: Value,
+    /// The settings of the account being signed in again, as [`AccountGrant::settings`]: an object
+    /// the produced kind's catalog schema accepts. Empty for a first sign-in that has none.
+    #[map(default = empty_settings())]
+    pub settings: Value,
     /// A private directory where the harness runs, made by the host, where the CLI runs and writes
     /// what it signs in with. The host removes it however the login ended.
     pub state_dir: String,
     /// The most the whole login may take.
     #[map(default = DEFAULT_LOGIN_TIMEOUT_MS)]
     pub timeout_ms: u64,
+}
+
+impl fmt::Debug for LoginRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LoginRequest")
+            .field("method", &self.method)
+            .field("inputs", &SettingNames(&self.inputs))
+            .field("settings", &SettingNames(&self.settings))
+            .field("state_dir", &self.state_dir)
+            .field("timeout_ms", &self.timeout_ms)
+            .finish()
+    }
 }
 
 impl LoginRequest {
@@ -777,6 +836,7 @@ impl LoginRequest {
         Self {
             method: method.into(),
             inputs: empty_settings(),
+            settings: empty_settings(),
             state_dir: state_dir.into(),
             timeout_ms: DEFAULT_LOGIN_TIMEOUT_MS,
         }
@@ -786,6 +846,13 @@ impl LoginRequest {
     #[must_use]
     pub fn inputs(mut self, inputs: Value) -> Self {
         self.inputs = inputs;
+        self
+    }
+
+    /// The same request, signing in again an account that has these settings.
+    #[must_use]
+    pub fn settings(mut self, settings: Value) -> Self {
+        self.settings = settings;
         self
     }
 
@@ -799,7 +866,7 @@ impl LoginRequest {
 
 /// The account a sign-in made, from [`AccountProvider::login`](crate::AccountProvider::login). The host
 /// stores it as an account of `kind`.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
+#[derive(ToValue, FromValue, Schema, Clone, PartialEq)]
 #[map(crate = ::guatiao)]
 #[non_exhaustive]
 pub struct LoginOutcome {
@@ -818,6 +885,19 @@ pub struct LoginOutcome {
     /// Whether the provider verified the login with a call that spends nothing.
     #[map(default)]
     pub checked: bool,
+}
+
+impl fmt::Debug for LoginOutcome {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LoginOutcome")
+            .field("kind", &self.kind)
+            .field("settings", &SettingNames(&self.settings))
+            .field("credentials", &self.credentials)
+            .field("label", &self.label)
+            .field("expires_at", &self.expires_at)
+            .field("checked", &self.checked)
+            .finish()
+    }
 }
 
 impl LoginOutcome {

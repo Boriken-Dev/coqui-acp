@@ -685,6 +685,8 @@ impl AccountProvider for EchoAccounts {
         let worker = Arc::clone(&spawner);
         let method = request.method.clone();
         let timeout_ms = request.timeout_ms;
+        // A repeat sign-in keeps the account's own settings.
+        let settings = request.settings;
         let thread = std::thread::Builder::new()
             .name("echo_login".into())
             .spawn(move || {
@@ -703,7 +705,10 @@ impl AccountProvider for EchoAccounts {
             Err(_) => Err(ended(false)),
         };
         kill_cli(&cli);
-        result
+        result.map(|mut outcome| {
+            outcome.settings = settings;
+            outcome
+        })
     }
 
     fn renew(

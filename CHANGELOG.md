@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **A repeat sign-in carries the account's own settings**: `coqui_acp_api::LoginRequest` has `settings`, as
+  `AccountGrant::settings` (an empty object for a first sign-in that has none). A request with a key it does not
+  declare is refused, so every account provider is rebuilt, and one in another language takes the key. Settings
+  may hold a secret: the `Debug` of `AccountGrant`, `AccountRef`, `LoginRequest` and `LoginOutcome` names them,
+  and a request's `inputs` (which can hold a password), and shows no value, and that of `StandardSettings` no address. The echo account providers, in Rust and Python, answer a sign-in with the settings they
+  were given.
 - A model list that was read and is empty, or has no entry with an id, is a failed listing (`known` false,
   `unknown_kind` `Failed`) whose reason says which of the two it was, where several account providers answered it as a
   known list with no model: a host keeps the list it holds. `coqui-acp-api` has the check, `ModelListing::read`, and

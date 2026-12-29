@@ -122,7 +122,7 @@ fn unique_ids<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<String> {
 
 /// Settings for applying an account as one standard. A host applies these to the account's
 /// model endpoint and credential when handing it to a harness that uses that standard.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, Default, PartialEq, Eq)]
+#[derive(ToValue, FromValue, Schema, Clone, Default, PartialEq, Eq)]
 #[map(crate = guatiao, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct StandardSettings {
@@ -131,4 +131,14 @@ pub struct StandardSettings {
     pub base_url: Option<String>,
     /// The key the account's credential is given under for this standard (`auth_token` for a bearer token).
     pub credential: Option<String>,
+}
+
+/// The address is a setting of the account, which may hold a secret: only whether there is one.
+impl core::fmt::Debug for StandardSettings {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("StandardSettings")
+            .field("base_url", &self.base_url.as_ref().map(|_| "[redacted]"))
+            .field("credential", &self.credential)
+            .finish()
+    }
 }

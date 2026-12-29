@@ -18,9 +18,9 @@ use coqui_acp_api::guatiao::{Map, Value};
 use coqui_acp_api::{
     AccountGrant, AccountKeeper, AccountModelsQuery, AccountOffer, AccountProvider,
     AccountProviderOffers, AccountProviderSlot, AccountRef, AccountUsage, AccountUsageQuery,
-    AccountWatch, Credentials, Environment, HARNESS_LOGIN, LoginOutcome, LoginPrompter,
-    LoginRequest, ModelInfo, ModelListing, ProcessSpawner, RenewReport, RenewRequest,
-    SignedInCheck, SignedInQuery, SignedInState, WatchRequest,
+    AccountWatch, Credentials, Environment, HARNESS_LOGIN, LoginAnswer, LoginForm, LoginOutcome,
+    LoginPrompter, LoginRequest, ModelInfo, ModelListing, OpenUrl, ProcessSpawner, RenewReport,
+    RenewRequest, SignedInCheck, SignedInQuery, SignedInState, WatchRequest,
 };
 
 /// The profile folder, `target/<profile>`, which holds `examples/`. A test binary is in its `deps/`, or since Cargo 1.100
@@ -509,6 +509,48 @@ fn the_echo_lists_the_models_of_each_account_it_is_asked_for() {
         unlisted.status,
         coqui_acp_api::guatiao::Status::GUATIAO_ERR_BAD_VALUE
     );
+}
+
+/// A person who answers the echo's form with a key.
+struct Types;
+
+impl LoginPrompter for Types {
+    fn say(&self, _text: &str) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn open_url(&self, _open: OpenUrl) -> Result<(), ProviderError> {
+        Ok(())
+    }
+
+    fn ask(&self, _form: LoginForm) -> Result<LoginAnswer, ProviderError> {
+        Ok(LoginAnswer::new(
+            Value::from(Map::new()),
+            Credentials::from_iter([("api_key", "secret")]),
+        ))
+    }
+
+    fn cancelled(&self) -> Result<bool, ProviderError> {
+        Ok(false)
+    }
+}
+
+/// A repeat sign-in hands the provider the account's settings; a first one hands it none.
+#[test]
+fn the_echo_receives_the_settings_of_an_account_signed_in_again() {
+    let (_registry, provider) = echo();
+    let sign_in = |request: LoginRequest| {
+        provider
+            .login(request, Nothing.into_object(), Types.into_object())
+            .expect("the echo signs in")
+    };
+    let first = sign_in(LoginRequest::new("api-key", "/tmp/login"));
+    assert_eq!(first.settings, Value::from(Map::new()));
+    let mut settings = Map::new();
+    settings.set("base_url", "https://own.example");
+    let settings = Value::from(settings);
+    let again = sign_in(LoginRequest::new("api-key", "/tmp/login").settings(settings.clone()));
+    assert_eq!(again.settings, settings);
 }
 
 /// A spawner and a keeper the echo's models never use.

@@ -357,7 +357,7 @@ pub fn rfc3339_seconds(text: &str) -> Option<i64>   // `Z` or an offset, a fract
 
 ## Accounts (`coqui_acp_api::account`)
 
-A provider owns every fact about how its harness takes an account: kinds, variables, directories, files, login commands, renewal and endpoints. The host owns which accounts exist, their secrets at rest, who holds one, claims and limits. A credential crosses only as `Secret<Credentials>`: its schema is `writeOnly` and `x-sensitive`, its `Debug` names the keys and never a value, and wiping it zeroes both.
+A provider owns every fact about how its harness takes an account: kinds, variables, directories, files, login commands, renewal and endpoints. The host owns which accounts exist, their secrets at rest, who holds one, claims and limits. A credential crosses only as `Secret<Credentials>`: its schema is `writeOnly` and `x-sensitive`, its `Debug` names the keys and never a value, and wiping it zeroes both. An account's `settings` may hold a secret too: the `Debug` of `AccountGrant`, `AccountRef`, `LoginRequest` and `LoginOutcome` names the settings, and a request's `inputs`, and shows no value (`StandardSettings` shows no address), and a provider puts none in a log or an error.
 
 ```rust
 pub const HARNESS_LOGIN: &str = "harness-login";   // every catalog lists it: nothing handed over, nothing cleared
@@ -390,7 +390,8 @@ impl<'a> AccountStandards<'a> {
 EndpointSlot::new(purpose).key(k).default_url(u)
 #[non_exhaustive] pub struct LoginMethodInfo { pub id: String, pub title: String, pub description: String, pub produces: String,
     pub inputs: Value, pub steps: Vec<String> /* OPEN_URL USER_CODE ASK PASTE_CODE */, pub remote: bool }
-#[non_exhaustive] pub struct LoginRequest { pub method: String, pub inputs: Value, pub state_dir: String, pub timeout_ms: u64 /* DEFAULT_LOGIN_TIMEOUT_MS: 600000 */ }
+#[non_exhaustive] pub struct LoginRequest { pub method: String, pub inputs: Value, pub settings: Value, pub state_dir: String, pub timeout_ms: u64 /* DEFAULT_LOGIN_TIMEOUT_MS: 600000 */ }
+LoginRequest::new(method, state_dir);  .inputs(v) .settings(v) .timeout_ms(n)   // settings: those of the account signed in again, as AccountGrant::settings; an empty object (or absent) for a first sign-in that has none
 #[non_exhaustive] pub struct LoginOutcome { pub kind: String, pub settings: Value, pub credentials: Secret<Credentials>,
     pub label: Option<String>, pub expires_at: Option<String>, pub checked: bool }
 #[non_exhaustive] pub struct RenewRequest { pub account: AccountGrant }

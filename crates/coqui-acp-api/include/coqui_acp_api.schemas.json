@@ -3551,6 +3551,10 @@
         "description": "The answers to the method's `inputs` schema.",
         "default": {}
       },
+      "settings": {
+        "description": "The settings of the account being signed in again, as [`AccountGrant::settings`]: an object the produced kind's catalog schema accepts. Empty for a first sign-in that has none.",
+        "default": {}
+      },
       "state_dir": {
         "type": "string",
         "description": "A private directory where the harness runs, made by the host, where the CLI runs and writes what it signs in with. The host removes it however the login ended."

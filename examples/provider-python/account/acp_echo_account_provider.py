@@ -32,7 +32,7 @@ FILE_MAX = 1 << 20
 ACCOUNT_ID_MAX = 128
 
 #: The keys a request may have: one it does not declare is refused, never dropped.
-LOGIN_KEYS = {"method", "inputs", "state_dir", "timeout_ms"}
+LOGIN_KEYS = {"method", "inputs", "settings", "state_dir", "timeout_ms"}
 RENEW_KEYS = {"account"}
 WATCH_KEYS = {"account"}
 USAGE_KEYS = {"account", "environment"}
@@ -496,7 +496,8 @@ class EchoAccounts(provide.Provider, AccountProvider, display_name="Echo account
             cli.kill()
             if not ok:
                 raise result
-            return result
+            # A repeat sign-in keeps the account's own settings.
+            return dict(result, settings=asked.get("settings") or {})
         finally:
             if not started:
                 spawner.destroy()

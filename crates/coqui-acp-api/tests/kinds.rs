@@ -21,8 +21,8 @@ use coqui_acp_api::{
     ModelSpend, NAMES, NonDefault, NoticeKind, OpenUrl, ProcessExit, ProcessSpawnerVtable,
     RenewReport, RenewRequest, Requirement, SeedPoint, SessionExport, SessionImport, SessionQuery,
     SessionRecordFile, SignedInCheck, SignedInQuery, SignedInState, SpawnSpec,
-    SpawnedProcessVtable, SpawnerInfo, Spend, StartRequest, Takes, TerminalSize, UnknownKind,
-    UsageReport, UsageSupport, WatchRequest,
+    SpawnedProcessVtable, SpawnerInfo, Spend, StandardSettings, StartRequest, Takes, TerminalSize,
+    UnknownKind, UsageReport, UsageSupport, WatchRequest,
 };
 use guatiao_serde::Serializable;
 use serde_json::Value as Json;
@@ -510,7 +510,7 @@ fn every_models_keys_are_pinned() {
         ),
         (
             "LoginRequest",
-            &["inputs", "method", "state_dir", "timeout_ms"],
+            &["inputs", "method", "settings", "state_dir", "timeout_ms"],
             &["method", "state_dir"],
         ),
         (
@@ -760,6 +760,49 @@ fn every_credential_is_marked_sensitive() {
     let shown = format!("{grant:?} {:?}", grant.credentials.expose());
     assert!(!shown.contains("do-not-print-me"), "{shown}");
     assert!(shown.contains("api_key"), "{shown}");
+}
+
+/// An account's settings may hold a secret: the `Debug` of everything that carries them names them
+/// and shows no value.
+#[test]
+fn no_debug_text_holds_a_settings_value() {
+    let mut settings = Map::new();
+    settings.set("base_url", "https://host.example/?key=do-not-print-me");
+    let settings = Value::from(settings);
+    let grant = AccountGrant::new("account-1", "kind").settings(settings.clone());
+    let request = LoginRequest::new("method", "/tmp/login").settings(settings.clone());
+    let mut outcome = LoginOutcome::new("kind", Credentials::new());
+    outcome.settings = settings;
+    for shown in [
+        format!("{grant:?}"),
+        format!("{:?}", grant.reference()),
+        format!("{request:?}"),
+        format!("{outcome:?}"),
+    ] {
+        assert!(!shown.contains("do-not-print-me"), "{shown}");
+        assert!(shown.contains("base_url"), "{shown}");
+    }
+    let shown = format!(
+        "{:?}",
+        AccountGrant::new("account-1", "kind").settings(Value::from("do-not-print-me"))
+    );
+    assert!(!shown.contains("do-not-print-me"), "{shown}");
+    let mut applied = StandardSettings::default();
+    applied.base_url = Some("https://host.example/?key=do-not-print-me".into());
+    let shown = format!("{applied:?}");
+    assert!(!shown.contains("do-not-print-me"), "{shown}");
+}
+
+/// The answers to a sign-in may hold a password: the `Debug` of the request names them and shows no
+/// value.
+#[test]
+fn no_debug_text_holds_a_sign_ins_answers() {
+    let mut inputs = Map::new();
+    inputs.set("password", "do-not-print-me");
+    let request = LoginRequest::new("password", "/tmp/login").inputs(Value::from(inputs));
+    let shown = format!("{request:?}");
+    assert!(!shown.contains("do-not-print-me"), "{shown}");
+    assert!(shown.contains("\"password\""), "{shown}");
 }
 
 /// A grant and a catalog read back as they were written, credentials included.
