@@ -369,8 +369,9 @@ impl SessionRecorder {
         }
     }
 
-    /// The client answered a request of the agent: only a permission is recorded.
-    fn answer_sent(&mut self, id: &str, object: &serde_json::Map<String, Value>, stamp: Stamp) {
+    /// The client answered a request of the agent: only a permission is recorded, its line keeping the
+    /// response's `_meta`.
+    fn answer_sent(&mut self, id: &str, object: &serde_json::Map<String, Value>, mut stamp: Stamp) {
         let Some(call_id) = self.asked.remove(id) else {
             return;
         };
@@ -380,12 +381,20 @@ impl SessionRecorder {
             .filter(|outcome| outcome.is_object())
             .cloned()
             .unwrap_or_else(|| json!({"outcome": "cancelled"}));
-        let line = Line::new(Body::PermissionAnswer {
+        stamp.meta = object
+            .get("result")
+            .and_then(|result| result.get("_meta"))
+            .filter(|meta| meta.is_object())
+            .cloned();
+        let body = Body::PermissionAnswer {
             tool_call_id: call_id.clone(),
             outcome: outcome.clone(),
-        });
-        if !self.fits(&line) {
-            // The request stays unanswered, which the format reads as cancelled.
+        };
+        let mut line = Line::new(body.clone());
+        line.meta.clone_from(&stamp.meta);
+        // A `_meta` the line cannot hold is left out, so the answer is not lost with it. With no line
+        // at all the request stays unanswered, which the format reads as cancelled.
+        if !self.fits(&line) && (stamp.meta.take().is_none() || !self.fits(&Line::new(body))) {
             return;
         }
         self.recorder.permission_answer(call_id, outcome, stamp);

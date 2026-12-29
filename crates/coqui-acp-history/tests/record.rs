@@ -247,6 +247,61 @@ fn a_cancel_and_a_permission_are_recorded_in_their_turn() {
     );
 }
 
+/// A turn with one permission request, answered `allow` with `meta` as the response's `_meta`.
+fn answered_with_meta(mut rec: SessionRecorder, meta: &Value) -> SessionRecorder {
+    open(&mut rec, 1);
+    prompt(&mut rec, 2, "delete it");
+    received(
+        &mut rec,
+        json!({"jsonrpc": "2.0", "id": 90, "method": "session/request_permission",
+            "params": {"sessionId": SESSION, "toolCall": {"toolCallId": "t9"},
+                "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}]}}),
+    );
+    sent(
+        &mut rec,
+        json!({"jsonrpc": "2.0", "id": 90,
+            "result": {"outcome": {"outcome": "selected", "optionId": "allow"}, "_meta": meta}}),
+    );
+    stop(&mut rec, 2, "end_turn");
+    rec
+}
+
+fn allowed() -> Body {
+    Body::PermissionAnswer {
+        tool_call_id: "t9".into(),
+        outcome: json!({"outcome": "selected", "optionId": "allow"}),
+    }
+}
+
+#[test]
+fn a_permission_answers_meta_is_kept_on_its_line_and_is_no_part_of_the_conversation() {
+    let meta = json!({"example.org/how": {"by": "a person"}});
+    let doc = answered_with_meta(recorder(), &meta).finish().unwrap();
+    assert_eq!(doc.lines[2].body, allowed());
+    assert_eq!(doc.lines[2].meta, Some(meta));
+
+    let again: Document = doc.to_string().unwrap().parse().unwrap();
+    assert_eq!(again.lines, doc.lines);
+    let shown = format!("{:?}", Conversation::of(&again, true).items);
+    assert!(!shown.contains("a person"), "{shown}");
+}
+
+#[test]
+fn a_meta_the_line_cannot_hold_is_left_out_and_the_answer_stays() {
+    let doc = answered_with_meta(recorder(), &json!("not an object"))
+        .finish()
+        .unwrap();
+    assert_eq!(doc.lines[2].body, allowed());
+    assert_eq!(doc.lines[2].meta, None);
+
+    let long = json!({"example.org/how": "x".repeat(1000)});
+    let rec = answered_with_meta(recorder().max_line_bytes(600), &long);
+    assert_eq!(rec.skipped(), 1);
+    let doc = rec.finish().unwrap();
+    assert_eq!(doc.lines[2].body, allowed());
+    assert_eq!(doc.lines[2].meta, None);
+}
+
 #[test]
 fn a_failed_prompt_ends_its_turn_with_the_error_and_a_turn_cut_short_stays_open() {
     let mut rec = recorder();
