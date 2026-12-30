@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     path needs `followsAlso: (address) => ...`. An address with `file:`, a backslash or a user name never reaches it, and is shown instead.
   - A link to a file of this computer: `onFile: (context, path, label)`. A stranger wrote the path: check that it is a file in a folder the app means to show, and never run it.
   - A table is copied with a tab between its cells and a line for each row, where each cell had a line of its own.
+  - `AgentMarkdown(opensLinks: false)`: the addresses of a text can be read and copied, and never opened.
   - A message on a page that stands still can be selected at once. A widget test that drags right after one `pump` needs `pumpAndSettle`.
   - A dialog of the app's own that shows an address before it is opened: `openAddress(context, uri, trusted: hosts)` of `package:caney/shell.dart`.
   - Tests that look for the words of a message: `find.text(..., findRichText: true)`.

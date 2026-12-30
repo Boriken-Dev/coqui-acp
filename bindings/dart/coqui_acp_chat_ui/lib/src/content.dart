@@ -22,6 +22,7 @@ class AgentMarkdown extends StatelessWidget {
     this.onTapLink,
     this.followsAlso,
     this.onFile,
+    this.opensLinks = true,
     this.picture,
     this.code,
     this.words = const [],
@@ -41,6 +42,10 @@ class AgentMarkdown extends StatelessWidget {
   /// What a press on a link to a file of this computer does, with its path; the address is only shown when null. A stranger wrote the
   /// path: check that it is a file in a folder the host means to show, and never run it.
   final MarkdownFilePress? onFile;
+
+  /// False for a text whose addresses may be read and copied but never opened, however the link is pressed: [onTapLink] is then
+  /// called for [words] and what [followsAlso] takes only. A [picture] that fetches an address the text names still sends it out.
+  final bool opensLinks;
 
   /// Draws a picture by the host's leave; null, or null answered, leaves its words.
   final MarkdownPicture? picture;
@@ -82,6 +87,7 @@ class AgentMarkdown extends StatelessWidget {
           onLink: onTapLink,
           followsAlso: followsAlso,
           onFile: onFile,
+          opensLinks: opensLinks,
           picture: picture,
           code: code,
           words: words,

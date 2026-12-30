@@ -221,6 +221,33 @@ void main() {
       expect([...opened, ...followed], isEmpty);
     });
 
+    testWidgets('opensLinks false offers no way to open an address, and still follows words', (tester) async {
+      final followed = <String>[];
+      Future<void> show(bool opens) => tester.pumpWidget(KeyedSubtree(key: UniqueKey(), child: host(AgentMarkdown(
+        text: '[out](https://example.org/x) and M-7',
+        opensLinks: opens,
+        onTapLink: (context, address, label) => followed.add(address),
+        words: [MarkdownWords(pattern: RegExp('M-7'), address: (match) => 'app:/${match[0]}')],
+      ))));
+      for (final held in [false, true]) {
+        await show(false);
+        await (held ? tester.longPressAt(_at(tester, 'out')) : tester.tapAt(_at(tester, 'out')));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(_asked).textSpan!.toPlainText(includeSemanticsLabels: false), 'https://example.org/x');
+        expect(find.text('Copy the address'), findsOneWidget);
+        expect(find.text('Open'), findsNothing);
+      }
+      expect(followed, isEmpty);
+      await show(false);
+      await tester.tapAt(_at(tester, 'M-7'));
+      await tester.pumpAndSettle();
+      expect(followed, ['app:/M-7']);
+      await show(true);
+      await tester.longPressAt(_at(tester, 'out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open'), findsOneWidget);
+    });
+
     testWidgets('a press goes to the link that was under it when the text grows, with the callback of now', (tester) async {
       final followed = <String>[];
       const text = 'x [one] and [two](https://safe.example/)';
