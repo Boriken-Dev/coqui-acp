@@ -66,8 +66,11 @@ pub struct HookSettings {
     pub wait: Duration,
     /// The largest request body the listener reads, in bytes; a larger one is refused. Default 1 MiB.
     pub max_body: usize,
-    /// How long a connection may take to send its request. Default 5 s.
+    /// How long a connection may send nothing before it is given up. Default 5 s.
     pub read_timeout: Duration,
+    /// How long a connection may take for its whole request, counted from when it was accepted; past it the connection is closed
+    /// and its place is free. Default 10 s, which is as long as Claude Code waits for a hook's answer.
+    pub request_timeout: Duration,
     /// The connections the listener serves at once; another is closed unanswered. Default 16.
     pub max_connections: usize,
     /// What else the plugin carries besides its hooks. Default nothing.
@@ -170,6 +173,7 @@ impl HookSettings {
             wait: Duration::from_millis(500),
             max_body: 1024 * 1024,
             read_timeout: Duration::from_secs(5),
+            request_timeout: Duration::from_secs(10),
             max_connections: 16,
             content: PluginContent {
                 delegate_skill: false,
@@ -584,6 +588,7 @@ impl HookReceiver {
                         return;
                     }
                     let Ok(stream) = stream else { continue };
+                    let accepted = Instant::now();
                     if served.fetch_add(1, Ordering::SeqCst) >= settings.max_connections {
                         served.fetch_sub(1, Ordering::SeqCst);
                         continue;
@@ -597,7 +602,7 @@ impl HookReceiver {
                     let spawned = thread::Builder::new()
                         .name("coqui-acp-claude-hook".into())
                         .spawn(move || {
-                            let _ = serve(stream, &secret, &settings, &handler);
+                            let _ = serve(stream, accepted, &secret, &settings, &handler);
                             served.fetch_sub(1, Ordering::SeqCst);
                         });
                     if spawned.is_err() {
@@ -636,13 +641,18 @@ impl Drop for HookReceiver {
 
 /// Answers one request; the handler is told only of one with the right secret and a body that is a JSON object.
 fn serve(
-    mut stream: TcpStream,
+    stream: TcpStream,
+    accepted: Instant,
     token: &str,
     settings: &HookSettings,
     handler: &Handler,
 ) -> io::Result<()> {
-    stream.set_read_timeout(Some(settings.read_timeout))?;
-    stream.set_write_timeout(Some(settings.read_timeout))?;
+    let mut stream = Timed {
+        stream,
+        accepted,
+        pause: settings.read_timeout,
+        whole: settings.request_timeout,
+    };
     let status = match read_request(&mut stream, settings.max_body) {
         Err(status) => status,
         Ok((request, body)) => {
@@ -662,12 +672,35 @@ fn serve(
         }
     };
     let body = "{}";
-    write!(
-        stream,
+    let answer = format!(
         "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()
-    )?;
-    stream.flush()
+    );
+    // The answer fits the socket's own buffer, so a client that reads nothing does not hold this up.
+    stream
+        .stream
+        .set_write_timeout(Some(settings.read_timeout))?;
+    stream.stream.write_all(answer.as_bytes())
+}
+
+/// A connection whose reads end when it has been silent for `pause`, or when `whole` has passed since it was accepted.
+struct Timed {
+    stream: TcpStream,
+    accepted: Instant,
+    pause: Duration,
+    whole: Duration,
+}
+
+impl Read for Timed {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let left = self
+            .whole
+            .checked_sub(self.accepted.elapsed())
+            .filter(|left| !left.is_zero())
+            .ok_or(io::ErrorKind::TimedOut)?;
+        self.stream.set_read_timeout(Some(left.min(self.pause)))?;
+        self.stream.read(buffer)
+    }
 }
 
 struct Request {
@@ -678,7 +711,7 @@ struct Request {
 
 /// Reads the request line, the headers and a body of `content-length` bytes, no more than `max_body`.
 fn read_request(
-    stream: &mut TcpStream,
+    stream: &mut impl Read,
     max_body: usize,
 ) -> Result<(Request, Vec<u8>), &'static str> {
     const MAX_HEAD: usize = 16 * 1024;
@@ -922,6 +955,75 @@ mod tests {
         let receiver = HookReceiver::start(&settings, |_| panic!("told")).unwrap();
         let big = format!(r#"{{"hook_event_name":"X","pad":"{}"}}"#, "a".repeat(200));
         assert!(post(&receiver, receiver.token(), &big).starts_with("HTTP/1.1 413"));
+    }
+
+    /// Posts a small event; whether it was answered.
+    fn answered(receiver: &HookReceiver) -> bool {
+        let Ok(mut stream) = TcpStream::connect(receiver.address) else {
+            return false;
+        };
+        let body = r#"{"hook_event_name":"Other"}"#;
+        let request = format!(
+            "POST /hook HTTP/1.1\r\nX-Coqui-Token: {}\r\ncontent-length: {}\r\n\r\n{body}",
+            receiver.token(),
+            body.len()
+        );
+        let mut answer = String::new();
+        stream.write_all(request.as_bytes()).is_ok()
+            && stream.read_to_string(&mut answer).is_ok()
+            && answer.starts_with("HTTP/1.1 200 OK")
+    }
+
+    #[test]
+    fn slow_senders_hold_their_places_no_longer_than_the_requests_deadline() {
+        let mut settings = HookSettings::new();
+        settings.max_connections = 4;
+        settings.request_timeout = Duration::from_secs(2);
+        let receiver = HookReceiver::start(&settings, |_| {}).unwrap();
+        let over = Arc::new(AtomicBool::new(false));
+        let began = Instant::now();
+        let slow: Vec<_> = (0..settings.max_connections)
+            .map(|at| {
+                let mut stream = TcpStream::connect(receiver.address).unwrap();
+                // Half of them are slow in their headers, half in their body.
+                let start = if at % 2 == 0 {
+                    "POST /hook HTTP/1.1\r\nx-slow: "
+                } else {
+                    "POST /hook HTTP/1.1\r\ncontent-length: 100000\r\n\r\n"
+                };
+                stream.write_all(start.as_bytes()).unwrap();
+                let over = Arc::clone(&over);
+                thread::spawn(move || {
+                    while !over.load(Ordering::SeqCst) && stream.write_all(b"a").is_ok() {
+                        thread::sleep(Duration::from_millis(50));
+                    }
+                })
+            })
+            .collect();
+        assert!(!answered(&receiver), "every place is held");
+        while !answered(&receiver) {
+            assert!(
+                began.elapsed() < Duration::from_secs(8),
+                "the places are never free again"
+            );
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(began.elapsed() >= settings.request_timeout);
+        over.store(true, Ordering::SeqCst);
+        for each in slow {
+            each.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_request_deadline_of_any_length_is_taken() {
+        let mut settings = HookSettings::new();
+        settings.request_timeout = Duration::MAX;
+        let receiver = HookReceiver::start(&settings, |_| {}).unwrap();
+        assert!(answered(&receiver));
+        settings.request_timeout = Duration::ZERO;
+        let receiver = HookReceiver::start(&settings, |_| panic!("told")).unwrap();
+        assert!(!answered(&receiver));
     }
 
     #[test]
