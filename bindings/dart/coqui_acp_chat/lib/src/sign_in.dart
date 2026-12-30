@@ -156,8 +156,9 @@ class SignIn extends ChatNotifier {
     notifyListeners();
   }
 
-  /// The connection is back: [said] and [page] are all the far side holds now, in place of what was held here. A form it still
-  /// asks is asked again with [ask].
+  /// [said] and [page] are all the far side holds now, in place of what was held here, as after a connection comes back. A form
+  /// that was waiting is withdrawn, its [ask] completing with null: one the far side still asks is asked again with [ask], after
+  /// this.
   void restore({required Iterable<String> said, SignInPage? page}) {
     if (!running) return;
     final lines = said.toList();
@@ -166,6 +167,7 @@ class SignIn extends ChatNotifier {
       ..addAll(lines.skip(lines.length > maxSaid ? lines.length - maxSaid : 0));
     _page = page;
     _linked = true;
+    _withdraw();
     notifyListeners();
   }
 

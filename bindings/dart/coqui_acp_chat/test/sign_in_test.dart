@@ -227,6 +227,16 @@ void main() {
     expect(signIn.account, 'work account');
   });
 
+  test('a restore withdraws a form that no ask follows', () async {
+    final signIn = begun(FarHost());
+    const form = SecretAsk();
+    final reply = signIn.ask(form);
+    signIn.restore(said: const ['The code was given up']);
+    expect(signIn.asking, isNull);
+    expect(signIn.answer(form, 'typed'), isFalse);
+    expect(await reply, isNull);
+  });
+
   test('a sign-in that ends while the link is down is ended', () {
     final host = FarHost();
     final signIn = begun(host);

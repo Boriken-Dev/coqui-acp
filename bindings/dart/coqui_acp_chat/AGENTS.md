@@ -120,7 +120,8 @@ Adding an account and signing in again, as models and state. The screens are `co
   `running`, `done`, `failed`, `cancelled`), `running`, `account`, `problem`, `linked`.
   - The application: `say(line)`, `showPage(page)`, `ask<R>(ask) -> Future<R?>` (null: no answer will come, so send none: cancelled,
     ended, link lost, or another form took its place), `done([account])`, `fail(why)`, `lost()` (the link dropped: the form
-    waiting is withdrawn), `restore(said:, page:)` (the link is back: these replace what was held; ask a form still waiting again).
+    waiting is withdrawn), `restore(said:, page:)` (the whole state of the far side, as after the link is back: these replace what
+    was held and a form that was waiting is withdrawn, its `ask` completing with null; ask one still waiting again, after it).
   - A screen: `answer(ask, reply) -> bool`, `cancel()` (tells `onCancel` once). An answer is handed on and never kept.
   - Nothing changes once it has ended.
 - **`SignInFormAsk(title, schema)`**: a form whose values travel as they are (`Map<String, Object?>`), so no secret is asked by it.
