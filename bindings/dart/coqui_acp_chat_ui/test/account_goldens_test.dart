@@ -47,6 +47,17 @@ void main() {
       await looks('sealed');
     });
 
+    testWidgets('an unsealed form, $width', (tester) async {
+      final host = FakeHost();
+      final signIn = host.running('work');
+      await openDialog(tester, host, size: size, signIn: signIn, options: _options);
+      signIn.ask(unsealed);
+      await frames(tester);
+      await tester.enterText(find.byKey(const ValueKey('secret-code')), 'WXYZ-1234');
+      await frames(tester);
+      await looks('unsealed');
+    });
+
     testWidgets('a sign-in that failed, $width', (tester) async {
       final host = FakeHost();
       final signIn = host.running('work');

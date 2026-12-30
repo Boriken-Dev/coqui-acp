@@ -61,11 +61,36 @@ final catalogs = <String, AccountCatalog>{
   }),
 };
 
+/// A provider that cannot be used now, and one whose first two methods cannot.
+final gone = AccountProviderInfo.fromJson({'id': 'gone', 'title': 'Gone', 'unavailable': 'Not set up on this host'})!;
+final delta = AccountCatalog.fromJson({
+  'provider': 'alpha',
+  'logins': [
+    {'id': 'browser', 'title': 'In the browser', 'produces': 'subscription', 'unavailable': 'No browser on this host'},
+    {'id': 'device', 'title': 'Device code', 'produces': 'subscription', 'steps': ['open_url', 'user_code'], 'remote': true, 'unavailable': 'Turned off'},
+    {'id': 'key', 'title': 'API key', 'produces': 'subscription', 'remote': true},
+  ],
+});
+
+/// The unsealed form of a code, with a field that is no secret beside it.
+const unsealed = UnsealedSignInAsk(
+  title: 'The code from the page',
+  destination: 'It goes to your gateway, which seals it.',
+  schema: {
+    'type': 'object',
+    'properties': {
+      'label': {'type': 'string', 'title': 'Label'},
+      'code': {'type': 'string', 'title': 'Code', 'writeOnly': true, 'default': 'held-by-the-far-side'},
+    },
+    'required': ['code'],
+  },
+);
+
 /// What the sealed form needs, for an application called Notes.
 SecretCardEnvironment appEnvironment() =>
     SecretCardEnvironment(prover: frontend, verifier: frontendChecks(), expected: hostProver.id, host: 'Notes', now: () => now);
 
-typedef Began = ({String provider, String name, String? method, Map<String, Object?> inputs, bool again});
+typedef Began = ({String provider, String name, String? method, Map<String, Object?> inputs, bool again, String? key});
 
 final class FakeHost implements SignInHost {
   FakeHost({this.keepsSignIns = true, this.listed = const [alpha, beta]});
@@ -74,6 +99,9 @@ final class FakeHost implements SignInHost {
   bool keepsSignIns;
   List<AccountProviderInfo> listed;
   Object? providersFail, catalogFail, beginFail;
+
+  /// Catalogs of this host's own, over [catalogs].
+  final Map<String, AccountCatalog> own = {};
 
   /// Held catalogs: a request waits until this completes.
   Future<void>? hold;
@@ -91,19 +119,19 @@ final class FakeHost implements SignInHost {
   Future<AccountCatalog> catalog(String provider) async {
     await hold;
     if (catalogFail case final error?) throw error;
-    return catalogs[provider] ?? AccountCatalog(provider: provider);
+    return own[provider] ?? catalogs[provider] ?? AccountCatalog(provider: provider);
   }
 
   @override
-  SignIn begin({required String provider, required String name, String? method, Map<String, Object?> inputs = const {}, bool again = false}) {
+  SignIn begin({required String provider, required String name, String? method, Map<String, Object?> inputs = const {}, bool again = false, String? key}) {
     if (beginFail case final error?) throw error;
-    began.add((provider: provider, name: name, method: method, inputs: inputs, again: again));
-    return running(name, provider: provider, method: method, again: again);
+    began.add((provider: provider, name: name, method: method, inputs: inputs, again: again, key: key));
+    return running(name, provider: provider, method: method, again: again, key: key);
   }
 
   /// A sign-in this host has under way.
-  SignIn running(String name, {String provider = 'alpha', String? method, bool again = false}) {
-    final signIn = SignIn(provider: provider, name: name, method: method, again: again, onCancel: () => cancelled.add(name));
+  SignIn running(String name, {String provider = 'alpha', String? method, bool again = false, String? key}) {
+    final signIn = SignIn(provider: provider, name: name, method: method, again: again, key: key, onCancel: () => cancelled.add(name));
     signIns.add(signIn);
     return signIn;
   }

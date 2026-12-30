@@ -92,6 +92,7 @@ class _SignInPanelState extends State<SignInPanel> {
         onReply: (reply) => widget.signIn.answer(ask, reply),
       ),
       SignInFormAsk() => _AskedForm(ask: ask, words: words, onSend: (values) => widget.signIn.answer(ask, values)),
+      UnsealedSignInAsk() => UnsealedForm(ask: ask, words: words, onSend: (reply) => widget.signIn.answer(ask, reply)),
       // Its own kind, with no widget for it: nothing to fill, and the dialog's Cancel ends the sign-in.
       _ => Text(words.secretNotSealed, key: const Key('sign-in-ask-unknown')),
     };

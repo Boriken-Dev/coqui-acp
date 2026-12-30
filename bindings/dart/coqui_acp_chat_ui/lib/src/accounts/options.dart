@@ -27,10 +27,14 @@ final class AccountDraft {
 
 /// The account a person signs in to again.
 final class AccountAgain {
-  const AccountAgain({required this.provider, required this.name, this.kind});
+  const AccountAgain({required this.provider, required this.name, this.kind, this.key});
 
   /// The account provider it is of, and its name.
   final String provider, name;
+
+  /// The application's own mark of the account. A sign-in under way is this account's when its [SignIn.key] is the same; where
+  /// either has none, when its provider and name are.
+  final String? key;
 
   /// Its kind: only the methods that produce it are offered. Every method is, when null.
   final String? kind;

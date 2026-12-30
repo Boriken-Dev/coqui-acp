@@ -176,8 +176,11 @@ await showAccountDialog(context, host: myHost, signIn: running);                
     the sign-in. Sign-ins under way are listed first, each with Show.
   - `away` (the person is not at the machine the sign-in runs on; the app knows): a method without `remote` is shown, disabled,
     with why, and `AccountCatalog.preferred` is chosen. At that machine none is chosen.
-  - `again`: only methods producing `kind`, the first chosen; with `method` usable and asking nothing first it begins at once;
-    one under way for that provider and name is shown instead.
+  - `unavailable` (a provider's or a method's reason): shown greyed with the reason, which a screen reader hears, cannot be
+    chosen and never is by default, though `provider` or `method` names it. With no provider usable, each is listed with why.
+  - `again` (`AccountAgain({provider, name, kind, key})`): only methods producing `kind`, the first chosen; with `method` usable and asking nothing first it begins at once;
+    one under way for that account is shown instead: the one whose `SignIn.key` is `again.key`, or, where either has no key,
+    whose provider and name are these. `begin` is given the `key`.
   - Leaving: Cancel on a running sign-in cancels it; "Finish later" only when `keepsSignIns`. Escape, Back and a press outside
     do nothing while one runs that is not kept, and ask "Discard?" over something written. A dialog that leaves the tree while a
     sign-in runs that is not kept cancels it.
@@ -188,7 +191,10 @@ await showAccountDialog(context, host: myHost, signIn: running);                
   It does not scroll and has no leaving buttons.
 - **A sign-in's form**: `SealedSignInAsk(AcpSecretRequestParams, SecretCardEnvironment)` (a `SignInAsk<AcpSecretRequestReply>`,
   drawn as `SecretRequestCard`; the application sends the reply to its host, and on null an `AcpSecretCancelled` or nothing, as
-  its host takes); `SignInFormAsk` (the schema's form; one with a secret field is not drawn).
+  its host takes); `SignInFormAsk` (the schema's form; one with a secret field is not drawn); `UnsealedSignInAsk` (title, the
+  `destination` line, then the schema's fields with each secret one hidden as `SecretRequestCard`'s are, with no default; a
+  secret picked from options cannot be hidden, so it is not asked. Send answers with `UnsealedSignInReply(plain, secret)`; the
+  fields are emptied when it is sent, when the sign-in is cancelled and when another ask takes its place).
 - `AccountOptions({words, providerIcon, methodIcon, standardTitle, suggestName, taken, more, inputs, ask})`, each optional:
   `providerIcon(context, provider)` and `methodIcon(context, provider, method)` are widgets (none are drawn without them: the
   package names no service); `standardTitle(id)` words a kind's `provides`; `suggestName(provider)` starts a name (the id,
@@ -199,7 +205,8 @@ await showAccountDialog(context, host: myHost, signIn: running);                
 - **Words**: `AccountWords` (English) and `SpanishAccountWords`, chosen by the app's locale unless `words` is given; extend
   either to replace any. Its `fields` are a `FieldWords` and its `secret` a `SecretWords` (also `SecretRequestCard(words:)`).
   The words of caney's dialogs come from the app's `ShellWordsScope`.
-- Keys for tests: `account-dialog`, `account-provider`, `account-name`, `login-method <id>`, `under-way <name>`,
+- Keys for tests: `account-dialog`, `account-provider`, `unavailable-provider <id>`, `account-name`, `login-method <id>`,
+  `under-way <name>`, `sign-in-destination`, `secret-<field>` and `question-<field>` (a sign-in's fields),
   `account-more`, `account-start`, `account-cancel`, `account-back`, `account-later`, `account-done`, `sign-in-page`,
   `sign-in-url`, `sign-in-code`, `sign-in-copy-url`, `sign-in-copy-code`, `sign-in-open`, `sign-in-disconnected`,
   `sign-in-done`, `sign-in-failed`, `sign-in-cancelled`, `sign-in-form-send`.

@@ -25,23 +25,52 @@ class DemoAccounts implements SignInHost {
         steps: [LoginMethodInfo.openUrl, LoginMethodInfo.userCode],
         remote: true,
       ),
+      LoginMethodInfo(
+        id: 'code',
+        title: 'Paste a code',
+        description: 'A code from a page, typed here.',
+        produces: 'subscription',
+        steps: [LoginMethodInfo.openUrl, LoginMethodInfo.ask],
+        remote: true,
+      ),
     ],
   );
 
   @override
-  SignIn begin({required String provider, required String name, String? method, Map<String, Object?> inputs = const {}, bool again = false}) {
-    late final Timer page, end;
-    final signIn = SignIn(provider: provider, name: name, method: method, again: again, onCancel: () {
-      page.cancel();
-      end.cancel();
+  SignIn begin({required String provider, required String name, String? method, Map<String, Object?> inputs = const {}, bool again = false, String? key}) {
+    Timer? page, end;
+    final signIn = SignIn(provider: provider, name: name, method: method, again: again, key: key, onCancel: () {
+      page?.cancel();
+      end?.cancel();
     });
     _signIns.add(signIn);
+    if (method == 'code') {
+      unawaited(_askCode(signIn));
+      return signIn;
+    }
     page = Timer(const Duration(seconds: 1), () {
       signIn.say('Waiting for you to confirm the code.');
       signIn.showPage(SignInPage(url: 'https://example.com/device', userCode: 'DEMO-1234', expiresAt: DateTime.now().add(const Duration(minutes: 10))));
     });
     end = Timer(const Duration(seconds: 12), signIn.done);
     return signIn;
+  }
+
+  /// A code asked unsealed, as by an application whose far side seals it itself.
+  Future<void> _askCode(SignIn signIn) async {
+    signIn.showPage(const SignInPage(url: 'https://example.com/code'));
+    final reply = await signIn.ask(const UnsealedSignInAsk(
+      title: 'The code from the page',
+      destination: 'It goes to this example, which keeps nothing.',
+      schema: {
+        'type': 'object',
+        'properties': {
+          'code': {'type': 'string', 'title': 'Code', 'writeOnly': true},
+        },
+        'required': ['code'],
+      },
+    ));
+    if (reply != null) signIn.done();
   }
 
   @override

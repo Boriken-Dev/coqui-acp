@@ -37,6 +37,7 @@ final class FarHost implements SignInHost {
     String? method,
     Map<String, Object?> inputs = const {},
     bool again = false,
+    String? key,
   }) {
     began.add({
       'provider': provider,
@@ -50,6 +51,7 @@ final class FarHost implements SignInHost {
       name: name,
       method: method,
       again: again,
+      key: key,
       onCancel: () => cancelled.add(name),
     );
     held.add(signIn);

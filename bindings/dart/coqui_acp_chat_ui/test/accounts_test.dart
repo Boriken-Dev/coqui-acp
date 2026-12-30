@@ -33,7 +33,7 @@ void main() {
         await press(tester, 'login-method browser');
         expect(enabled(tester, 'account-start'), isTrue);
         await press(tester, 'account-start');
-        expect(host.began.single, (provider: 'alpha', name: 'alpha', method: 'browser', inputs: const <String, Object?>{}, again: false));
+        expect(host.began.single, (provider: 'alpha', name: 'alpha', method: 'browser', inputs: const <String, Object?>{}, again: false, key: null));
         expect(find.text('Waiting for the sign-in'), findsOneWidget);
       });
 
@@ -432,7 +432,7 @@ void main() {
         final host = FakeHost();
         const again = AccountAgain(provider: 'alpha', name: 'work', kind: 'subscription');
         await openDialog(tester, host, size: size, again: again, method: 'device');
-        expect(host.began.single, (provider: 'alpha', name: 'work', method: 'device', inputs: const <String, Object?>{}, again: true));
+        expect(host.began.single, (provider: 'alpha', name: 'work', method: 'device', inputs: const <String, Object?>{}, again: true, key: null));
         expect(find.text('Sign in to work'), findsOneWidget);
         host.signIns.single.done();
         await frames(tester);
@@ -503,6 +503,98 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(title), findsOneWidget, reason: locale);
     }
+  });
+
+  testWidgets('an unsealed ask hides the secret, says where it goes and is emptied', (tester) async {
+    final host = FakeHost();
+    final signIn = host.running('work');
+    await openDialog(tester, host, signIn: signIn);
+    TextEditingController field(String key) => tester.widget<TextField>(find.byKey(ValueKey(key))).controller!;
+
+    var reply = signIn.ask(unsealed);
+    await frames(tester);
+    expect(find.text('The code from the page'), findsOneWidget);
+    expect(find.text('It goes to your gateway, which seals it.'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('secret-code'))).obscureText, isTrue);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('question-label'))).obscureText, isFalse);
+    expect(field('secret-code').text, isEmpty, reason: 'a secret has no default');
+    expect(enabled(tester, 'sign-in-form-send'), isFalse);
+    await tester.enterText(find.byKey(const ValueKey('question-label')), 'laptop');
+    await tester.enterText(find.byKey(const ValueKey('secret-code')), 'sentinel-code');
+    await tester.pump();
+    var typed = field('secret-code');
+    await press(tester, 'sign-in-form-send');
+    final answered = (await reply)!;
+    expect(answered.plain, {'label': 'laptop'});
+    expect(answered.secret, {'code': 'sentinel-code'});
+    expect(typed.text, isEmpty, reason: 'emptied once sent');
+    final held = [
+      '$signIn',
+      '$answered',
+      ...signIn.said,
+      for (final each in tester.widgetList<Text>(find.byType(Text))) each.data ?? '',
+    ];
+    expect(held.any((each) => each.contains('sentinel')), isFalse);
+
+    // Replaced by another ask, then cancelled.
+    for (final leave in [() => signIn.ask(const SignInFormAsk(title: 'Which', schema: {})), signIn.cancel]) {
+      reply = signIn.ask(UnsealedSignInAsk(title: unsealed.title, destination: unsealed.destination, schema: unsealed.schema));
+      await frames(tester);
+      await tester.enterText(find.byKey(const ValueKey('secret-code')), 'sentinel-code');
+      await tester.pump();
+      typed = field('secret-code');
+      leave();
+      await frames(tester);
+      expect(await reply, isNull);
+      expect(typed.text, isEmpty);
+      expect(find.byKey(const ValueKey('secret-code')), findsNothing);
+    }
+  });
+
+  testWidgets('what cannot be used now is greyed with why, never chosen, and read out', (tester) async {
+    final reader = tester.ensureSemantics();
+    final host = FakeHost(listed: [gone, alpha])..own['alpha'] = delta;
+    await openDialog(tester, host, provider: 'gone', away: true);
+    expect(tester.widget<DropdownButtonFormField<String>>(find.byKey(const Key('account-provider'))).initialValue, 'alpha');
+    expect(_chosen(tester), isNull, reason: 'the code method cannot be used, so none is chosen for the person');
+    for (final (method, why) in [('browser', 'No browser on this host'), ('device', 'Turned off')]) {
+      expect(tester.widget<RadioListTile<String>>(find.byKey(Key('login-method $method'))).enabled, isFalse);
+      expect(find.bySemanticsLabel(RegExp(why)), findsOneWidget);
+      await press(tester, 'login-method $method');
+      expect(_chosen(tester), isNull);
+    }
+    await tester.tap(find.byKey(const Key('account-provider')));
+    await frames(tester);
+    expect(find.text('Not set up on this host'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Gone\nNot set up on this host')), findsOneWidget);
+    await tester.tap(find.text('Not set up on this host'));
+    await frames(tester);
+    expect(find.text('Not set up on this host'), findsOneWidget, reason: 'the list stays open: it cannot be chosen');
+    await _escape(tester);
+    await press(tester, 'account-cancel');
+
+    // With none that can be used, each says why and nothing is asked of the host's catalog.
+    await openDialog(tester, FakeHost(listed: [gone])..catalogFail = StateError('asked'));
+    expect(find.text('Not set up on this host'), findsOneWidget);
+    expect(find.textContaining('asked'), findsNothing);
+    expect(enabled(tester, 'account-start'), isFalse);
+    reader.dispose();
+  });
+
+  testWidgets('signing in again tells accounts of one name apart by their keys', (tester) async {
+    final host = FakeHost();
+    host.running('work', again: true, key: 'other').say('The other account');
+    const again = AccountAgain(provider: 'alpha', name: 'work', kind: 'subscription', key: 'mine');
+    await openDialog(tester, host, again: again, method: 'device');
+    expect(find.text('The other account'), findsNothing);
+    expect(host.began.single.key, 'mine');
+    await press(tester, 'account-later');
+
+    // Its own is found by the key, whatever it is called by now.
+    host.signIns.last.say('My account');
+    await openDialog(tester, host, again: const AccountAgain(provider: 'alpha', name: 'renamed', key: 'mine'));
+    expect(find.text('My account'), findsOneWidget);
+    expect(host.began, hasLength(1));
   });
 
   testWidgets('a method is chosen and begun from the keyboard', (tester) async {

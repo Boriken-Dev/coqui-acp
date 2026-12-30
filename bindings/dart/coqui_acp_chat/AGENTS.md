@@ -109,12 +109,15 @@ optionId:)` (`by` must be attached). Requests still waiting are not carried: rea
 Adding an account and signing in again, as models and state. The screens are `coqui_acp_chat_ui`'s `accounts.dart`.
 
 - **Models**, each with a `fromJson` of `coqui_acp_api`'s wire shape (null without an `id`; a key of the wrong type is as absent):
-  `AccountProviderInfo(id, title, description)`; `AccountKindInfo` (`settings`, `endpoints` of `AccountEndpoint(key, purpose,
+  `AccountProviderInfo(id, title, description, unavailable)`; `AccountKindInfo` (`settings`, `endpoints` of `AccountEndpoint(key, purpose,
   fallback)`, `rotates`, `historyPortable`, `stateDir`, `renews`, `notices`, `provides`, `key`, `modelEndpoint`);
   `LoginMethodInfo` (`id`, `title`, `description`, `produces` a kind id, `inputs` a schema, `inputFields`, `steps`: `openUrl`,
   `userCode`, `ask`, `pasteCode`; `remote`: it works when the person is not at the machine the sign-in runs on, false when the
-  host says nothing); `AccountCatalog(provider, kinds, logins)` with `kind(id)`, `login(id)`, `preferred(away:)`.
-- **`SignIn`** (extends `ChatNotifier`): `SignIn({required provider, required name, method, again = false, onCancel})`. Read whole
+  host says nothing; `unavailable`); `AccountCatalog(provider, kinds, logins)` with `kind(id)`, `login(id)`, `preferred(away:)`
+  (never one that is `unavailable`). `unavailable` is why a provider or a method cannot be used now, for a person to read; null
+  (absent or empty on the wire) when it can.
+- **`SignIn`** (extends `ChatNotifier`): `SignIn({required provider, required name, method, again = false, key, onCancel})`
+  (`key`: the application's own opaque mark of the account, where a provider and a name do not tell one from another). Read whole
   at any time: `said` (at most `maxSaid` 200 lines), `page` (`SignInPage(url, userCode, expiresAt)`;
   `SignInPage.fromJson(openUrl, now:)` counts `expires_ms` from `now`), `asking` (a `SignInAsk<R>`), `phase` (`SignInPhase`:
   `running`, `done`, `failed`, `cancelled`), `running`, `account`, `problem`, `linked`.
@@ -125,9 +128,16 @@ Adding an account and signing in again, as models and state. The screens are `co
   - A screen: `answer(ask, reply) -> bool`, `cancel()` (tells `onCancel` once). An answer is handed on and never kept.
   - Nothing changes once it has ended.
 - **`SignInFormAsk(title, schema)`**: a form whose values travel as they are (`Map<String, Object?>`), so no secret is asked by it.
+- **`UnsealedSignInAsk({required title, required schema, required destination})`** (a `SignInAsk<UnsealedSignInReply>`): a form
+  with secrets this application does not seal, for a far side that takes them over the person's own proven connection and seals
+  them itself. `destination` says where the values go and is always shown. A field marked `writeOnly`, `x-sensitive` or
+  `format: password` is a secret. `UnsealedSignInReply({plain, secret})`: `plain` (`Map<String, Object?>`) and `secret`
+  (`Map<String, String>`, as typed). `SignIn` hands the reply on and keeps none of it; the application keeps `secret` out of its
+  logs and errors. An application chooses this one; `SignInFormAsk` still takes no secret.
   An application's own kinds of form extend `SignInAsk<R>`.
 - **`SignInHost`** (the application implements): `providers()`, `catalog(provider)`, `begin({required provider, required name,
-  method, inputs, again}) -> SignIn` (answers at once; `inputs` hold no secret), `underWay() -> Future<List<SignIn>>`,
+  method, inputs, again, key}) -> SignIn` (answers at once; `inputs` hold no secret; `key` is the mark of the account signed in
+  to again, for the `SignIn`), `underWay() -> Future<List<SignIn>>`,
   `keepsSignIns` (false: leaving a sign-in's screen ends it).
 
 ## Content types and parsers

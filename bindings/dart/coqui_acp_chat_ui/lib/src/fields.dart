@@ -27,14 +27,44 @@ class FieldWords {
   String unsupported(String host, String type) => 'A question of a kind $host cannot show ($type), so it is left unanswered.';
 }
 
+/// The field a secret is typed into: masked, with no copy or cut (its menu holds Paste alone, for a code shown on a page), no
+/// suggestions and no autofill.
+TextField secretTextField({
+  required Key key,
+  required AcpField field,
+  required TextEditingController? controller,
+  required InputDecoration decoration,
+  required ValueChanged<String> onChanged,
+  List<TextInputFormatter>? inputFormatters,
+}) => TextField(
+  key: key,
+  controller: controller,
+  obscureText: true,
+  contextMenuBuilder: (context, state) {
+    final paste = [for (final item in state.contextMenuButtonItems) if (item.type == ContextMenuButtonType.paste) item];
+    return paste.isEmpty
+        ? const SizedBox.shrink()
+        : AdaptiveTextSelectionToolbar.buttonItems(anchors: state.contextMenuAnchors, buttonItems: paste);
+  },
+  enableSuggestions: false,
+  autocorrect: false,
+  enableIMEPersonalizedLearning: false,
+  autofillHints: null,
+  keyboardType: field is AcpNumberField ? TextInputType.numberWithOptions(decimal: !field.integer, signed: true) : TextInputType.visiblePassword,
+  decoration: decoration,
+  inputFormatters: inputFormatters,
+  onChanged: onChanged,
+);
+
 /// What a person has given the fields of one form. [clear] it when the form goes.
 class FieldsForm {
   /// What was given so far, by name; a field with no value is left out.
   final Map<String, Object> values = {};
   final Map<String, TextEditingController> _texts = {};
 
-  /// Starts at the values the schema gave as defaults.
+  /// Starts at the values the schema gave as defaults; called again, puts the fields back there.
   void start(List<AcpField> fields) {
+    values.clear();
     for (final field in fields) {
       final start = switch (field) {
         AcpTextField(:final defaultValue) => defaultValue,
@@ -46,10 +76,13 @@ class FieldsForm {
       };
       if (start != null) values[field.name] = start;
       if (field is AcpTextField || field is AcpNumberField) {
-        _texts[field.name] = TextEditingController(text: start == null ? '' : '$start');
+        (_texts[field.name] ??= TextEditingController()).text = start == null ? '' : '$start';
       }
     }
   }
+
+  /// What the text or number field [name] holds, as typed; null for a field of another kind.
+  TextEditingController? controllerOf(String name) => _texts[name];
 
   void clear() {
     for (final controller in _texts.values) {

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 
 import 'cards.dart' show plainText, shortLine;
 import 'entry.dart';
+import 'fields.dart';
 import 'look.dart';
 import 'renderers.dart';
 import 'secret_words.dart';
@@ -385,29 +386,15 @@ class _SecretRequestCardState extends State<SecretRequestCard> {
       title: _label(field, _words),
       description: _description(field),
       tag: _words.sealed,
-      control: TextField(
+      control: secretTextField(
         key: ValueKey('secret-${field.name}'),
+        field: field,
         controller: _texts[field.name],
-        obscureText: true,
-        // What is typed never leaves the field: an obscured field has no copy or cut, its menu holds Paste alone (a sign-in code
-        // is pasted from the page that showed it), and there are no suggestions or saved words.
-        contextMenuBuilder: (context, state) {
-          final paste = [for (final item in state.contextMenuButtonItems) if (item.type == ContextMenuButtonType.paste) item];
-          return paste.isEmpty
-              ? const SizedBox.shrink()
-              : AdaptiveTextSelectionToolbar.buttonItems(anchors: state.contextMenuAnchors, buttonItems: paste);
-        },
-        enableSuggestions: false,
-        autocorrect: false,
-        enableIMEPersonalizedLearning: false,
-        autofillHints: null,
-        keyboardType: field is AcpNumberField ? TextInputType.numberWithOptions(decimal: !field.integer, signed: true) : TextInputType.visiblePassword,
         decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
         onChanged: (_) => setState(() {}),
       ),
     );
   }
-
 
   Widget _plainField(AcpField field) {
     void set(Object? value) => setState(() => value == null ? _values.remove(field.name) : _values[field.name] = value);

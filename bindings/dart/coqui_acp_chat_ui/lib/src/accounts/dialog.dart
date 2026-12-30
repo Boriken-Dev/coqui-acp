@@ -134,7 +134,9 @@ class _AccountDialogState extends State<AccountDialog> {
     if (!mounted) return;
     final again = widget.again;
     if (again != null) {
-      final running = underWay.where((each) => each.running && each.provider == again.provider && each.name == again.name).firstOrNull;
+      bool same(SignIn each) =>
+          again.key != null && each.key != null ? each.key == again.key : each.provider == again.provider && each.name == again.name;
+      final running = underWay.where((each) => each.running && same(each)).firstOrNull;
       if (running != null) return setState(() => _watch(running));
     }
     final wanted = again?.provider ?? widget.provider;
@@ -142,11 +144,14 @@ class _AccountDialogState extends State<AccountDialog> {
     setState(() {
       _providers = providers;
       _underWay = underWay;
-      // An account of a provider the host no longer lists can still be asked how it signs in.
-      _provider = _first = again != null ? chosen ?? AccountProviderInfo(id: again.provider, title: again.provider) : chosen ?? providers.firstOrNull;
+      // An account of a provider the host no longer lists can still be asked how it signs in. Adding, one that cannot be used
+      // is not chosen.
+      _provider = _first = again != null
+          ? chosen ?? AccountProviderInfo(id: again.provider, title: again.provider)
+          : [?chosen, ...providers].where((each) => each.unavailable == null).firstOrNull;
       if (_provider != null && again == null) _suggest();
     });
-    if (_provider != null) unawaited(_loadCatalog());
+    if (_provider != null && _provider!.unavailable == null) unawaited(_loadCatalog());
   }
 
   Future<void> _loadCatalog() async {
@@ -165,7 +170,7 @@ class _AccountDialogState extends State<AccountDialog> {
       return;
     }
     if (!mounted || turn != _turn) return;
-    final offered = _offered(catalog).where(_reachable).toList();
+    final offered = _offered(catalog).where(_usable).toList();
     final wanted = offered.where((each) => each.id == widget.method).firstOrNull;
     setState(() {
       _catalog = catalog;
@@ -182,6 +187,8 @@ class _AccountDialogState extends State<AccountDialog> {
   }
 
   bool _reachable(LoginMethodInfo method) => !widget.away || method.remote;
+
+  bool _usable(LoginMethodInfo method) => method.unavailable == null && _reachable(method);
 
   bool _taken(String name) => (widget.options.taken?.call(name) ?? false) || _underWay.any((each) => each.running && each.name == name);
 
@@ -205,7 +212,7 @@ class _AccountDialogState extends State<AccountDialog> {
 
   bool get _canStart {
     final method = _chosen;
-    return method != null && _reachable(method) && _nameProblem == null;
+    return method != null && _usable(method) && _nameProblem == null;
   }
 
   void _start() {
@@ -226,7 +233,14 @@ class _AccountDialogState extends State<AccountDialog> {
   void _begin(LoginMethodInfo method, Map<String, Object?> inputs) {
     final again = widget.again;
     try {
-      final signIn = widget.host.begin(provider: _provider!.id, name: again?.name ?? _name.text, method: method.id, inputs: inputs, again: again != null);
+      final signIn = widget.host.begin(
+        provider: _provider!.id,
+        name: again?.name ?? _name.text,
+        method: method.id,
+        inputs: inputs,
+        again: again != null,
+        key: again?.key,
+      );
       setState(() {
         _asking = null;
         _problem = null;
@@ -318,33 +332,55 @@ class _AccountDialogState extends State<AccountDialog> {
       if (running.isNotEmpty) ...[
         Text(words.underWay, style: Theme.of(context).textTheme.labelLarge),
         for (final each in running)
-          ListTile(
-            key: Key('under-way ${each.name}'),
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: Text(words.signingIn(shortLine(each.name) ?? '')),
-            trailing: TextButton(onPressed: () => setState(() => _watch(each)), child: Text(words.show)),
+          // Two accounts may share a name, so the row's key by name is not what tells the rows apart.
+          KeyedSubtree(
+            key: ObjectKey(each),
+            child: ListTile(
+              key: Key('under-way ${each.name}'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(words.signingIn(shortLine(each.name) ?? '')),
+              trailing: TextButton(onPressed: () => setState(() => _watch(each)), child: Text(words.show)),
+            ),
           ),
         const Divider(),
         const SizedBox(height: 8),
       ],
-      if (provider == null)
-        Text(words.noProviders)
+      if (provider == null) ...[
+        if (providers.isEmpty) Text(words.noProviders),
+        // None can be used: each is listed with why.
+        for (final each in providers) _unavailableProvider(context, each),
+      ] else if (provider.unavailable != null)
+        _unavailableProvider(context, provider)
       else ...[
         if (again == null && providers.length > 1) ...[
           DropdownButtonFormField<String>(
             key: const Key('account-provider'),
             initialValue: provider.id,
             isExpanded: true,
+            // As high as its words: one that cannot be used says why under its title.
+            itemHeight: null,
+            selectedItemBuilder: (context) => [for (final each in providers) _providerTitle(context, each)],
             decoration: InputDecoration(labelText: words.provider, border: const OutlineInputBorder(), isDense: true),
             items: [
               for (final each in providers)
                 DropdownMenuItem(
                   value: each.id,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (widget.options.providerIcon?.call(context, each) case final icon?) ...[icon, const SizedBox(width: 8)],
-                    Flexible(child: Text(shortLine(each.title) ?? each.id, overflow: TextOverflow.ellipsis)),
-                  ]),
+                  enabled: each.unavailable == null,
+                  child: each.unavailable == null
+                      ? _providerTitle(context, each)
+                      : MergeSemantics(
+                          child: Semantics(
+                            enabled: false,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                DefaultTextStyle.merge(style: TextStyle(color: Theme.of(context).disabledColor), child: _providerTitle(context, each)),
+                                Text(plainText(each.unavailable!), style: _whyStyle(context)),
+                              ]),
+                            ),
+                          ),
+                        ),
                 ),
             ],
             onChanged: (id) {
@@ -394,6 +430,24 @@ class _AccountDialogState extends State<AccountDialog> {
     ]);
   }
 
+  Widget _providerTitle(BuildContext context, AccountProviderInfo provider) => Row(mainAxisSize: MainAxisSize.min, children: [
+    if (widget.options.providerIcon?.call(context, provider) case final icon?) ...[icon, const SizedBox(width: 8)],
+    Flexible(child: Text(shortLine(provider.title) ?? provider.id, overflow: TextOverflow.ellipsis)),
+  ]);
+
+  /// The words under something that cannot be chosen, saying why.
+  TextStyle? _whyStyle(BuildContext context) =>
+      Theme.of(context).textTheme.bodySmall?.copyWith(color: context.chatLook.muted, fontWeight: FontWeight.w600);
+
+  Widget _unavailableProvider(BuildContext context, AccountProviderInfo provider) => ListTile(
+    key: Key('unavailable-provider ${provider.id}'),
+    contentPadding: EdgeInsets.zero,
+    dense: true,
+    enabled: false,
+    title: _providerTitle(context, provider),
+    subtitle: provider.unavailable == null ? null : Text(plainText(provider.unavailable!), style: _whyStyle(context)),
+  );
+
   Widget _methods(BuildContext context, AccountProviderInfo provider, AccountWords words) {
     final title = shortLine(provider.title) ?? provider.id;
     if (_catalogProblem case final problem?) return _error(context, words.catalogFailed(title, problem), key: const Key('account-catalog-problem'));
@@ -422,14 +476,15 @@ class _AccountDialogState extends State<AccountDialog> {
       contentPadding: EdgeInsets.zero,
       dense: true,
       value: method.id,
-      enabled: reachable,
+      enabled: _usable(method),
       secondary: widget.options.methodIcon?.call(context, provider, method),
       title: Text(shortLine(method.title) ?? method.id),
       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (method.description.isNotEmpty) Text(plainText(method.description), style: small),
         if (standards.isNotEmpty) Text(words.supports(standards), style: small),
         for (final notice in kind?.notices ?? const <String>[]) Text(plainText(notice), style: small?.copyWith(color: theme.colorScheme.tertiary)),
-        if (!reachable) Text(words.notFromHere, style: small?.copyWith(fontWeight: FontWeight.w600)),
+        if (method.unavailable case final why?) Text(plainText(why), style: _whyStyle(context)),
+        if (!reachable) Text(words.notFromHere, style: _whyStyle(context)),
       ]),
     );
   }

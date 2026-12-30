@@ -38,13 +38,38 @@ abstract class SignInAsk<R> {
   const SignInAsk();
 }
 
-/// A form of fields that travel as they are: a title and the schema of the fields. A field a schema marks `writeOnly` or
-/// `x-sensitive` is not asked this way.
+/// A form of fields that travel as they are: a title and the schema of the fields. A field a schema marks `writeOnly`,
+/// `x-sensitive` or `format: password` is not asked this way.
 final class SignInFormAsk extends SignInAsk<Map<String, Object?>> {
   const SignInFormAsk({required this.title, required this.schema});
 
   final String title;
   final Map<String, Object?> schema;
+}
+
+/// A form whose secrets this application does not seal: the far side takes them over the person's own proven connection and
+/// seals them itself. A screen hides what is typed in the fields [schema] marks `writeOnly`, `x-sensitive` or
+/// `format: password`, and shows [destination], which says where the values go.
+final class UnsealedSignInAsk extends SignInAsk<UnsealedSignInReply> {
+  const UnsealedSignInAsk({
+    required this.title,
+    required this.schema,
+    required this.destination,
+  });
+
+  final String title, destination;
+  final Map<String, Object?> schema;
+}
+
+/// The answer to an [UnsealedSignInAsk].
+final class UnsealedSignInReply {
+  const UnsealedSignInReply({this.plain = const {}, this.secret = const {}});
+
+  /// The fields that are no secret.
+  final Map<String, Object?> plain;
+
+  /// The secret fields, as they were typed.
+  final Map<String, String> secret;
 }
 
 /// Where a sign-in stands.
@@ -61,6 +86,7 @@ class SignIn extends ChatNotifier {
     required this.name,
     this.method,
     this.again = false,
+    this.key,
     void Function()? onCancel,
   }) : _onCancel = onCancel;
 
@@ -75,6 +101,9 @@ class SignIn extends ChatNotifier {
 
   /// It signs in again to an account there is.
   final bool again;
+
+  /// The application's own mark of the account, where a provider and a name do not tell one account from another.
+  final String? key;
 
   final void Function()? _onCancel;
   final List<String> _said = [];
@@ -213,14 +242,15 @@ abstract interface class SignInHost {
   Future<AccountCatalog> catalog(String provider);
 
   /// Starts signing in by [method] to make the account [name], or to sign in [again] to it. [inputs] answer the method's own
-  /// schema and hold no secret: a secret is asked by the sign-in as it runs. It answers at once with the sign-in, which the
-  /// application then feeds.
+  /// schema and hold no secret: a secret is asked by the sign-in as it runs. [key] is the mark of the account signed in to again,
+  /// where the screen was given one. It answers at once with the sign-in, which the application then feeds.
   SignIn begin({
     required String provider,
     required String name,
     String? method,
     Map<String, Object?> inputs = const {},
     bool again = false,
+    String? key,
   });
 
   /// The sign-ins still running, for a screen to pick one up.

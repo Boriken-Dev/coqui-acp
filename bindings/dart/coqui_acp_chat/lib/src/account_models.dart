@@ -15,6 +15,10 @@ List<String> _texts(Object? value) => [
 String _text(Object? value, [String fallback = '']) =>
     value is String ? value : fallback;
 
+/// Why something cannot be used now; an empty reason is none.
+String? _reason(Object? value) =>
+    value is String && value.isNotEmpty ? value : null;
+
 List<T> _listed<T>(Object? value, T? Function(Object?) read) => [
   if (value is List)
     for (final each in value) ?read(each),
@@ -26,6 +30,7 @@ final class AccountProviderInfo {
     required this.id,
     required this.title,
     this.description = '',
+    this.unavailable,
   });
 
   /// One object with an `id`; null when [json] is none. The `title` is the id where the host gives none.
@@ -37,6 +42,7 @@ final class AccountProviderInfo {
       id: id,
       title: _text(map['title'], id),
       description: _text(map['description']),
+      unavailable: _reason(map['unavailable']),
     );
   }
 
@@ -46,6 +52,9 @@ final class AccountProviderInfo {
   /// What a person reads for it.
   final String title;
   final String description;
+
+  /// Why no account of it can be added or signed in to now, for a person to read; null when one can.
+  final String? unavailable;
 }
 
 /// A URL a kind of account talks to.
@@ -148,6 +157,7 @@ final class LoginMethodInfo {
     this.inputs = const {},
     this.steps = const [],
     this.remote = false,
+    this.unavailable,
   });
 
   static LoginMethodInfo? fromJson(Object? json) {
@@ -162,6 +172,7 @@ final class LoginMethodInfo {
       inputs: _map(map['inputs']),
       steps: _texts(map['steps']),
       remote: map['remote'] == true,
+      unavailable: _reason(map['unavailable']),
     );
   }
 
@@ -187,6 +198,9 @@ final class LoginMethodInfo {
 
   /// Whether it works when the person is not at the machine the sign-in runs on.
   final bool remote;
+
+  /// Why it cannot be used now, for a person to read; null when it can.
+  final String? unavailable;
 
   /// The fields [inputs] asks, in its order.
   Map<String, Map<String, Object?>> get inputFields => {
@@ -222,12 +236,14 @@ final class AccountCatalog {
       logins.where((each) => each.id == id).firstOrNull;
 
   /// The method chosen before the person chooses one. A person at the machine the sign-in runs on has none chosen. One [away]
-  /// from it has the first method that works from there and shows a code to confirm, when there is one.
+  /// from it has the first method that works from there and shows a code to confirm, when there is one that can be used now.
   LoginMethodInfo? preferred({required bool away}) => away
       ? logins
             .where(
               (each) =>
-                  each.remote && each.steps.contains(LoginMethodInfo.userCode),
+                  each.unavailable == null &&
+                  each.remote &&
+                  each.steps.contains(LoginMethodInfo.userCode),
             )
             .firstOrNull
       : null;
