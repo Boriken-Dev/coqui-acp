@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `bindings/dart/coqui_acp_chat`: `package:coqui_acp_chat/accounts.dart`, adding an account and signing in again with no Flutter: the account providers, kinds and sign-in
   methods a host names (`AccountProviderInfo`, `AccountKindInfo`, `LoginMethodInfo`, `AccountCatalog`), one sign-in as state a screen watches and picks up after a dropped
   connection (`SignIn`, `SignInPage`, `SignInAsk`, `SignInFormAsk`), and the interface an application implements (`SignInHost`).
+- `bindings/dart/coqui_acp_chat_ui`: `package:coqui_acp_chat_ui/accounts.dart`, the screens over it: `showAccountDialog` adds an account, signs in to one again and shows a
+  sign-in under way, at any width and in English or Spanish (`AccountWords`), with the application's icons, forms and own part under "More" (`AccountOptions`);
+  `SignInPanel` alone follows one sign-in, and `SealedSignInAsk` asks it through the secret-prompt extension. `SecretRequestCard(words:)` replaces the card's words.
 
 ### Changed
 

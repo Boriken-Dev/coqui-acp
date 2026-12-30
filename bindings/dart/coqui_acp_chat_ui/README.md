@@ -15,6 +15,8 @@ draw with. It builds for the web (JavaScript and WebAssembly) and for desktop. N
 - **ChatLook**: semantic tokens (`bg`, `surface`, `raised`, `text`, `muted`, `accent`, `border`, `success`, `warning`, `danger`, sizes,
   `density`, `codeFont`) that default from the `material_ui` `ColorScheme`; an app's look is a preset.
 - **Renderers**: `ChatRenderers(entry:, tool:, block:, burst:, work:, plan:)`.
+- **Accounts** (`package:coqui_acp_chat_ui/accounts.dart`): add an account, sign in to one again and follow a sign-in, at any width, in
+  English or Spanish, over an interface the app implements.
 
 ```dart
 final scheme = ColorScheme.fromSeed(seedColor: Colors.orange, brightness: Brightness.dark);

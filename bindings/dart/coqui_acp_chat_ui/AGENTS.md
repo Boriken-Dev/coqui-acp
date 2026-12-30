@@ -139,7 +139,8 @@ the model must never see, and a display of values the person chose to look at. T
   keeps it: the library takes functions), `verifier` an `AcpSecretVerifier` whose `own` is that identity and that knows the host, `expected` the
   host's `AcpIdentityId` (a request from any other identity is refused though the verifier knows it), `host` what the app calls itself, `now` a
   clock in Unix seconds for tests.
-- `SecretRequestCard({request: AcpSecretRequestParams, environment, onReply, agent, more})`: checks the receiver's key binding and the digest of
+- `SecretRequestCard({request: AcpSecretRequestParams, environment, onReply, agent, more, words})` (`words: SecretWords`,
+  English by default): checks the receiver's key binding and the digest of
   what is asked before it draws anything (a request that fails shows no fields and offers only Cancel); then one row per question in Settings'
   grammar (title, words, control): text, number, choice, choices, switch, each tagged "Sealed: only the host can read it" or "The agent sees this" (plain answers go to the agent, whatever the title says). A secret field (the schema's `writeOnly` or `x-sensitive`, never its
   `format` or name) is masked as typed, has no copy or cut (its menu holds Paste alone, for a code shown elsewhere), no suggestions and no autofill. Send sealed seals each secret value to
@@ -154,6 +155,54 @@ the model must never see, and a display of values the person chose to look at. T
   overwrites the opened values and the private key.
 - `SecretRequestEntry` and `SecretShowEntry` are `ChatEntryData` (role notice; `text` is the message, never a value), and
   `secretRenderers(environment)` is the `ChatRenderers` that draws them as the cards, merged like any other: `mine.merge(secretRenderers(env))`.
+
+## Accounts: `package:coqui_acp_chat_ui/accounts.dart`
+
+Adding an account and signing in to one again. It exports `package:coqui_acp_chat/accounts.dart` (the models, `SignIn` and
+`SignInHost`: that package's `AGENTS.md`), so an application imports this alone, implements `SignInHost` and calls
+`showAccountDialog`.
+
+```dart
+final account = await showAccountDialog(context, host: myHost);                       // add
+await showAccountDialog(context, host: myHost,                                        // sign in again
+    again: AccountAgain(provider: 'p', name: 'work', kind: 'subscription'), method: 'device');
+await showAccountDialog(context, host: myHost, signIn: running);                      // show one under way
+```
+
+- `showAccountDialog(context, {required SignInHost host, AccountOptions options, bool away = false, String? provider,
+  AccountAgain? again, String? method, SignIn? signIn}) -> Future<String?>`: the account's name once a sign-in shown in it
+  succeeded and was closed, else null. caney's dialog: a sheet in a narrow window.
+  - Adding: the provider (a choice with several), a name (suggested, free), a method, then what the method's `inputs` ask, then
+    the sign-in. Sign-ins under way are listed first, each with Show.
+  - `away` (the person is not at the machine the sign-in runs on; the app knows): a method without `remote` is shown, disabled,
+    with why, and `AccountCatalog.preferred` is chosen. At that machine none is chosen.
+  - `again`: only methods producing `kind`, the first chosen; with `method` usable and asking nothing first it begins at once;
+    one under way for that provider and name is shown instead.
+  - Leaving: Cancel on a running sign-in cancels it; "Finish later" only when `keepsSignIns`. Escape, Back and a press outside
+    do nothing while one runs that is not kept, and ask "Discard?" over something written. A dialog that leaves the tree while a
+    sign-in runs that is not kept cancels it.
+  - `inputs` hold no secret: a method whose schema marks a field `writeOnly`, `x-sensitive` or `format: password` is refused.
+- `AccountDialog` (the same arguments): its content, for a dialog of the app's own through caney's `showShellDialog`.
+- `SignInPanel({required signIn, options})`: the lines, the page (address and code, each with Copy; "Open the page" goes
+  through caney's `openAddressText`, which shows the whole address first), the form it asks, the dropped connection, the end.
+  It does not scroll and has no leaving buttons.
+- **A sign-in's form**: `SealedSignInAsk(AcpSecretRequestParams, SecretCardEnvironment)` (a `SignInAsk<AcpSecretRequestReply>`,
+  drawn as `SecretRequestCard`; the application sends the reply to its host, and on null an `AcpSecretCancelled` or nothing, as
+  its host takes); `SignInFormAsk` (the schema's form; one with a secret field is not drawn).
+- `AccountOptions({words, providerIcon, methodIcon, standardTitle, suggestName, taken, more, inputs, ask})`, each optional:
+  `providerIcon(context, provider)` and `methodIcon(context, provider, method)` are widgets (none are drawn without them: the
+  package names no service); `standardTitle(id)` words a kind's `provides`; `suggestName(provider)` starts a name (the id,
+  then `-2`, `-3` while `taken(name)`); `more(context, AccountDraft(provider, name, method))` is the app's part under "More"
+  (null: no "More"; keep what it holds in the app); `inputs(context, method, onChanged)` replaces the form of a method's
+  `inputs` (`onChanged(null)` while it cannot be sent); `ask(context, signIn, ask)` replaces the form a sign-in asks, or draws
+  a `SignInAsk` of the app's own.
+- **Words**: `AccountWords` (English) and `SpanishAccountWords`, chosen by the app's locale unless `words` is given; extend
+  either to replace any. Its `fields` are a `FieldWords` and its `secret` a `SecretWords` (also `SecretRequestCard(words:)`).
+  The words of caney's dialogs come from the app's `ShellWordsScope`.
+- Keys for tests: `account-dialog`, `account-provider`, `account-name`, `login-method <id>`, `under-way <name>`,
+  `account-more`, `account-start`, `account-cancel`, `account-back`, `account-later`, `account-done`, `sign-in-page`,
+  `sign-in-url`, `sign-in-code`, `sign-in-copy-url`, `sign-in-copy-code`, `sign-in-open`, `sign-in-disconnected`,
+  `sign-in-done`, `sign-in-failed`, `sign-in-cancelled`, `sign-in-form-send`.
 
 ## Composer
 

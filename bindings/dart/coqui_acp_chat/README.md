@@ -19,6 +19,8 @@ prompts, the queue, answers.
   others see it settled. (`replay()` for a client that attaches late is experimental, in `package:coqui_acp_chat/experimental.dart`.)
 - **Turns** with their start, end, duration and outcome.
 - **Every limit is a setting** (`ChatLimits`) with a default, taking any value from 0 up.
+- **Accounts** (`package:coqui_acp_chat/accounts.dart`): what a host's account providers take, one sign-in as state to watch, and the
+  interface an app implements to run them.
 
 ```dart
 final store = ChatStore();
