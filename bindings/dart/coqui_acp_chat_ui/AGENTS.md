@@ -1,10 +1,11 @@
 # coqui_acp_chat_ui: API header
 
 Flutter, `import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';`. Depends on `coqui_acp` and `coqui_acp_chat` (paths `../coqui_acp`,
-`../coqui_acp_chat`: their types are what the widgets draw), `markdown`, `flutter_markdown_plus` and `material_ui` (^1.11.1). Builds for the web (JavaScript and
-WebAssembly) and desktop; nothing here reads a file, opens a socket or touches `dart:io`. Not published; alpha.
+`../coqui_acp_chat`: their types are what the widgets draw), `caney` (by git, at one commit: it draws the agent's Markdown) and `material_ui` (^1.11.1). An app that names
+caney too names the same commit, or pub finds no versions. Builds for the web (JavaScript and WebAssembly) and desktop; nothing here reads a file, opens a socket or
+touches `dart:io`. Not published; alpha.
 
-Draws with `package:material_ui/material_ui.dart`, never `package:flutter/material.dart`: an app uses that library's `MaterialApp`, `ThemeData`, `ColorScheme` and `ThemeExtension`, or `ChatLook` is not found in its theme. Needs Flutter `main` (Dart `^3.13.0`, Flutter `>=3.47.0`), built against `c0205700e04`.
+Draws with `package:material_ui/material_ui.dart`, never `package:flutter/material.dart`: an app uses that library's `MaterialApp`, `ThemeData`, `ColorScheme` and `ThemeExtension`, or `ChatLook` is not found in its theme. Needs what caney needs: Flutter `main` (Dart `>=3.15.0-173.0.dev`, Flutter `>=3.52.0-1.0.pre-438`), built against the commit in caney's `tool/flutter.lock`.
 
 The widgets take **data and callbacks**, never a session class: an app that keeps its own session state, and one that uses
 `ChatSession` from `coqui_acp_chat`, draw the same widgets. Everything the app owns (sources, worktrees, profiles, remembered rules,
@@ -22,8 +23,8 @@ modes, a browser panel) enters through a slot, never a fork.
 - `density: ChatDensity` (`normal`, `thinking`, `verbose`; `.label`, `ChatDensity.named`): what a transcript folds, below.
 - `centred` (false: the column of `messageWidth` sits at the left; true: in the middle of a wider space) and `bubbleBorder` (a line round a bubble; none by default).
 - `codeSpans: CodeSpans?` (null), `typedef CodeSpans = TextSpan Function(String line, String? path, TextStyle style)`: how one code line of a diff is drawn, so an app can colour code (the package has no highlighter). Called for each line of `DiffView`, `ChangesPane` and a `PermissionCard`'s `diff`, with `style` the plain code style and `path` the file of the lines (null where there is none, or a patch of several files); the line's number and `+`/`-` stay plain in front. Null draws the line as plain text, as before. An app's own view of a diff (a git changes view) gets the same through `DiffView(path:)` and `codeLine(look, prefix, line, style, {path})`.
-- `ChatLook.fromScheme(scheme, {density, messageWidth, ...})`, `copyWith`, `lerp`. An app's look is a preset: build one, put it in
-  `ThemeData(extensions: [...])`.
+- `ChatLook.fromScheme(scheme, {density, messageWidth, ...})`, `copyWith`, `lerp`, `==` by value (a look made anew at each build that is the same has nothing drawn again; `codeSpans` is compared as an
+  object, so keep one function). An app's look is a preset: build one, put it in `ThemeData(extensions: [...])`.
 
 ## ChatTranscript
 
@@ -195,15 +196,31 @@ version, and a comment on a line written into the message. `diffLines`, `withCon
 
 ## Also exported
 
-`ToolCard`, `ToolEntry`, `ToolBlockView`, `CodeBox`, `TerminalBlock`, `TranscriptEntry`, `AgentMarkdown({text, inlineSyntaxes, builders, onTapLink, softLineBreak})` (an image shows only its
-description, a link is copied unless `onTapLink` says what it does; `inlineSyntaxes` and `builders` give a host's own words a meaning; growing text: below), `CopyButton`, `Thought`, `CompactionView`, `MessageBox`, `FoldLine`, `SummaryText`,
-`ToolBurst`, `TurnWork`, `PlanChecklist`, `conversationText(entries)`, `plainMarkdown(text)`, `shortLine(value)`.
+`ToolCard`, `ToolEntry`, `ToolBlockView`, `CodeBox`, `TerminalBlock`, `TranscriptEntry`, `AgentMarkdown` (below), `CopyButton`, `Thought`, `CompactionView`, `MessageBox`, `FoldLine`, `SummaryText`,
+`ToolBurst`, `TurnWork`, `PlanChecklist`, `conversationText(entries)`, `plainMarkdown(text)` (caney's: a block to a line, a table's cells by tab),
+`shortLine(value)`.
 
-**A growing `AgentMarkdown`.** Given a `text` that starts with the one before it, in the same place of the tree, it reads from the last block on and keeps the
-widgets of the blocks before, drawing what the whole text does; a link reference defined later has the blocks that name it read again, and a text with
-footnotes is read whole. Any other text, another look or text scale, and other `inlineSyntaxes`, `builders` or `softLineBreak` start over (the last three
-when the text next changes). Syntaxes and builders are compared with `==` one by one: **keep the same objects between builds** (a field, not an expression in `build`), or every piece reads the whole text. A
-builder draws a closed block once: what else it reads tells it through the `BuildContext` it is given, or the widget it returns listens to it.
+## AgentMarkdown
+
+```dart
+const AgentMarkdown({required String text, MarkdownLinkPress? onTapLink, bool Function(String address)? followsAlso,
+    MarkdownPicture? picture, MarkdownCode? code, List<MarkdownWords> words = const [], bool softLineBreak = false});
+```
+
+caney's `MarkdownView` in the look in use (`code` is a code block's ground, `raised` that of code in a line and of a table's head). The types are caney's, from
+`package:caney/markdown.dart` and `package:caney/code.dart`; what it draws, bounds and never opens is in caney's `lib/src/markdown/AGENTS.md`.
+
+- The text is a stranger's: nothing is fetched, HTML is the text it is, a picture is its words, hidden characters are written `<U+XXXX>`.
+- `onTapLink(context, address, label)` is called in the press for `http`, `https` and `mailto`, for what `followsAlso` takes (an app's own scheme, a relative path) and
+  for the addresses of `words`. Any other link, and every link without it, shows the whole address, which only a second press opens. `javascript:`, `data:`, `file:`, a
+  user name and a backslash never reach it.
+- `words: [MarkdownWords(pattern:, address:, asCode:)]`: the host's own words that become links, in the text, or with `asCode` a whole code span.
+- `code: codeColours()` colours code blocks; `picture` draws a picture by the host's leave, null for its words.
+- **`code`, `picture` and `words` are the same objects from build to build** (a field or a top-level value, not an expression in `build`): others build every block again.
+  A `MarkdownWords` is compared by its `pattern` and `address` as objects, so two made alike are not equal. Others are drawn at once, though the text is the same.
+- A text that grows, in the same place of the tree, keeps its blocks: a piece builds the last one. What a piece costs still rises slowly with the length, as all of the message is laid out.
+- Its text is `RichText`, not `Text`: a test finds it with `find.text(..., findRichText: true)`.
+- It is no selection of its own: put it below a `SelectionArea`, as `ChatTranscript` does. A paragraph, an item and a cell are copied on lines of their own, without list markers.
 
 ## Gotchas
 

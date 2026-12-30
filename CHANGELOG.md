@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `bindings/dart/coqui_acp_chat_ui`: an agent's Markdown is drawn by caney's reader (`package:caney/markdown.dart`), which takes the place of `flutter_markdown_plus`
+  and of the reader for a growing text named below. The package depends on caney by git, at a commit an app that names caney names too, and needs what caney needs: Dart
+  `>=3.15.0-173.0.dev` and Flutter `>=3.52.0-1.0.pre-438`. A press on a link with no `onTapLink` shows the whole address, with buttons that copy it and open it, where it
+  copied it; HTML is shown as the text it is, where a block of it was left out; hidden characters are written `<U+XXXX>`; a picture is its description alone, without
+  `[image: ]`. `AgentMarkdown` has caney's own types in place of `inlineSyntaxes` and `builders`. What was done with them, and how it is done now:
+  - A syntax that makes a link of the app's own words (a reference to a record): `words: [MarkdownWords(pattern: ..., address: (match) => ...)]`. The pattern reads the text
+    as it is shown, so it no longer allows for Markdown's backslashes. Its address reaches `onTapLink` as it is. Keep the list in a field and make it anew only when the
+    references change: patterns are compared as objects, and an `==` of the app's own has no place any more. References that arrive after the text are drawn at once, so
+    a `key` on the widget for that goes.
+  - A syntax that makes a link of a code span (a file's path): the same with `asCode: true`; answer null for a span that is no path. One top-level list.
+  - A builder for `pre` that colours code: `code: codeColours()` of `package:caney/code.dart`, or a top-level function `TextSpan? f(BuildContext context, String code,
+    String? info, TextStyle style)` over the app's own lexer. `info` is what the fence says (`dart`, not `language-dart`). The box and its copy button are caney's.
+  - A builder for `img`: `picture: f`, a top-level `Widget? f(BuildContext context, String address, String alt)`, null for the picture's words. It is asked about `data:` too.
+  - `onTapLink: (href, label)` is `onTapLink: (context, address, label)`. It is called for `http`, `https`, `mailto` and `words`; a scheme of the app's (`app:/...`) or a relative
+    path needs `followsAlso: (address) => ...`. An address with `file:`, a backslash or a user name never reaches it, and is shown instead.
+  - A dialog of the app's own that shows an address before it is opened: `openAddress(context, uri, trusted: hosts)` of `package:caney/shell.dart`.
+  - Tests that look for the words of a message: `find.text(..., findRichText: true)`.
+- `bindings/dart/coqui_acp_chat_ui`: two `ChatLook`s alike are equal, so that a host may make its own at each build and have nothing drawn again.
 - **A repeat sign-in carries the account's own settings**: `coqui_acp_api::LoginRequest` has `settings`, as
   `AccountGrant::settings` (an empty object for a first sign-in that has none). A request with a key it does not
   declare is refused, so every account provider is rebuilt, and one in another language takes the key. Settings
