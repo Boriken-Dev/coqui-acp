@@ -60,7 +60,7 @@ void main() {
       await tester.pumpWidget(transcript(entries(update), renderers: renderers, working: true));
       await tester.pump(const Duration(seconds: 1));
     }
-    expect(find.textContaining('streaming').hitTestable(), findsOneWidget, reason: 'the end of the conversation is on the screen');
+    expect(find.textContaining('streaming', findRichText: true).hitTestable(), findsOneWidget, reason: 'the end of the conversation is on the screen');
     final (drawn, visited, folded, kept) = (draws, fold.visited, fold.foldedTurns, fold.keptTurns);
     for (var update = 6; update <= 105; update++) {
       await tester.pumpWidget(transcript(entries(update), renderers: renderers, working: true));

@@ -3,8 +3,8 @@ description: "A scripted agent conversation in coqui_acp_chat_ui, built for the 
 publish_to: none
 
 environment:
-  sdk: ^3.13.0
-  flutter: ">=3.47.0"
+  sdk: ">=3.15.0-173.0.dev <4.0.0"
+  flutter: ">=3.52.0-1.0.pre-438"
 
 dependencies:
   flutter:

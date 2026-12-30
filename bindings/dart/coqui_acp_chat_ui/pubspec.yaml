@@ -4,9 +4,10 @@ version: 0.0.0-alpha.0
 repository: https://github.com/Boriken-Dev/coqui-acp
 publish_to: none
 
+# What caney needs: Flutter main, as it has the windowing API.
 environment:
-  sdk: ^3.13.0
-  flutter: ">=3.47.0"
+  sdk: ">=3.15.0-173.0.dev <4.0.0"
+  flutter: ">=3.52.0-1.0.pre-438"
 
 dependencies:
   flutter:
@@ -15,9 +16,11 @@ dependencies:
     path: ../coqui_acp
   coqui_acp_chat:
     path: ../coqui_acp_chat
-  # Agent Markdown is untrusted text: a maintained parser draws it, the package restricts what it may fetch and open.
-  markdown: ^7.3.1
-  flutter_markdown_plus: ^1.0.12
+  # Reads and draws an agent's Markdown, which is untrusted text. An app that names caney too names this commit.
+  caney:
+    git:
+      url: https://github.com/Boriken-Dev/caney.git
+      ref: 0795603a3350c78a1c62c451d6e1b739ddf2f1c8
   material_ui: ^1.11.1
 
 dev_dependencies:

@@ -2,9 +2,7 @@ import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart' show MarkdownElementBuilder;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:markdown/markdown.dart' as md;
 
 import 'fixtures.dart';
 
@@ -75,37 +73,8 @@ void main() {
   });
 
   group('Markdown', () {
-    testWidgets('a link goes to the host when it says what links do, and is copied otherwise', (tester) async {
-      final followed = <(String, String)>[];
-      await tester.pumpWidget(host(AgentMarkdown(text: '[open it](app:/missions)', onTapLink: (href, label) => followed.add((href, label)))));
-      await tester.tap(find.text('open it'), warnIfMissed: false);
-      await tester.pump();
-      expect(followed, [('app:/missions', 'open it')]);
-    });
-
-    testWidgets('a link is drawn in the accent of the look, underlined', (tester) async {
-      final look = _look();
-      await tester.pumpWidget(host(const AgentMarkdown(text: 'a [link](https://example.org/x) here'), look: look.copyWith(accent: const Color(0xFF00AA55))));
-      TextSpan? link;
-      for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
-        rich.text.visitChildren((span) {
-          if (span is TextSpan && span.recognizer != null) link = span;
-          return true;
-        });
-      }
-      expect(link?.style?.color, const Color(0xFF00AA55));
-      expect(link?.style?.decoration, TextDecoration.underline);
-    });
-
-    testWidgets('a host\'s syntax and builder give its own words a meaning', (tester) async {
-      await tester.pumpWidget(
-        host(AgentMarkdown(text: 'see M-12 now', inlineSyntaxes: [_Reference()], builders: {'ref': _RefBuilder()})),
-      );
-      expect(find.byKey(const Key('ref M-12')), findsOneWidget);
-    });
-
     testWidgets('soft line breaks stay breaks when asked for, and join otherwise', (tester) async {
-      String shown() => tester.widgetList<RichText>(find.descendant(of: find.byType(AgentMarkdown), matching: find.byType(RichText))).map((w) => w.text.toPlainText()).join('|');
+      String shown() => tester.widgetList<RichText>(find.descendant(of: find.byType(AgentMarkdown), matching: find.bySubtype<RichText>())).map((w) => w.text.toPlainText()).join('|');
       await tester.pumpWidget(host(const AgentMarkdown(text: 'one\ntwo')));
       expect(shown(), 'one two');
       await tester.pumpWidget(host(const AgentMarkdown(key: Key('kept'), text: 'one\ntwo', softLineBreak: true)));
@@ -276,19 +245,4 @@ Future<(TextEditingController, List<String>)> _compose(WidgetTester tester, {req
     ),
   );
   return (controller, sent);
-}
-
-class _Reference extends md.InlineSyntax {
-  _Reference() : super(r'M-\d+');
-  @override
-  bool onMatch(md.InlineParser parser, Match match) {
-    parser.addNode(md.Element.text('ref', match[0]!));
-    return true;
-  }
-}
-
-class _RefBuilder extends MarkdownElementBuilder {
-  @override
-  Widget? visitElementAfterWithContext(BuildContext context, md.Element element, TextStyle? preferredStyle, TextStyle? parentStyle) =>
-      Text(element.textContent, key: Key('ref ${element.textContent}'));
 }

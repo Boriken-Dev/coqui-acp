@@ -4,10 +4,12 @@
 /// See the package's `AGENTS.md` for the whole API.
 library;
 
+export 'package:caney/markdown.dart' show plainMarkdown;
+
 export 'src/cards.dart' show BypassBanner, PermissionCard, QuestionCard, QueuedLine, QueuePanel, UsageFooter, maxQuestionText, shortLine;
 export 'src/changes.dart' show ChangeLine, ChangesPane, FileChange, changesOf;
 export 'src/composer.dart';
-export 'src/content.dart' show AgentMarkdown, CompactionView, CopyButton, MessageBox, Thought, TranscriptEntry, conversationText, plainMarkdown;
+export 'src/content.dart' show AgentMarkdown, CompactionView, CopyButton, MessageBox, Thought, TranscriptEntry, conversationText;
 export 'src/diff.dart' show DiffKind, DiffLine, diffLines, patchLines, withContext;
 export 'src/entry.dart';
 export 'src/fold.dart' show BurstSummary, TranscriptFold, foldTranscript, spanLabel, summarizeBurst;

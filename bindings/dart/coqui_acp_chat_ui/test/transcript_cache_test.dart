@@ -58,8 +58,8 @@ void main() {
       await tester.pumpWidget(transcript(grown, renderers: renderers));
       expect(drawn.texts, ['a3+']);
       expect(drawn.total, 1);
-      expect(find.text('a3+'), findsOneWidget);
-      expect(find.text('a0'), findsOneWidget);
+      expect(find.text('a3+', findRichText: true), findsOneWidget);
+      expect(find.text('a0', findRichText: true), findsOneWidget);
     });
 
     testWidgets('draw nothing again when nothing changed', (tester) async {
@@ -77,11 +77,11 @@ void main() {
       final renderers = drawn.renderers;
       final entries = [user('go', 0), _Growing(t0.add(const Duration(seconds: 1)), 'one')];
       await tester.pumpWidget(transcript(entries, renderers: renderers));
-      expect(find.text('one'), findsOneWidget);
+      expect(find.text('one', findRichText: true), findsOneWidget);
       drawn.clear();
       (entries.last as _Growing).text = 'one two';
       await tester.pumpWidget(transcript(entries, renderers: renderers));
-      expect(find.text('one two'), findsOneWidget);
+      expect(find.text('one two', findRichText: true), findsOneWidget);
       expect(drawn.total, 1);
     });
 
@@ -129,8 +129,8 @@ void main() {
       // Every entry is a new object; the last answer is at its next version.
       await tester.pumpWidget(transcript(conversation(4, versioned: true, versions: {3: 1}), renderers: renderers));
       expect(drawn.texts, ['a3+']);
-      expect(find.text('a3+'), findsOneWidget);
-      expect(find.text('a3'), findsNothing);
+      expect(find.text('a3+', findRichText: true), findsOneWidget);
+      expect(find.text('a3', findRichText: true), findsNothing);
       drawn.clear();
 
       await tester.pumpWidget(transcript(conversation(4, versioned: true, versions: {3: 1}), renderers: renderers));
@@ -156,16 +156,16 @@ void main() {
         ChatEntry(MessageRole.agent, second, at: t0, key: 'dup', version: secondVersion),
       ];
       await tester.pumpWidget(transcript(pair('one', 1, 'two', 2), renderers: renderers));
-      expect(find.text('one'), findsOneWidget);
-      expect(find.text('two'), findsOneWidget);
+      expect(find.text('one', findRichText: true), findsOneWidget);
+      expect(find.text('two', findRichText: true), findsOneWidget);
       drawn.clear();
 
       // The second moves up in version only: the first keeps what it drew.
       await tester.pumpWidget(transcript(pair('one', 1, 'two!', 3), renderers: renderers));
       expect(drawn.texts, ['two!']);
-      expect(find.text('one'), findsOneWidget);
-      expect(find.text('two!'), findsOneWidget);
-      expect(find.text('two'), findsNothing);
+      expect(find.text('one', findRichText: true), findsOneWidget);
+      expect(find.text('two!', findRichText: true), findsOneWidget);
+      expect(find.text('two', findRichText: true), findsNothing);
     });
 
     testWidgets('that moved are drawn where they are now', (tester) async {
@@ -178,9 +178,9 @@ void main() {
 
       // A turn is put in before b and c, which keep their keys and versions at other places.
       await tester.pumpWidget(transcript([user0('a'), answer('a'), user0('x'), answer('x'), user0('b'), answer('b')], renderers: renderers));
-      final order = [for (final text in ['answer a', 'answer x', 'answer b']) tester.getTopLeft(find.text(text)).dy];
+      final order = [for (final text in ['answer a', 'answer x', 'answer b']) tester.getTopLeft(find.text(text, findRichText: true)).dy];
       expect([...order]..sort(), order, reason: 'in the order they are given');
-      expect(find.text('answer c'), findsNothing);
+      expect(find.text('answer c', findRichText: true), findsNothing);
       expect(drawn.counts.keys, containsAll(['x', 'answer x']));
     });
   });
