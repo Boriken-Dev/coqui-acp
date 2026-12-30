@@ -19,6 +19,7 @@ export 'src/look.dart';
 export 'src/permission.dart' show LastingAnswer, PermissionLayout, PermissionWords;
 export 'src/renderers.dart';
 export 'src/secret_cards.dart' show SecretCardEnvironment, SecretRequestCard, SecretRequestEntry, SecretShowCard, SecretShowEntry, secretRenderers;
+export 'src/secret_words.dart';
 export 'src/tools.dart' show CodeBox, DiffView, TerminalBlock, ToolBlockView, ToolCard, ToolEntry, toolIcon;
 export 'src/transcript.dart' show ChatTranscript, ChatTranscriptState, SelectableTranscript, SelectableTranscriptState;
 export 'src/usage_text.dart';

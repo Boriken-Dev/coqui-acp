@@ -12,6 +12,7 @@ import 'cards.dart' show plainText, shortLine;
 import 'entry.dart';
 import 'look.dart';
 import 'renderers.dart';
+import 'secret_words.dart';
 
 /// What the cards of the secret-prompt extension (`docs/secrets.md` of coqui-acp) need from the app, the same for every request: who
 /// the person's own identity is and how it proves, which identities it knows, and which one the host is.
@@ -58,8 +59,10 @@ class _SecretFrame extends StatelessWidget {
     required this.rows,
     required this.actions,
     this.more = 0,
+    this.words = const SecretWords(),
   });
 
+  final SecretWords words;
   final Key cardKey;
   final String agent;
   final String verb;
@@ -88,7 +91,7 @@ class _SecretFrame extends StatelessWidget {
                   Row(children: [
                     const Icon(Icons.lock_outline),
                     const SizedBox(width: 12),
-                    Expanded(child: Text('${shortLine(agent) ?? 'The agent'} $verb', style: theme.textTheme.labelMedium)),
+                    Expanded(child: Text('${shortLine(agent) ?? words.unnamedAgent} $verb', style: theme.textTheme.labelMedium)),
                   ]),
                   if (title != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(shortLine(title) ?? '', style: theme.textTheme.titleSmall)),
                   SelectableText(plainText(message)),
@@ -97,7 +100,7 @@ class _SecretFrame extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               ...rows,
-              if (more > 0) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text('$more more after this', style: theme.textTheme.labelSmall)),
+              if (more > 0) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text(words.moreAfter(more), style: theme.textTheme.labelSmall)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Wrap(alignment: WrapAlignment.end, spacing: 8, children: actions),
@@ -146,7 +149,8 @@ class _Row extends StatelessWidget {
   }
 }
 
-String _label(AcpField field) => '${shortLine(field.title) ?? shortLine(field.name) ?? 'A question'}${field.required ? ' *' : ''}';
+String _label(AcpField field, [SecretWords words = const SecretWords()]) =>
+    '${shortLine(field.title) ?? shortLine(field.name) ?? words.unnamed}${field.required ? ' *' : ''}';
 
 String? _description(AcpField field) => field.description == null ? null : plainText(field.description!);
 
@@ -164,8 +168,11 @@ class SecretRequestCard extends StatefulWidget {
     required this.onReply,
     this.agent = 'The agent',
     this.more = 0,
+    this.words = const SecretWords(),
   });
 
+  /// Every word the card says of its own.
+  final SecretWords words;
   final AcpSecretRequestParams request;
   final SecretCardEnvironment environment;
 
@@ -179,6 +186,7 @@ class SecretRequestCard extends StatefulWidget {
 }
 
 class _SecretRequestCardState extends State<SecretRequestCard> {
+  SecretWords get _words => widget.words;
   AcpSecretCollector? _collector;
   bool _refused = false;
   bool _busy = false;
@@ -306,38 +314,38 @@ class _SecretRequestCardState extends State<SecretRequestCard> {
     final typed = _typed;
     for (final each in form.fields) {
       final field = each.field;
-      final label = shortLine(field.title) ?? shortLine(field.name) ?? 'A question';
-      if (field is AcpUnsupportedField) return '$label cannot be answered here, so only Decline or Cancel can answer this.';
+      final label = shortLine(field.title) ?? shortLine(field.name) ?? _words.unnamed;
+      if (field is AcpUnsupportedField) return _words.unanswerable(label);
       if (!each.secret) continue;
       final text = typed[field.name];
       if (text == null) {
-        if (field.required) return '$label is required.';
+        if (field.required) return _words.required(label);
         continue;
       }
       try {
         form.checkSecret(field.name, utf8.encode(text));
       } on AcpSecretException {
-        return '$label does not fit what was asked.';
+        return _words.doesNotFit(label);
       }
     }
     for (final each in form.fields) {
       final field = each.field;
       if (each.secret) continue;
-      final label = shortLine(field.title) ?? shortLine(field.name) ?? 'A question';
+      final label = shortLine(field.title) ?? shortLine(field.name) ?? _words.unnamed;
       if (field is AcpNumberField && (typed[field.name]?.isNotEmpty ?? false) && _plainMap(form)[field.name] == null) {
-        return '$label is not a number.';
+        return _words.notANumber(label);
       }
     }
     final plain = _plainMap(form);
     for (final each in form.fields) {
       if (!each.secret && each.field.required && !plain.containsKey(each.field.name)) {
-        return '${shortLine(each.field.title) ?? shortLine(each.field.name) ?? 'A question'} is required.';
+        return _words.required(shortLine(each.field.title) ?? shortLine(each.field.name) ?? _words.unnamed);
       }
     }
     try {
       form.checkPlain(plain);
     } on AcpSecretException {
-      return 'An answer does not fit what was asked.';
+      return _words.answerDoesNotFit;
     }
     return null;
   }
@@ -365,7 +373,7 @@ class _SecretRequestCardState extends State<SecretRequestCard> {
       if (mounted && identical(collector, _collector)) {
         setState(() {
           _busy = false;
-          _failed = 'The answer could not be sealed, so nothing was sent. Try again, or cancel.';
+          _failed = _words.sealFailed;
         });
       }
     }
@@ -374,9 +382,9 @@ class _SecretRequestCardState extends State<SecretRequestCard> {
   Widget _secretField(AcpSecretField each) {
     final field = each.field;
     return _Row(
-      title: _label(field),
+      title: _label(field, _words),
       description: _description(field),
-      tag: 'Sealed: only the host can read it',
+      tag: _words.sealed,
       control: TextField(
         key: ValueKey('secret-${field.name}'),
         controller: _texts[field.name],
@@ -400,7 +408,6 @@ class _SecretRequestCardState extends State<SecretRequestCard> {
     );
   }
 
-  static const _seen = 'The agent sees this';
 
   Widget _plainField(AcpField field) {
     void set(Object? value) => setState(() => value == null ? _values.remove(field.name) : _values[field.name] = value);
@@ -408,15 +415,15 @@ class _SecretRequestCardState extends State<SecretRequestCard> {
     switch (field) {
       case AcpTextField():
         return _Row(
-          title: _label(field),
-          tag: _seen,
+          title: _label(field, _words),
+          tag: _words.seen,
           description: _description(field),
           control: TextField(key: key, controller: _texts[field.name], decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()), onChanged: (_) => setState(() {})),
         );
       case AcpNumberField(:final integer):
         return _Row(
-          title: _label(field),
-          tag: _seen,
+          title: _label(field, _words),
+          tag: _words.seen,
           description: _description(field),
           control: TextField(
             key: key,
@@ -430,23 +437,23 @@ class _SecretRequestCardState extends State<SecretRequestCard> {
       case AcpBooleanField():
         return SwitchListTile(
           key: key,
-          title: Text(_label(field)),
+          title: Text(_label(field, _words)),
           subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (_description(field) != null) Text(_description(field)!),
-            Text(_seen, key: const ValueKey('where-it-goes'), style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600)),
+            Text(_words.seen, key: const ValueKey('where-it-goes'), style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600)),
           ]),
           value: _values[field.name] == true,
           onChanged: set,
         );
       case AcpChoiceField(:final options):
         return _Row(
-          title: _label(field),
-          tag: _seen,
+          title: _label(field, _words),
+          tag: _words.seen,
           description: _description(field),
           trailing: DropdownButton<String>(
             key: key,
             value: _values[field.name] as String?,
-            hint: const Text('Choose'),
+            hint: Text(_words.choose),
             items: [for (final option in options) DropdownMenuItem(value: option.value, child: Text(shortLine(option.title) ?? shortLine(option.value) ?? '?'))],
             onChanged: set,
           ),
@@ -454,8 +461,8 @@ class _SecretRequestCardState extends State<SecretRequestCard> {
       case AcpChoicesField(:final options):
         final chosen = [...(_values[field.name] as List<String>?) ?? const <String>[]];
         return _Row(
-          title: _label(field),
-          tag: _seen,
+          title: _label(field, _words),
+          tag: _words.seen,
           description: _description(field),
           control: Wrap(spacing: 6, runSpacing: 4, children: [
             for (final option in options)
@@ -472,7 +479,7 @@ class _SecretRequestCardState extends State<SecretRequestCard> {
           ]),
         );
       case AcpUnsupportedField(:final type):
-        return _Row(title: _label(field), tag: _seen, description: 'A question of a kind ${widget.environment.host} cannot show (${shortLine(type) ?? 'no type'}), so it is left unanswered.');
+        return _Row(title: _label(field, _words), tag: _words.seen, description: _words.unsupported(widget.environment.host, shortLine(type) ?? _words.noType));
     }
   }
 
@@ -480,33 +487,30 @@ class _SecretRequestCardState extends State<SecretRequestCard> {
   Widget build(BuildContext context) {
     final request = widget.request;
     final collector = _collector;
-    const note = 'Only the fields marked Sealed are sealed on this device for the host and kept from the agent. A field marked The agent '
-        'sees this is given to the agent as you type it, whatever its title says.';
     if (_refused || _replied) {
       return _SecretFrame(
         cardKey: const Key('secret-request-card'),
+        words: _words,
         agent: widget.agent,
-        verb: 'asks for a secret',
+        verb: _words.asks,
         title: null,
         message: plainText(request.context.message),
-        note: _replied
-            ? 'Answered. The form was cleared.'
-            : 'This request cannot be verified as coming from the host this app is paired with, or its form breaks a rule, so nothing can be '
-                  'entered. The agent is told only that you were not asked.',
+        note: _replied ? _words.answered : _words.unverified,
         rows: const [],
         more: widget.more,
-        actions: _replied ? const [] : [TextButton(onPressed: () => _reply(const AcpSecretCancelled()), child: const Text('Cancel'))],
+        actions: _replied ? const [] : [TextButton(onPressed: () => _reply(const AcpSecretCancelled()), child: Text(_words.cancel))],
       );
     }
     final form = collector?.form;
     final problem = form == null ? null : _problem(form);
     return _SecretFrame(
       cardKey: const Key('secret-request-card'),
+      words: _words,
       agent: widget.agent,
-      verb: 'asks for a secret',
+      verb: _words.asks,
       title: form?.title,
       message: request.context.message,
-      note: note,
+      note: _words.note,
       more: widget.more,
       rows: [
         if (form == null) const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()),
@@ -518,9 +522,9 @@ class _SecretRequestCardState extends State<SecretRequestCard> {
         if (_failed != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text(_failed!, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: context.chatLook.danger))),
       ],
       actions: [
-        TextButton(onPressed: () => _reply(const AcpSecretCancelled()), child: const Text('Cancel')),
-        TextButton(onPressed: () => _reply(const AcpSecretDeclined()), child: const Text('Decline')),
-        FilledButton(onPressed: form != null && problem == null && !_busy ? _submit : null, child: const Text('Send sealed')),
+        TextButton(onPressed: () => _reply(const AcpSecretCancelled()), child: Text(_words.cancel)),
+        TextButton(onPressed: () => _reply(const AcpSecretDeclined()), child: Text(_words.decline)),
+        FilledButton(onPressed: form != null && problem == null && !_busy ? _submit : null, child: Text(_words.send)),
       ],
     );
   }
