@@ -5,7 +5,7 @@
 //! `rate_limit_event`, `control_request` `can_use_tool`, the control answers). A prompt's text decides the turn:
 //! `wait` ends only when it is interrupted; `die` exits with status 3; `ask` asks to use a tool, and says `echo: allowed`, `echo: refused` or, when
 //! the answer asks to interrupt, ends cancelled; `quota P` reports the five-hour window used P of 1000 beside its
-//! answer; `limit` hits the five-hour limit; `fail 429|529|long|401|402 [nohook]` ends in that API error and, about 40 ms later, posts the `StopFailure` hook of the `--plugin-dir` plugin it was given (none for 401 and 402, as Claude Code sends none); any other text is answered `echo: TEXT`.
+//! answer; `limit` hits the five-hour limit; `fail 429|529|long|words|401|402 [nohook]` ends in that API error and, about 40 ms later, posts the `StopFailure` hook of the `--plugin-dir` plugin it was given (none for 401 and 402, as Claude Code sends none); any other text is answered `echo: TEXT`.
 //!
 //! Sessions are kept as Claude Code keeps them, in `projects/<directory>/<id>.jsonl` of `CLAUDE_CONFIG_DIR` or of
 //! `.claude` in the home `ACP_HARNESS_CHECK_HOME` names, one of which it requires so that it never writes in a real home: `--resume` of an id with no file there fails as Claude Code does.
@@ -326,7 +326,8 @@ fn main() {
 
 /// A turn that ends in an API error, as Claude Code does: the error text, an error `result`, and about forty milliseconds
 /// later the `StopFailure` hook of a plugin it was given, posted to the address that plugin names with the secret from the
-/// environment. `what` is `429`, `529`, `long` (a prompt past the window), `401` or `402`, then `nohook` for no post. Claude Code
+/// environment. `what` is `429`, `529`, `long` (a prompt past the window), `words`
+/// (another 400 whose text has the words of one), `401` or `402`, then `nohook` for no post. Claude Code
 /// sends no `StopFailure` for a 401 or a 402.
 fn fail(fake: &Fake, what: &str) {
     let mut words = what.split(' ');
@@ -340,6 +341,13 @@ fn fail(fake: &Fake, what: &str) {
             Some(
                 "400 {\"error\":{\"message\":\"prompt is too long: 250000 tokens > 200000 maximum\"}}",
             ),
+        ),
+        "words" => (
+            400,
+            "api_error",
+            "The log you pasted says: prompt is too long",
+            "invalid_request",
+            Some("400 {\"error\":{\"message\":\"unknown field: prompt is too long\"}}"),
         ),
         "402" => (
             402,

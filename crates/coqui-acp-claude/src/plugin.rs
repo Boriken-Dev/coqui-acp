@@ -277,6 +277,9 @@ impl StopFailure {
     /// A login that is out (`authentication_failed`, `account_on_hold`, ...) is the member's, not the work's, so another one can
     /// take the work. `rate_limit` is only the API's own rate limit here: a plan's window, which a `rate_limit_event` states, is
     /// kept when the stream already named it.
+    ///
+    /// A full context window is not told here: the event has only words for it, which the model may have written. The `result`
+    /// line's `terminal_reason` says it.
     #[must_use]
     pub fn limit(&self) -> Option<(LimitKind, bool)> {
         match &self.error {
@@ -286,16 +289,8 @@ impl StopFailure {
             | StopError::OauthOrgNotAllowed
             | StopError::AccountOnHold
             | StopError::CloudCredentialError => Some((LimitKind::Unclassified, true)),
-            StopError::InvalidRequest => {
-                let words = format!(
-                    "{} {}",
-                    self.details.as_deref().unwrap_or_default(),
-                    self.message.as_deref().unwrap_or_default()
-                )
-                .to_lowercase();
-                (words.contains("prompt is too long")).then_some((LimitKind::ContextWindow, false))
-            }
-            StopError::ModelNotFound
+            StopError::InvalidRequest
+            | StopError::ModelNotFound
             | StopError::ServerError
             | StopError::MaxOutputTokens
             | StopError::Other(_) => None,
@@ -1054,15 +1049,10 @@ mod tests {
                 "{name}"
             );
         }
-        assert_eq!(
-            failure(
-                "invalid_request",
-                Some("400 {\"message\":\"prompt is too long: 250000 tokens > 200000 maximum\"}")
-            )
-            .limit(),
-            Some((LimitKind::ContextWindow, false))
-        );
+        let mut said = failure("invalid_request", Some("400 prompt is too long"));
+        said.message = Some("The log says: prompt is too long".into());
         for none in [
+            said,
             failure("invalid_request", Some("400 bad field")),
             failure("server_error", None),
             failure("max_output_tokens", None),

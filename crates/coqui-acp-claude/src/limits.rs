@@ -26,9 +26,9 @@ pub(crate) const fn unix_seconds(value: i64) -> i64 {
 }
 
 /// Claude Code's refusal to go on until a quota resets: a `rate_limit_event` whose status is `rejected`, or an error
-/// `result` whose text names a limit (`usage limit`, `limit reached`, `hit your limit`) or whose `api_error_status`
-/// is 429. A reset time comes from `resetsAt`, or from the number after a trailing `|` of the text; one given only
-/// as a local clock time is left unset rather than guessed.
+/// `result` whose `terminal_reason` is `prompt_too_long`, whose `api_error_status` is 402 or 429, or whose text names a limit
+/// (`usage limit`, `limit reached`, `hit your limit`). A reset time comes from `resetsAt`, or from the number after a trailing `|`
+/// of the text; one given only as a local clock time is left unset rather than guessed.
 pub(crate) fn limit(value: &Value) -> Option<LimitHit> {
     match value.get("type").and_then(Value::as_str)? {
         "rate_limit_event" => {
@@ -60,8 +60,6 @@ pub(crate) fn limit(value: &Value) -> Option<LimitHit> {
             Some(limit)
         }
         "result" if value.get("is_error").and_then(Value::as_bool) == Some(true) => {
-            let text = value.get("result").and_then(Value::as_str)?;
-            let lower = text.to_lowercase();
             // Claude Code names these two itself, so they need no reading of words: a prompt over the model's window
             // (`terminal_reason`) and a prepaid balance used up (HTTP 402).
             let reported = if value.get("terminal_reason").and_then(Value::as_str)
@@ -75,9 +73,11 @@ pub(crate) fn limit(value: &Value) -> Option<LimitHit> {
             };
             if let Some((kind, continuable)) = reported {
                 let mut limit = LimitHit::new(0).kind(kind).continuable(continuable);
-                limit.text = Some(text.to_string());
+                limit.text = Some(error_text(value));
                 return Some(limit);
             }
+            let text = value.get("result").and_then(Value::as_str)?;
+            let lower = text.to_lowercase();
             let limited = value.get("api_error_status").and_then(Value::as_i64) == Some(429)
                 || infer_limit(text, LIMIT_PHRASES).is_some();
             if !limited {
@@ -97,14 +97,16 @@ pub(crate) fn limit(value: &Value) -> Option<LimitHit> {
             let mut limit = LimitHit::new(0);
             limit.resets_at = resets_at;
             limit.bucket = bucket;
-            // A 429 that names no usage limit is the API's rate limit; the words of a usage limit are Claude Code's own.
+            // A 429 that names no usage limit is the API's rate limit; the words of a usage limit are Claude Code's own. A full
+            // context window is not read from the words, which may be the model's: `terminal_reason` says it.
             limit.kind = Some(if infer_limit(text, LIMIT_PHRASES).is_some() {
                 LimitKind::UsageQuota
             } else {
-                limit_kind_of(text).unwrap_or(LimitKind::RateLimit)
+                limit_kind_of(text)
+                    .filter(|kind| *kind != LimitKind::ContextWindow)
+                    .unwrap_or(LimitKind::RateLimit)
             });
-            // A full context window follows the session to any account: another one cannot take the work.
-            limit.continuable = Some(limit.kind != Some(LimitKind::ContextWindow));
+            limit.continuable = Some(true);
             limit.source = Source::Inferred;
             limit.text = Some(text.to_string());
             Some(limit)
@@ -283,11 +285,11 @@ pub(crate) fn line_text(value: &Value) -> String {
 
 /// The limit a line of Claude Code's `--output-format stream-json` states, as the provider reads it: a `rate_limit_event`
 /// whose status is `rejected`, a `result` that is an error naming a limit (the words `usage limit`, `limit reached` or
-/// `hit your limit`, or `api_error_status` 429), or a `type: error` line whose words do. `kind` says what it is (a
-/// plan's windows are `UsageQuota`, the `overage` window and money `Credit`, a 429 that names no usage limit
-/// `RateLimit`, a full context window `ContextWindow`) and `continuable` says whether another account can take the work: true,
-/// but for a context window, which the session takes with it. A reset comes from `resetsAt` or the
-/// number after a trailing `|` of the words; a clock time is left unset. `None` for any other line.
+/// `hit your limit`, `api_error_status` 402 or 429, or `terminal_reason` `prompt_too_long`), or a `type: error` line whose
+/// words do. `kind` says what it is (a plan's windows are `UsageQuota`, the `overage` window and money `Credit`, a 429 that
+/// names no usage limit `RateLimit`, a full context window `ContextWindow`, told by `terminal_reason` alone) and `continuable`
+/// says whether another account can take the work: true, but for a context window, which the session takes with it. A reset
+/// comes from `resetsAt` or the number after a trailing `|` of the words; a clock time is left unset. `None` for any other line.
 ///
 /// The provider also joins a rejected event to the error that follows it; a host that wants that keeps the event's hit and
 /// copies its `resets_at`, `kind` and `bucket` over the later one.

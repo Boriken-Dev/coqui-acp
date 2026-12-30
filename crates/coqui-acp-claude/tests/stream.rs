@@ -463,13 +463,33 @@ fn a_host_reading_raw_lines_gets_the_limit_with_its_kind_and_continuable_from_li
     assert_eq!(rate.kind, Some(LimitKind::RateLimit));
     assert_eq!(rate.continuable, Some(true));
     let window = coqui_acp_claude::limit_of_line(&json!({"type": "result", "is_error": true, "api_error_status": 429, "result": "API Error: 429 prompt is too long for the context window"}))
-        .expect("a 429 at a full context window is a limit");
-    assert_eq!(window.kind, Some(LimitKind::ContextWindow));
+        .expect("a 429 is a limit");
     assert_eq!(
-        window.continuable,
-        Some(false),
-        "another account takes the same full window"
+        window.kind,
+        Some(LimitKind::RateLimit),
+        "the words of a full window are not Claude Code's own say"
     );
+    assert_eq!(window.continuable, Some(true));
+    for (text, said) in [
+        (
+            json!({"result": "Prompt is too long"}),
+            "Prompt is too long",
+        ),
+        (json!({"errors": ["over the window"]}), "over the window"),
+    ] {
+        let mut line = json!({"type": "result", "is_error": true, "api_error_status": 400, "terminal_reason": "prompt_too_long"});
+        line.as_object_mut()
+            .unwrap()
+            .extend(text.as_object().unwrap().clone());
+        let full = coqui_acp_claude::limit_of_line(&line).expect("Claude Code says it");
+        assert_eq!(full.kind, Some(LimitKind::ContextWindow));
+        assert_eq!(
+            full.continuable,
+            Some(false),
+            "another account takes the same full window"
+        );
+        assert_eq!(full.text.as_deref(), Some(said));
+    }
     for quiet in [
         json!({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed"}}),
         json!({"type": "result", "is_error": false, "result": "usage limit reached"}),

@@ -123,7 +123,16 @@ fn a_prompt_too_long_turn_ends_as_a_context_window_limit_with_the_hooks_error() 
     );
 }
 
-/// The same turn with no plugin is still a context window limit, from the `terminal_reason` Claude Code writes itself.
+/// The words of a full window are no limit where Claude Code's `terminal_reason` does not say it: the model may have written them.
+#[test]
+fn a_failed_turn_that_only_has_the_words_of_a_full_window_stays_a_failure() {
+    let run = start("words", Some(HookSettings::new()));
+    let events = run.turn("fail words");
+    assert!(matches!(end_of(&events), TurnEnd::Failed(_)), "{events:?}");
+    assert_eq!(stop_error(&events).unwrap()["error"], "invalid_request");
+}
+
+/// A prompt too long with no plugin is still a context window limit, from the `terminal_reason` Claude Code writes itself.
 #[test]
 fn without_the_plugin_the_terminal_reason_alone_states_the_context_window() {
     let run = start("long-plain", None);
