@@ -516,3 +516,32 @@ fn an_earlier_turn_closed_plainly_keeps_its_time_and_loses_the_limit_report() {
     assert_eq!(end.at.as_deref(), Some("2026-01-01T00:00:00Z"));
     assert!(end.meta.is_none());
 }
+
+#[test]
+fn an_answer_whose_meta_has_the_hosts_key_stays_and_the_hosts_notice_goes() {
+    let mark = || json!({ NOTICE: {"by": "a person"} });
+    let lines = vec![
+        ask("delete it"),
+        Line::new(Body::PermissionRequest {
+            tool_call: json!({"toolCallId": "t1"}),
+            options: vec![json!({"optionId": "allow", "name": "Allow", "kind": "allow_once"})],
+        }),
+        Line::new(Body::PermissionAnswer {
+            tool_call_id: "t1".to_owned(),
+            outcome: json!({"outcome": "selected", "optionId": "allow"}),
+        })
+        .meta(mark()),
+        tool("t1", "completed"),
+        say("planner moved").meta(mark()),
+        say("Deleted."),
+        Line::turn_end(Stop::Acp(StopReason::EndTurn)).meta(mark()),
+        ask("thanks"),
+        say("Any time."),
+        Line::turn_end(Stop::Acp(StopReason::EndTurn)),
+    ];
+    let mut kept = lines.clone();
+    kept.remove(4);
+    let cleaned = clean_checked(&history(lines), &cleaning().ended_by_limit(false));
+    assert_eq!(cleaned.document.lines, kept);
+    assert_eq!(cleaned.removed.notices, 1);
+}

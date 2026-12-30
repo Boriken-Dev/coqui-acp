@@ -24,7 +24,9 @@ pub const DEFAULT_MAX_WINDOW: usize = 64;
 pub struct Cleaning<'a> {
     /// The words that name a limit, matched without regard to ASCII case (`coqui_acp_api::DEFAULT_LIMIT_PHRASES`, or the person's).
     pub phrases: &'a [&'a str],
-    /// The `_meta` key a host's own notices carry; every line or update that has it is dropped from the whole history.
+    /// The `_meta` key a host's own notices carry: every `session/update` that has it, in its own `_meta` or its line's, is dropped
+    /// from the whole history. A line of another kind (a prompt, a permission request or its answer, a turn's end) stays,
+    /// whatever its `_meta` holds.
     pub notice_key: Option<&'a str>,
     /// Whether a limit ended the last turn. When it did not (the turn ended well and a bucket is now used up), only notices go.
     pub ended_by_limit: bool,
@@ -198,18 +200,16 @@ fn has_mark(value: &Value, key: &str) -> bool {
         .is_some_and(|meta| meta.get(key).is_some())
 }
 
+/// Only an update can be a notice: any other line is part of the turn's record, and its `_meta` is what the client or the agent
+/// sent with it.
 fn is_notice(line: &Line, key: &str) -> bool {
-    if line
-        .meta
-        .as_ref()
-        .is_some_and(|meta| meta.get(key).is_some())
-    {
-        return true;
-    }
-    match &line.body {
-        Body::Update { update } => has_mark(update, key),
-        _ => false,
-    }
+    update_of(line).is_some_and(|update| {
+        has_mark(update, key)
+            || line
+                .meta
+                .as_ref()
+                .is_some_and(|meta| meta.get(key).is_some())
+    })
 }
 
 fn update_of(line: &Line) -> Option<&Value> {
