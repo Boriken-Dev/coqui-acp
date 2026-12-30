@@ -5,9 +5,14 @@ repository: https://github.com/Boriken-Dev/coqui-acp
 publish_to: none
 
 environment:
-  sdk: ">=3.9.0 <4.0.0"
+  sdk: ">=3.10.0 <4.0.0"
 
 dependencies:
+  caney_core:
+    git:
+      url: https://github.com/Boriken-Dev/caney.git
+      ref: fa83317d5ab3965f885d0189635275f26fd8e623
+      path: packages/caney_core
   coqui_acp:
     path: ../coqui_acp
 
