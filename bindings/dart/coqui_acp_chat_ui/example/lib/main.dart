@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:coqui_acp/coqui_acp.dart';
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
+import 'package:coqui_acp_chat_ui/accounts.dart' show showAccountDialog;
 import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'demo_accounts.dart';
 
 void main() => runApp(const ExampleApp());
 
@@ -55,6 +58,7 @@ class ExamplePage extends StatefulWidget {
 
 class _ExamplePageState extends State<ExamplePage> {
   final _input = TextEditingController();
+  final _accounts = DemoAccounts();
   late ChatSession _session;
 
   /// Made once: a transcript draws again only what changed, and new renderers at each build would have everything drawn again.
@@ -183,6 +187,11 @@ class _ExamplePageState extends State<ExamplePage> {
             segments: [for (final density in ChatDensity.values) ButtonSegment(value: density, label: Text(density.label))],
             selected: {widget.density},
             onSelectionChanged: (chosen) => widget.onDensity(chosen.first),
+          ),
+          IconButton(
+            tooltip: 'Add account',
+            icon: const Icon(Icons.person_add_alt),
+            onPressed: () => showAccountDialog(context, host: _accounts),
           ),
           IconButton(
             tooltip: 'Light or dark',
