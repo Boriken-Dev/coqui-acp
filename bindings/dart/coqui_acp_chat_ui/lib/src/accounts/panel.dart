@@ -1,5 +1,7 @@
 // What one sign-in says and asks as it runs, and how it ended.
 
+import 'dart:async';
+
 import 'package:caney/shell.dart' show CopyButton, openAddressText;
 import 'package:caney/text.dart' show showHidden;
 import 'package:coqui_acp_chat/accounts.dart';
@@ -123,6 +125,13 @@ class _PageStep extends StatelessWidget {
   final SignInPage page;
   final AccountWords words;
 
+  /// Opens the page at the press: the whole address is above the button, so it is not shown and asked about again. An address
+  /// that is no `https` one, or that the system does not open, is still shown with why.
+  VoidCallback _open(BuildContext context) => () {
+    final host = Uri.tryParse(page.url)?.host ?? '';
+    unawaited(openAddressText(context, page.url, trusted: {if (host.isNotEmpty) host}));
+  };
+
   @override
   Widget build(BuildContext context) {
     final look = context.chatLook;
@@ -164,7 +173,7 @@ class _PageStep extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 8),
-        OutlinedButton(key: const Key('sign-in-open'), onPressed: () => openAddressText(context, page.url), child: Text(words.openPage)),
+        OutlinedButton(key: const Key('sign-in-open'), onPressed: _open(context), child: Text(words.openPage)),
       ]),
     );
   }

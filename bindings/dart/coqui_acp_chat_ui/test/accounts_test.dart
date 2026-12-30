@@ -179,6 +179,7 @@ void main() {
 
       testWidgets('shows the lines, the page and the code, and opens only on a press', (tester) async {
         watchClipboard();
+        final opened = watchOpened(tester);
         final reader = tester.ensureSemantics();
         final host = FakeHost();
         final signIn = host.running('work', method: 'device');
@@ -196,11 +197,10 @@ void main() {
         expect(clipboard.first, 'WXYZ-1234');
         expect(clipboard.last, startsWith('https://example.test/device'));
         await tester.pump(const Duration(seconds: 3));
+        expect(opened, isEmpty);
         await press(tester, 'sign-in-open');
-        expect(find.byKey(const Key('address')), findsOneWidget, reason: 'the whole address is shown before it is opened');
-        await tester.tap(find.text('Cancel').last);
-        await frames(tester);
-        expect(find.byKey(const Key('address')), findsNothing);
+        expect(opened, [startsWith('https://example.test/device?very-long=')]);
+        expect(find.byKey(const Key('address')), findsNothing, reason: 'the address is above the button: the press opens it');
         expect(signIn.running, isTrue);
         // What a screen reader calls the two copy buttons.
         expect(find.bySemanticsLabel('Copy the code'), findsOneWidget);

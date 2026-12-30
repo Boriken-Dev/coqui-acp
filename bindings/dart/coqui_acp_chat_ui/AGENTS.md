@@ -186,8 +186,9 @@ await showAccountDialog(context, host: myHost, signIn: running);                
     sign-in runs that is not kept cancels it.
   - `inputs` hold no secret: a method whose schema marks a field `writeOnly`, `x-sensitive` or `format: password` is refused.
 - `AccountDialog` (the same arguments): its content, for a dialog of the app's own through caney's `showShellDialog`.
-- `SignInPanel({required signIn, options})`: the lines, the page (address and code, each with Copy; "Open the page" goes
-  through caney's `openAddressText`, which shows the whole address first), the form it asks, the dropped connection, the end.
+- `SignInPanel({required signIn, options})`: the lines, the page (address and code, each with Copy; "Open the page" opens the
+  `https` address shown above it at the press, any other goes through caney's question), the form it asks, the dropped connection,
+  the end.
   It does not scroll and has no leaving buttons.
 - **A sign-in's form**: `SealedSignInAsk(AcpSecretRequestParams, SecretCardEnvironment)` (a `SignInAsk<AcpSecretRequestReply>`,
   drawn as `SecretRequestCard`; the application sends the reply to its host, and on null an `AcpSecretCancelled` or nothing, as

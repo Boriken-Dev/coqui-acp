@@ -77,6 +77,18 @@ void watchClipboard() {
   addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
 }
 
+/// The addresses the system is asked to open, none of which it is given.
+List<String> watchOpened(WidgetTester tester) {
+  const channel = MethodChannel('plugins.flutter.io/url_launcher');
+  final opened = <String>[];
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+    opened.add('${(call.arguments as Map)['url']}');
+    return true;
+  });
+  addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+  return opened;
+}
+
 void bigScreen(WidgetTester tester) {
   tester.view.physicalSize = const Size(1000, 1800);
   tester.view.devicePixelRatio = 1;

@@ -91,6 +91,8 @@ fn logins() -> Vec<LoginMethodInfo> {
     let mut method = LoginMethodInfo::new(SIGN_IN, "Sign in to Antigravity", HARNESS_LOGIN);
     method.description = "Runs Antigravity's own sign-in and opens Google's page for it, then reads the login it stores. When a login is already stored, nothing is run.".to_string();
     method.steps = alloc::vec![OPEN_URL.to_string(), ASK.to_string()];
+    // The page shows a code to paste, so any browser will do.
+    method.remote = true;
     alloc::vec![method]
 }
 

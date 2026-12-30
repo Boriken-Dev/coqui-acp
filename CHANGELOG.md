@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `coqui-acp-harness`: the `sign_in` method of `antigravity_accounts` is `remote`: its page shows a code to paste, so any browser will do.
 - `guatiao` at 79c9a64b, `agentic-host` at 35ab6685 and `coqui-db` at 8fb90066; `coqui-transport` stays at c8b38297. One
   copy of each library in a build.
 - `bindings/dart/coqui_acp_chat_ui`: an agent's Markdown is drawn by caney's reader (`package:caney/markdown.dart`), which takes the place of `flutter_markdown_plus`

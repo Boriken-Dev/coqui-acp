@@ -793,6 +793,7 @@ fn antigravity_offers_its_own_sign_in_method() {
     assert_eq!(offer.logins.len(), 1, "{:?}", offer.logins);
     assert_eq!(offer.logins[0].id, "sign_in");
     assert_eq!(offer.logins[0].title, "Sign in to Antigravity");
+    assert!(offer.logins[0].remote, "its page shows a code to paste");
     assert_eq!(offer.logins[0].produces, coqui_acp_api::HARNESS_LOGIN);
     let dir = scratch("agy");
     let error = accounts
