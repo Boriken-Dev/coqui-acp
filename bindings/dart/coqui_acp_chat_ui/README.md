@@ -6,7 +6,8 @@ draw with. It builds for the web (JavaScript and WebAssembly) and for desktop. N
 
 Tool and permission cards draw Caney's numbered, syntax-highlighted diffs with foldable context. For a view of your own,
 import `package:caney/diff.dart` at `fa83317d` and use `DiffView.inline(diff: compareTexts(before, after), path: path)`
-or `DiffView.inline(diff: readDiff(patch))`. Compute the diff when the inputs change and keep it between builds.
+or `DiffView.inline(diff: readDiff(patch))`. Compute the diff when the inputs change and keep it between builds, and pass
+`limits: toolDiffLimits` (of `coqui_acp_chat`) to compare all a tool's text holds, as the cards do.
 These replace the chat UI's `DiffView`, `diffLines`, `patchLines` and `withContext`. `ShellWords` supplies diff labels.
 Permission cards accept either a `ToolDiff` or a `ToolPatch` and show the proposed text if a comparison is too large.
 

@@ -42,6 +42,30 @@ void main() {
     expect(find.textContaining('revised', findRichText: true), findsOneWidget);
   });
 
+  testWidgets('a one-line edit in a file of 6,000 lines shows its change on the cards and counts one and one', (tester) async {
+    final before = List.generate(6000, (i) => 'line $i\n').join();
+    final after = before.replaceFirst('line 3000\n', 'changed line\n');
+    final call = tool('a', kind: 'edit', title: 'Edit file', content: [diff('file.txt', before, after)]);
+    final counted = summarizeBurst([call]);
+    expect((counted.added, counted.removed), (1, 1));
+
+    await tester.pumpWidget(host(ToolCard(tool: call)));
+    await tester.tap(find.text('Edit file'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('changed line', findRichText: true), findsOneWidget);
+    expect(find.text('Too large to compare here'), findsNothing);
+
+    await tester.pumpWidget(host(PermissionCard(
+      agent: 'Agent',
+      title: 'Edit file',
+      diff: ToolDiff(path: 'file.txt', oldText: before, newText: after),
+      options: [option('allow', 'allow_once', 'Yes')],
+      onChoose: (_) {},
+    )));
+    expect(find.textContaining('changed line', findRichText: true), findsOneWidget);
+    expect(find.text('Too large to compare here'), findsNothing);
+  });
+
   group('PermissionCard', () {
     final options = [
       option('allow', 'allow_once', 'Yes'),
@@ -55,7 +79,7 @@ void main() {
         await tester.pumpWidget(host(PermissionCard(
           agent: 'Agent',
           title: 'Edit file',
-          diff: ToolDiff(path: 'file.txt', oldText: 'old\n' * 5001, newText: 'proposed replacement'),
+          diff: ToolDiff(path: 'file.txt', oldText: 'old\n' * 70000, newText: 'proposed replacement'),
           options: options,
           layout: layout,
           onChoose: (_) {},

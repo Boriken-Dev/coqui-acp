@@ -71,7 +71,7 @@ final class ToolTerminal extends ToolBlock {
 }
 
 List<String> _patchPaths(Object? changes, String text, ChatLimits limits) {
-  final files = readDiff(text).lines.where((line) => line.kind == DiffKind.file);
+  final files = readDiff(text, limits: toolDiffLimits).lines.where((line) => line.kind == DiffKind.file);
   if (files.isNotEmpty) {
     return [
       for (final file in files.take(limits.locations))

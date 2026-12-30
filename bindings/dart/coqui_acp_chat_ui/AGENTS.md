@@ -258,7 +258,8 @@ version, and a comment on a line written into the message. `FileChange.lines` co
 Import `package:caney/diff.dart` for `DiffView.inline(diff: ..., path: ..., wrap: ..., contextLines: ...)`. Use `compareTexts` and
 `readDiff` from that library or from plain Dart's `package:caney_core/diff.dart` in place of `diffLines` and `patchLines`. Set
 `contextLines` on the view in place of `withContext`. Use Caney's `DiffKind.kept` where the old type used `same`. Keep the result
-between builds. Changing the diff resets Caney's folds and Show more. Copying a selection across the drawn lines gives their text
+between builds. Pass `limits: toolDiffLimits` (of `coqui_acp_chat`) to both, as the cards, the fold's counts and the changes pane
+do: a text is too large to compare only past what `ChatLimits.toolText` keeps at its default, whatever its number of lines. Changing the diff resets Caney's folds and Show more. Copying a selection across the drawn lines gives their text
 without the diff signs or line numbers.
 
 ## Also exported

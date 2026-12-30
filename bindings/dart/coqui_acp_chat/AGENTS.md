@@ -150,7 +150,9 @@ Adding an account and signing in again, as models and state. The screens are `co
 `resetsIn`; strings sanitised, lists cut at `usageBuckets`), `UsageSupport.parse`; `reasonOf(error)`, `titleFrom(text, [limits])`,
 `toolRuns(entries)` (consecutive tool calls grouped, for a transcript that folds them), `BoundedText` (appendable bounded text). Identifiers an agent chooses (tool, terminal, compaction, option and choice ids) are used as they came or not at all: empty, longer than `shortText` or holding a control character, they are dropped.
 
-For comparison and patch parsing, import `package:caney_core/diff.dart` directly. `describeToolDiff(toolCall, rawInput, limits)`
+For comparison and patch parsing, import `package:caney_core/diff.dart` directly, and pass `limits: toolDiffLimits` to `compareTexts`
+and `readDiff`: every line of a text `toolText` kept at its default is compared and read, where Caney's own limit stops at 5,000
+lines. `describeToolDiff(toolCall, rawInput, limits)`
 returns the first `ToolDiff` or `ToolPatch` in the call, or a `ToolDiff` from the input's old and new strings. Match the subtype
 before reading its fields. Caney reads patch file names using the hunk counts.
 

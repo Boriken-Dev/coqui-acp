@@ -169,8 +169,8 @@ final Expando<({int added, int removed})> _counted = Expando('lines changed');
 ({int added, int removed}) _countsOf(ToolBlock block) {
   if (_counted[block] case final known?) return known;
   final diff = switch (block) {
-    ToolDiff(:final oldText, :final newText) => compareTexts(oldText ?? '', newText),
-    ToolPatch(:final text) => readDiff(text),
+    ToolDiff(:final oldText, :final newText) => compareTexts(oldText ?? '', newText, limits: toolDiffLimits),
+    ToolPatch(:final text) => readDiff(text, limits: toolDiffLimits),
     _ => null,
   };
   return _counted[block] = (added: diff?.added ?? 0, removed: diff?.removed ?? 0);

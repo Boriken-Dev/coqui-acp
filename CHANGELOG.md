@@ -29,7 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `PermissionQuestion.diff` and `PermissionCard.diff` take a `ToolChange` (`ToolDiff` or `ToolPatch`). Patch previews use hunk counts
   to assign lines to files. Oversized comparisons show the proposed text. Caney provides diff colours, syntax highlighting and
   screen-reader labels. Set diff words through `ShellWords` in place of `PermissionWords.added` and `removed`. `ChatLook.codeSpans`
-  applies to the clickable rows in `ChangesPane`.
+  applies to the clickable rows in `ChangesPane`. Comparisons and patch reading take `toolDiffLimits`: any number of lines of a
+  text `ChatLimits.toolText` keeps at its default.
 - `guatiao` at 79c9a64b, `agentic-host` at 35ab6685 and `coqui-db` at 8fb90066; `coqui-transport` stays at c8b38297. One
   copy of each library in a build.
 - `bindings/dart/coqui_acp_chat_ui`: an agent's Markdown is drawn by caney's reader (`package:caney/markdown.dart`), which takes the place of `flutter_markdown_plus`

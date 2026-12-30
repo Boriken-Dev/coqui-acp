@@ -1,3 +1,12 @@
+import 'package:caney_core/diff.dart' show DiffLimits;
+
+const _toolText = 256 * 1024;
+
+/// What a change's text is compared and its patch read within: all that [ChatLimits.toolText] keeps at its default, the `…`
+/// line of a cut text included, however many lines that is. A longer text, which a host that raises `toolText` can keep, is
+/// too large to compare, and a longer patch is read from its start.
+const toolDiffLimits = DiffLimits(chars: _toolText + 2, lines: _toolText + 2);
+
 /// What a chat keeps of what an agent sends. An agent can send any amount, so every field here bounds one thing, and each takes any
 /// value from 0 up. A text limit counts UTF-16 code units, as Dart's `String.length` does.
 final class ChatLimits {
@@ -11,7 +20,7 @@ final class ChatLimits {
     this.attachments = 8,
     this.clients = 16,
     this.turns = 1000,
-    this.toolText = 256 * 1024,
+    this.toolText = _toolText,
     this.terminalOutput = 256 * 1024,
     this.planEntries = 200,
     this.commands = 500,

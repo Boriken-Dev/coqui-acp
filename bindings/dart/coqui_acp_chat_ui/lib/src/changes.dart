@@ -30,8 +30,8 @@ final class FileChange {
   /// Changes whenever what the file shows changes, so a mark of viewed holds only for what was viewed.
   int get version => Object.hash(before, after, Object.hashAll(patches));
 
-  late final TextDiff _wholeDiff = whole ? compareTexts(before ?? '', after ?? '') : const TextDiff([]);
-  late final List<TextDiff> _patchDiffs = patches.map(readDiff).toList();
+  late final TextDiff _wholeDiff = whole ? compareTexts(before ?? '', after ?? '', limits: toolDiffLimits) : const TextDiff([]);
+  late final List<TextDiff> _patchDiffs = patches.map((patch) => readDiff(patch, limits: toolDiffLimits)).toList();
 
   /// Its lines, with Caney's old and new line numbers.
   late final List<DiffLine> lines = [

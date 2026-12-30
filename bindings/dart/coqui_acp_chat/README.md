@@ -5,7 +5,8 @@ no widgets. It runs on the Dart VM and in browsers (JS and wasm), and any UI dra
 release before 1.0.
 
 Dart 3.10 or later. `PermissionQuestion.diff` carries a `ToolChange`: match `ToolDiff` for before-and-after text or `ToolPatch`
-for a unified patch. Import `package:caney_core/diff.dart` at `fa83317d` for `compareTexts`, `readDiff` and the diff line types.
+for a unified patch. Import `package:caney_core/diff.dart` at `fa83317d` for `compareTexts`, `readDiff` and the diff line types,
+and pass both `limits: toolDiffLimits`, so that no text the session kept at its default bound is refused for its number of lines.
 
 It is the model half of a chat. A connection (an [`coqui_acp`](../coqui_acp) client, or a channel of your own) feeds a
 `ChatSession` the agent's `session/update`s and its requests; the session keeps the conversation and takes the person's side:

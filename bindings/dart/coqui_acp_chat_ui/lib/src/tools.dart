@@ -133,8 +133,8 @@ class _ToolBlockViewState extends State<ToolBlockView> {
     if (_texts == texts) return;
     _texts = texts;
     _diff = switch (texts) {
-      (final before?, final after?, _) => compareTexts(before, after),
-      (_, _, final patch?) => readDiff(patch),
+      (final before?, final after?, _) => compareTexts(before, after, limits: toolDiffLimits),
+      (_, _, final patch?) => readDiff(patch, limits: toolDiffLimits),
       _ => null,
     };
   }

@@ -641,7 +641,7 @@ class _PermissionPreviewState extends State<PermissionPreview> {
     if (_texts == texts) return;
     _texts = texts;
     final (before, after, patch) = texts;
-    _diff = patch == null ? compareTexts(before!, after!) : readDiff(patch);
+    _diff = patch == null ? compareTexts(before!, after!, limits: toolDiffLimits) : readDiff(patch, limits: toolDiffLimits);
     _proposed = _diff.limit == DiffLimit.tooLarge ? showHidden(after!) : null;
   }
 
