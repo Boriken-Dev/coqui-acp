@@ -1561,8 +1561,11 @@ fn file_change(id: &str, item: &Value) -> ToolCall {
                     _ => FileChange::Modify,
                 };
                 let mut diff = Diff::new(path, kind);
-                if let Some(hunks) = text(change, "/diff").filter(|hunks| !hunks.is_empty()) {
-                    diff.patch = Some(git_patch(path, kind, hunks));
+                // An added or deleted file may be empty; its patch says which. An update with nothing to say has none.
+                if let Some(sent) = text(change, "/diff")
+                    .filter(|sent| !sent.is_empty() || kind != FileChange::Modify)
+                {
+                    diff.patch = Some(git_patch(path, kind, sent));
                 }
                 Some(ToolContent::Diff(diff))
             })
@@ -1592,31 +1595,75 @@ fn legacy_file_change(id: &str, params: &Value) -> ToolCall {
     call
 }
 
-/// A git patch of one file from Codex's hunks, which start at `@@`. The path keeps its spelling with forward slashes.
+/// A git patch of one file from Codex's `diff`: the file's own text for an add and a delete, and for an update its hunks,
+/// which start at `@@`, followed by `\n\nMoved to: PATH` for a rename. A path keeps its spelling with forward slashes.
 #[must_use]
-pub fn git_patch(path: &str, change: FileChange, hunks: &str) -> String {
+pub fn git_patch(path: &str, change: FileChange, diff: &str) -> String {
+    let old = patch_name(path);
+    match change {
+        FileChange::Add => {
+            let mut patch = format!("diff --git {old} {old}\nnew file mode 100644\n");
+            patch.push_str(&format!("--- /dev/null\n+++ {old}\n"));
+            whole_file(&mut patch, '+', diff);
+            patch
+        }
+        FileChange::Delete => {
+            let mut patch = format!("diff --git {old} {old}\ndeleted file mode 100644\n");
+            patch.push_str(&format!("--- {old}\n+++ /dev/null\n"));
+            whole_file(&mut patch, '-', diff);
+            patch
+        }
+        _ => {
+            // Every line of a hunk has a sign in front, so none of them is the trailer's.
+            let (hunks, moved) = match diff.rsplit_once("\n\nMoved to: ") {
+                Some((hunks, to)) => (hunks, Some(patch_name(to))),
+                None => (diff, None),
+            };
+            let new = moved.as_deref().unwrap_or(&old);
+            let mut patch = format!("diff --git {old} {new}\n");
+            if moved.is_some() {
+                patch.push_str(&format!("rename from {old}\nrename to {new}\n"));
+            }
+            if !hunks.is_empty() {
+                patch.push_str(&format!("--- {old}\n+++ {new}\n{hunks}"));
+                if !hunks.ends_with('\n') {
+                    patch.push('\n');
+                }
+            }
+            patch
+        }
+    }
+}
+
+/// `path` as a patch's header writes it.
+fn patch_name(path: &str) -> String {
     let path = path.replace('\\', "/");
-    let name = if path
+    if path
         .bytes()
         .any(|byte| byte == b'"' || byte == b'\\' || byte < 0x20)
     {
         format!("{path:?}")
     } else {
         path
-    };
-    let mut patch = format!("diff --git {name} {name}\n");
-    match change {
-        FileChange::Add => patch.push_str(&format!(
-            "new file mode 100644\n--- /dev/null\n+++ {name}\n"
-        )),
-        FileChange::Delete => patch.push_str(&format!(
-            "deleted file mode 100644\n--- {name}\n+++ /dev/null\n"
-        )),
-        _ => patch.push_str(&format!("--- {name}\n+++ {name}\n")),
     }
-    patch.push_str(hunks);
-    if !hunks.ends_with('\n') {
-        patch.push('\n');
+}
+
+/// `text` as the one hunk that adds (`+`) or removes (`-`) all of a file; no hunk for an empty one.
+fn whole_file(patch: &mut String, sign: char, text: &str) {
+    let lines = text.split_inclusive('\n').count();
+    if lines == 0 {
+        return;
     }
-    patch
+    patch.push_str(&if sign == '+' {
+        format!("@@ -0,0 +1,{lines} @@\n")
+    } else {
+        format!("@@ -1,{lines} +0,0 @@\n")
+    });
+    for line in text.split_inclusive('\n') {
+        patch.push(sign);
+        patch.push_str(line);
+    }
+    if !text.ends_with('\n') {
+        patch.push_str("\n\\ No newline at end of file\n");
+    }
 }

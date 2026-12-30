@@ -1128,3 +1128,46 @@ fn history_rebuilds_a_spawned_child_and_an_activity_names_one() {
         && c.state == Some(ChildState::Working)
         && c.title.as_deref() == Some("root/reviewer")));
 }
+
+// Built as Codex's app server fills `diff`: the file's own text for an add and a delete, the hunks and a `Moved to:`
+// trailer for a rename (`format_file_change_diff` of its app-server protocol).
+#[test]
+fn an_added_deleted_or_moved_file_is_a_patch_whose_every_line_is_counted() {
+    let events = events_of(&[
+        json!({"method": "item/started", "params": {"threadId": "t", "item": {
+        "type": "fileChange", "id": "f", "status": "inProgress", "changes": [
+            {"path": "/w/new.patch", "kind": {"type": "add"}, "diff": "--- a/x\n+++ b/y\n@@ -1 +1 @@\n"},
+            {"path": "/w/open", "kind": {"type": "add"}, "diff": "one\r\ntwo"},
+            {"path": "/w/none", "kind": {"type": "add"}, "diff": ""},
+            {"path": "/w/old", "kind": {"type": "delete"}, "diff": "gone\n"},
+            {"path": "/w/a", "kind": {"type": "update", "move_path": "/w/b"},
+                "diff": "@@ -1 +1 @@\n-x\n+y\n\n\nMoved to: /w/b"},
+            {"path": "/w/c", "kind": {"type": "update", "move_path": "/w/d"}, "diff": "\n\nMoved to: /w/d"},
+        ]}}}),
+    ]);
+    let patches: Vec<String> = events
+        .iter()
+        .find_map(|event| match event {
+            Event::Tool(call) => call.content.as_ref(),
+            _ => None,
+        })
+        .expect("a tool call with content")
+        .iter()
+        .map(|content| match content {
+            ToolContent::Diff(diff) => diff.patch.clone().unwrap_or_default(),
+            _ => panic!("a diff"),
+        })
+        .collect();
+    let expected = [
+        "diff --git /w/new.patch /w/new.patch\nnew file mode 100644\n--- /dev/null\n+++ /w/new.patch\n\
+         @@ -0,0 +1,3 @@\n+--- a/x\n++++ b/y\n+@@ -1 +1 @@\n",
+        "diff --git /w/open /w/open\nnew file mode 100644\n--- /dev/null\n+++ /w/open\n\
+         @@ -0,0 +1,2 @@\n+one\r\n+two\n\\ No newline at end of file\n",
+        "diff --git /w/none /w/none\nnew file mode 100644\n--- /dev/null\n+++ /w/none\n",
+        "diff --git /w/old /w/old\ndeleted file mode 100644\n--- /w/old\n+++ /dev/null\n\
+         @@ -1,1 +0,0 @@\n-gone\n",
+        "diff --git /w/a /w/b\nrename from /w/a\nrename to /w/b\n--- /w/a\n+++ /w/b\n@@ -1 +1 @@\n-x\n+y\n",
+        "diff --git /w/c /w/d\nrename from /w/c\nrename to /w/d\n",
+    ];
+    assert_eq!(patches, expected);
+}

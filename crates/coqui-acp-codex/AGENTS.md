@@ -105,7 +105,7 @@ pub fn turn(&self) -> Option<&str>;  pub fn started(&mut self, turn: &str);  pub
 pub fn set_thread(&mut self, thread: &str);  pub fn prompting(&mut self);  pub fn abandon(&mut self, request: &str)
 pub fn answers(&mut self) -> Vec<Answer>
 pub fn id_text(id: &Value) -> String
-pub fn git_patch(path: &str, change: FileChange, hunks: &str) -> String
+pub fn git_patch(path: &str, change: FileChange, diff: &str) -> String   // `diff` as Codex sends it: the file's text for Add and Delete (one hunk of it, none when empty), hunks for Modify, with `\n\nMoved to: PATH` after them for a move (`rename from`, `rename to`)
 ```
 
 | Message | Events |
@@ -115,7 +115,7 @@ pub fn git_patch(path: &str, change: FileChange, hunks: &str) -> String
 | `collabAgentToolCall` items | `Tool` (`spawnAgent`, `wait`, `closeAgent`, ...) and a `Child` for each thread in `receiverThreadIds` or `agentsStates`, named by its thread id: a spawn gives title, task, model and `Starting`; `agentsStates[thread].status` gives the state (`running`, `completed`, `errored`, `interrupted`/`shutdown`) and its `message` the result. A call that was accepted is never `Completed` by itself. Codex sends a child's own messages on its own thread, which the parser leaves out, so a Codex child has no progress. Built from the app-server schema, not a recording |
 | `subAgentActivity` items | `Child` named by `agentPath`, `Working` on `started`, `Completed`, `Cancelled` on `interrupted` |
 | `commandExecution` items, `item/commandExecution/outputDelta` | `Tool` (`exec_command`, execute, its terminal) and `Terminal`: the command, output, exit code; `declined` fails |
-| `fileChange` items | `Tool` (`apply_patch`, edit) with a diff per change, its `patch` a git patch of Codex's hunks |
+| `fileChange` items | `Tool` (`apply_patch`, edit) with a diff per change, its `patch` a git patch (`git_patch`): Codex's hunks for an update, the file's text as one hunk for an add or a delete |
 | `mcpToolCall`, `dynamicToolCall` | `Tool` named `mcp__<server>__<tool>`, its result or error text as a `ToolChunk` |
 | `webSearch`, `imageView` | `Tool` |
 | `turn/plan/updated` | `Plan` |

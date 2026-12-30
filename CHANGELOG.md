@@ -144,6 +144,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `coqui-acp-codex`: the patch of an added or deleted file is the file's text as one hunk, so each line is counted and none of it is read as a header of the patch; a moved file's patch says `rename from` and `rename to`.
 - `coqui-acp-claude`: a full context window is told by Claude Code's own `terminal_reason` (`prompt_too_long`) alone, also where the `result` has only `errors` and no text. `StopFailure::limit` and a `result` with status 429 also read it from the words of a message, which the model may have written. A version of Claude Code that refuses a prompt past the window and gives another `terminal_reason`, or none, ends the turn as failed, or with a 429 as a rate limit.
 - `coqui-acp-claude`: the hook listener gives a request `HookSettings::request_timeout` (10 s by default) in all, counted from when the connection was accepted, and then closes it and frees its place. `read_timeout` bounds one silence, so a slow sender could keep a place for as long as it went on.
 - `coqui-acp-harness`: `drop_all` and `WarmPool::drop_all` stop the warm processes side by side, so the whole takes about as long as the slowest of them, where each was waited for before the next was told. They still return when all have ended.
