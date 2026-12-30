@@ -72,6 +72,7 @@ class AgentMarkdown extends StatelessWidget {
       data: theme.copyWith(extensions: [...theme.extensions.values, tokens]),
       // The conversation's own selection takes this text in, so it is not a selection of its own.
       child: SelectionBlock(
+        nested: true,
         child: MarkdownView(
           text,
           onLink: onTapLink,
