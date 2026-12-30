@@ -22,6 +22,7 @@ class AgentMarkdown extends StatelessWidget {
     this.onTapLink,
     this.followsAlso,
     this.onFile,
+    this.onNetworkFile,
     this.opensLinks = true,
     this.picture,
     this.code,
@@ -42,6 +43,10 @@ class AgentMarkdown extends StatelessWidget {
   /// What a press on a link to a file of this computer does, with its path; the address is only shown when null. A stranger wrote the
   /// path: check that it is a file in a folder the host means to show, and never run it.
   final MarkdownFilePress? onFile;
+
+  /// The same for a file of another computer, its path beginning with two backslashes and the computer's name. Even a look at such
+  /// a path may sign the person in there: show it, and touch it only at their word. The address is only shown when null.
+  final MarkdownFilePress? onNetworkFile;
 
   /// False for a text whose addresses may be read and copied but never opened, however the link is pressed: [onTapLink] is then
   /// called for [words] and what [followsAlso] takes only. A [picture] that fetches an address the text names still sends it out.
@@ -87,6 +92,7 @@ class AgentMarkdown extends StatelessWidget {
           onLink: onTapLink,
           followsAlso: followsAlso,
           onFile: onFile,
+          onNetworkFile: onNetworkFile,
           opensLinks: opensLinks,
           picture: picture,
           code: code,

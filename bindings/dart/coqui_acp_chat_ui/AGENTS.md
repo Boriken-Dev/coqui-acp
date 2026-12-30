@@ -253,7 +253,7 @@ version, and a comment on a line written into the message. `diffLines`, `withCon
 
 ```dart
 const AgentMarkdown({required String text, MarkdownLinkPress? onTapLink, bool Function(String address)? followsAlso,
-    MarkdownFilePress? onFile, bool opensLinks = true, MarkdownPicture? picture, MarkdownCode? code, List<MarkdownWords> words = const [], bool softLineBreak = false});
+    MarkdownFilePress? onFile, MarkdownFilePress? onNetworkFile, bool opensLinks = true, MarkdownPicture? picture, MarkdownCode? code, List<MarkdownWords> words = const [], bool softLineBreak = false});
 ```
 
 caney's `MarkdownView` in the look in use (`code` is a code block's ground, `raised` that of code in a line and of a table's head). The types are caney's, from
@@ -266,6 +266,8 @@ caney's `MarkdownView` in the look in use (`code` is a code block's ground, `rai
 - `onFile(context, path, label)` is called in the press for a link to a file of this computer (`file:`, a drive letter, a relative path with a backslash), decoded, with a
   line number or fragment still on it. Without it such a link shows its address. A stranger wrote the path: check that it is a file in a folder the host means to show, and
   never run it (caney's "Links to files").
+- `onNetworkFile(context, path, label)` is the same for a link to a file of another computer, with its path as `\\server\share\...`; without it such a link shows
+  its address, with Copy and Close. Even a look at such a path may sign the person in at that computer: show it, and touch it only at their word.
 - `opensLinks: false` shows an address with Copy and without Open, for a press, a held touch, a key and a screen reader alike.
   `onTapLink` then gets `words` and what `followsAlso` takes, which is asked about `http`, `https` and `mailto` too. A `picture`
   that fetches what the text names is not covered: give none.

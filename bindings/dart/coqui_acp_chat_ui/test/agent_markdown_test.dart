@@ -221,6 +221,38 @@ void main() {
       expect([...opened, ...followed], isEmpty);
     });
 
+    testWidgets('onNetworkFile gets the path of a file of another computer, and without it the address is only shown', (tester) async {
+      final far = <String>[];
+      final near = <String>[];
+      Future<void> press(String address, {bool network = true, bool opens = true}) async {
+        await tester.pumpWidget(KeyedSubtree(key: UniqueKey(), child: host(AgentMarkdown(
+          text: '[open it](<$address>)',
+          opensLinks: opens,
+          onTapLink: (context, address, label) => near.add(address),
+          onFile: (context, path, label) => near.add(path),
+          onNetworkFile: network ? (context, path, label) => far.add('$path $label') : null,
+        ))));
+        await tester.tapAt(_at(tester, 'open it'));
+        await tester.pumpAndSettle();
+      }
+
+      // In Markdown a backslash is written twice.
+      for (final address in ['file://server/share/a%20b.txt', 'file:////server/share/a%20b.txt', r'\\\\server\\share\\a b.txt']) {
+        await press(address);
+        expect(far, [r'\\server\share\a b.txt open it'], reason: address);
+        expect(_asked, findsNothing);
+        far.clear();
+      }
+      for (final (network, opens) in [(false, true), (true, false)]) {
+        await press('file://server/share/a%20b.txt', network: network, opens: opens);
+        expect(_asked, findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Open'), findsNothing);
+        expect(find.text('Copy the address'), findsOneWidget);
+        expect(find.text('Close'), findsOneWidget);
+      }
+      expect([...far, ...near], isEmpty);
+    });
+
     testWidgets('opensLinks false offers no way to open an address, and still follows words', (tester) async {
       final followed = <String>[];
       Future<void> show(bool opens) => tester.pumpWidget(KeyedSubtree(key: UniqueKey(), child: host(AgentMarkdown(
