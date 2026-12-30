@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `guatiao` at 79c9a64b, `agentic-host` at 35ab6685 and `coqui-db` at 8fb90066; `coqui-transport` stays at c8b38297. One
+  copy of each library in a build.
 - `bindings/dart/coqui_acp_chat_ui`: an agent's Markdown is drawn by caney's reader (`package:caney/markdown.dart`), which takes the place of `flutter_markdown_plus`
   and of the reader for a growing text named below. The package depends on caney by git, at a commit an app that names caney names too, and needs what caney needs: Dart
   `>=3.15.0-173.0.dev` and Flutter `>=3.52.0-1.0.pre-438`. A press on a link with no `onTapLink` shows the whole address, with buttons that copy it and open it, where it
