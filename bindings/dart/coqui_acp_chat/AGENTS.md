@@ -104,6 +104,31 @@ calls, terminals, compactions, turns with their times and outcomes, plan, comman
 whether the person named it), `applyReplay(updates)` (applies them as history, not news), and `settleElsewhere(question, by:,
 optionId:)` (`by` must be attached). Requests still waiting are not carried: read `pendingPermissions`. `chatClientMetaKey`, `chatAtMetaKey` (an update's time) and `chatNamesMetaKey`.
 
+## Accounts: `package:coqui_acp_chat/accounts.dart`
+
+Adding an account and signing in again, as models and state. The screens are `coqui_acp_chat_ui`'s `accounts.dart`.
+
+- **Models**, each with a `fromJson` of `coqui_acp_api`'s wire shape (null without an `id`; a key of the wrong type is as absent):
+  `AccountProviderInfo(id, title, description)`; `AccountKindInfo` (`settings`, `endpoints` of `AccountEndpoint(key, purpose,
+  fallback)`, `rotates`, `historyPortable`, `stateDir`, `renews`, `notices`, `provides`, `key`, `modelEndpoint`);
+  `LoginMethodInfo` (`id`, `title`, `description`, `produces` a kind id, `inputs` a schema, `inputFields`, `steps`: `openUrl`,
+  `userCode`, `ask`, `pasteCode`; `remote`: it works when the person is not at the machine the sign-in runs on, false when the
+  host says nothing); `AccountCatalog(provider, kinds, logins)` with `kind(id)`, `login(id)`, `preferred(away:)`.
+- **`SignIn`** (extends `ChatNotifier`): `SignIn({required provider, required name, method, again = false, onCancel})`. Read whole
+  at any time: `said` (at most `maxSaid` 200 lines), `page` (`SignInPage(url, userCode, expiresAt)`;
+  `SignInPage.fromJson(openUrl, now:)` counts `expires_ms` from `now`), `asking` (a `SignInAsk<R>`), `phase` (`SignInPhase`:
+  `running`, `done`, `failed`, `cancelled`), `running`, `account`, `problem`, `linked`.
+  - The application: `say(line)`, `showPage(page)`, `ask<R>(ask) -> Future<R?>` (null: no answer will come, so send none: cancelled,
+    ended, link lost, or another form took its place), `done([account])`, `fail(why)`, `lost()` (the link dropped: the form
+    waiting is withdrawn), `restore(said:, page:)` (the link is back: these replace what was held; ask a form still waiting again).
+  - A screen: `answer(ask, reply) -> bool`, `cancel()` (tells `onCancel` once). An answer is handed on and never kept.
+  - Nothing changes once it has ended.
+- **`SignInFormAsk(title, schema)`**: a form whose values travel as they are (`Map<String, Object?>`), so no secret is asked by it.
+  An application's own kinds of form extend `SignInAsk<R>`.
+- **`SignInHost`** (the application implements): `providers()`, `catalog(provider)`, `begin({required provider, required name,
+  method, inputs, again}) -> SignIn` (answers at once; `inputs` hold no secret), `underWay() -> Future<List<SignIn>>`,
+  `keepsSignIns` (false: leaving a sign-in's screen ends it).
+
 ## Content types and parsers
 
 `ToolCall` (`id`, `title`, `kind`, `status: ToolStatus` pending/running/done/failed/cancelled/stopped, `blocks`, `locations`,

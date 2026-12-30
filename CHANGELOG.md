@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `bindings/dart/coqui_acp_chat`: `package:coqui_acp_chat/accounts.dart`, adding an account and signing in again with no Flutter: the account providers, kinds and sign-in
+  methods a host names (`AccountProviderInfo`, `AccountKindInfo`, `LoginMethodInfo`, `AccountCatalog`), one sign-in as state a screen watches and picks up after a dropped
+  connection (`SignIn`, `SignInPage`, `SignInAsk`, `SignInFormAsk`), and the interface an application implements (`SignInHost`).
+
 ### Changed
 
 - `guatiao` at 79c9a64b, `agentic-host` at 35ab6685 and `coqui-db` at 8fb90066; `coqui-transport` stays at c8b38297. One
