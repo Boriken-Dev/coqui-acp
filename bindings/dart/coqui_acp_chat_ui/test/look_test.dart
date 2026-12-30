@@ -92,4 +92,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(seen.accent, dark.primary);
   });
+
+  test('two looks alike are equal, as a host may make its own anew at each build', () {
+    ChatLook look() => ChatLook.fromScheme(const ColorScheme.dark()).copyWith(code: const Color(0xFF102030));
+    expect(look(), look());
+    expect(look().hashCode, look().hashCode);
+    expect(look(), isNot(look().copyWith(code: const Color(0xFF102031))));
+    expect(look(), isNot(look().copyWith(bodySize: 17)));
+    expect(look(), isNot(look().copyWith(codeSpans: (line, path, style) => TextSpan(text: line))));
+  });
 }

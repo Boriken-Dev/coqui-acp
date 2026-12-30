@@ -221,6 +221,79 @@ final class ChatLook extends ThemeExtension<ChatLook> {
     codeSpans: codeSpans ?? this.codeSpans,
   );
 
+  /// By value: a host may make its look at each build, and what is drawn in an equal one is not built again.
+  @override
+  bool operator ==(Object other) =>
+      other is ChatLook &&
+      other.bg == bg &&
+      other.surface == surface &&
+      other.raised == raised &&
+      other.text == text &&
+      other.muted == muted &&
+      other.accent == accent &&
+      other.border == border &&
+      other.success == success &&
+      other.warning == warning &&
+      other.danger == danger &&
+      other._user == _user &&
+      other._agent == _agent &&
+      other._notice == _notice &&
+      other._composer == _composer &&
+      other._code == _code &&
+      other._added == _added &&
+      other._removed == _removed &&
+      other.messageWidth == messageWidth &&
+      other.gap == gap &&
+      other.padding == padding &&
+      other.radius == radius &&
+      other.bodySize == bodySize &&
+      other.density == density &&
+      other.codeFont == codeFont &&
+      other.agentInBubble == agentInBubble &&
+      other.userToTheRight == userToTheRight &&
+      other.monospace == monospace &&
+      other.userPrefix == userPrefix &&
+      other.centred == centred &&
+      other.bubbleBorder == bubbleBorder &&
+      other.showThinking == showThinking &&
+      other.codeSpans == codeSpans;
+
+  @override
+  int get hashCode => Object.hashAll([
+    bg,
+    surface,
+    raised,
+    text,
+    muted,
+    accent,
+    border,
+    success,
+    warning,
+    danger,
+    _user,
+    _agent,
+    _notice,
+    _composer,
+    _code,
+    _added,
+    _removed,
+    messageWidth,
+    gap,
+    padding,
+    radius,
+    bodySize,
+    density,
+    codeFont,
+    agentInBubble,
+    userToTheRight,
+    monospace,
+    userPrefix,
+    centred,
+    bubbleBorder,
+    showThinking,
+    codeSpans,
+  ]);
+
   @override
   ChatLook lerp(ChatLook? other, double t) {
     if (other == null) return this;
