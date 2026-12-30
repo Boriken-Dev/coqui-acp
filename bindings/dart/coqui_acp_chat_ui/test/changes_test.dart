@@ -1,3 +1,4 @@
+import 'package:caney/diff.dart';
 import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,8 +37,8 @@ void main() {
       final entries = [
         toolEntry(tool('p', content: [{'type': 'diff', 'path': 'p.txt', 'oldText': 'a\nb\n', 'newText': 'a\nc\n'}]), 2),
       ];
-      final lines = changesOf(entries).single.lines.where((line) => line.kind != DiffKind.same).toList();
-      expect(lines.map((line) => (line.kind, line.old, line.now)), [(DiffKind.removed, 2, null), (DiffKind.added, null, 2)]);
+      final lines = changesOf(entries).single.lines.where((line) => line.kind != DiffKind.kept).toList();
+      expect(lines.map((line) => (line.kind, line.oldNumber, line.newNumber)), [(DiffKind.removed, 2, null), (DiffKind.added, null, 2)]);
     });
 
     test('a changed file has a new version, so a mark of viewed holds only for what was viewed', () {
@@ -96,6 +97,14 @@ void main() {
       expect(comment, isNull);
     });
 
+    testWidgets('shows the lines of a patch that no part counts, such as a new file\'s text sent as it is', (tester) async {
+      const patch = 'diff --git a.txt a.txt\nnew file mode 100644\n--- /dev/null\n+++ a.txt\nfirst\nsecond\n';
+      final entry = toolEntry(tool('a', content: [{'type': 'diff', 'patch': {'format': 'git_patch', 'text': patch}}]), 1);
+      await tester.pumpWidget(host(ChangesPane(files: changesOf([entry]), isViewed: (_) => false, onViewed: (_, _) {}, onComment: (_) {})));
+      expect(find.textContaining('first', findRichText: true), findsOneWidget);
+      expect(find.textContaining('second', findRichText: true), findsOneWidget);
+    });
+
     testWidgets('with no change it says so, and the close button closes', (tester) async {
       final log = <String>[];
       await tester.pumpWidget(host(ChangesPane(files: const [], isViewed: (_) => false, onViewed: (_, _) {}, onComment: (_) {}, onClose: () => log.add('close'))));
@@ -103,20 +112,5 @@ void main() {
       await tester.tap(find.byTooltip('Close changes'));
       expect(log, ['close']);
     });
-  });
-
-  test('DiffLine counting treats a hunk header as the start of a hunk', () {
-    final lines = patchLines('--- a\n+++ b\n@@ -1 +1 @@\n-gone\n+arrived\n kept');
-    expect(lines[2], isNull);
-    expect(lines[3]!.kind, DiffKind.removed);
-    expect(lines[4]!.text, 'arrived');
-    expect(lines[5]!.kind, DiffKind.same);
-  });
-
-  testWidgets('DiffView draws added and removed lines on the look\'s colours', (tester) async {
-    await tester.pumpWidget(host(DiffView(lines: withContext(diffLines('a\nb', 'a\nc')))));
-    final look = tester.element(find.byType(DiffView)).chatLook;
-    final colors = tester.widgetList<Container>(find.descendant(of: find.byType(DiffView), matching: find.byType(Container))).map((box) => box.color).whereType<Color>();
-    expect(colors, containsAll([look.added, look.removed]));
   });
 }

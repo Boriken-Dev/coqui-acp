@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:caney/diff.dart';
+import 'package:caney/text.dart' show showHidden;
 import 'package:coqui_acp/coqui_acp.dart';
+import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cards.dart';
 import 'look.dart';
-import 'tools.dart' show DiffView;
-import 'diff.dart';
 
 /// How a [PermissionCard] lays out its answers.
 enum PermissionLayout {
@@ -34,7 +35,7 @@ class LastingAnswer {
   final FutureOr<bool> Function() onPressed;
 }
 
-/// Every word of a [PermissionCard] in [PermissionLayout.onceFirst]. English by default; a host gives its own.
+/// The card's own words in [PermissionLayout.onceFirst]. Caney's ShellWords supply the labels inside the diff.
 class PermissionWords {
   const PermissionWords({
     this.needsInput = 'Needs your input',
@@ -55,8 +56,8 @@ class PermissionWords {
     this.cancelRequest = 'Cancel the request',
     this.bypassForPerson = 'Bypass leaves a question or a plan to you, so this one is yours to answer.',
     this.bypassAllowOnly = 'Bypass answers only a request that offers to allow, so this one is yours to answer.',
-    this.added = 'added',
-    this.removed = 'removed',
+    this.proposedText = 'Proposed text',
+    this.emptyProposedText = 'Proposed text is empty',
   });
 
   /// The question made from the agent's name and the tool's title.
@@ -82,8 +83,8 @@ class PermissionWords {
   final String Function(String host) noAnswer;
   final String cancelRequest, bypassForPerson, bypassAllowOnly;
 
-  /// What a screen reader says of a changed line.
-  final String added, removed;
+  /// The heading for the text shown when a comparison is too large.
+  final String proposedText, emptyProposedText;
 
   static String _agentKeeps(String agent, String host) => '$host cannot see or undo what $agent keeps.';
   static String _refused(String agent) => '$agent did not take the answer. Try again.';
@@ -566,7 +567,7 @@ class _OnceFirstState extends State<OnceFirstCard> {
   );
 }
 
-/// What is asked, wrapped: an edit's changed lines with a hanging indent, or the command or arguments as lines of text.
+/// What is asked, wrapped at the width of the card.
 class _Asked extends StatelessWidget {
   const _Asked({required this.card, required this.words});
 
@@ -580,17 +581,7 @@ class _Asked extends StatelessWidget {
     final change = card.diff;
     final Widget body;
     if (change != null) {
-      body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (change.path.isNotEmpty)
-          Padding(padding: const EdgeInsets.only(bottom: 4), child: SelectableText(change.path, style: mono.copyWith(color: look.muted))),
-        DiffView(
-          lines: withContext(diffLines(change.oldText, change.newText)),
-          path: change.path.isEmpty ? null : change.path,
-          wrap: true,
-          addedLabel: words.added,
-          removedLabel: words.removed,
-        ),
-      ]);
+      body = PermissionPreview(change: change, words: words);
     } else {
       final gutter = MediaQuery.textScalerOf(context).scale(16);
       body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -608,5 +599,69 @@ class _Asked extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       child: body,
     );
+  }
+}
+
+/// The proposed edit in either permission layout, with the proposed text
+/// still available if the comparison exceeds its limits.
+class PermissionPreview extends StatefulWidget {
+  const PermissionPreview({super.key, required this.change, this.wrap = true, this.words = const PermissionWords()});
+
+  final ToolChange change;
+  final bool wrap;
+  final PermissionWords words;
+
+  @override
+  State<PermissionPreview> createState() => _PermissionPreviewState();
+}
+
+class _PermissionPreviewState extends State<PermissionPreview> {
+  (String?, String?, String?)? _texts;
+  late TextDiff _diff;
+  String? _proposed;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+  }
+
+  @override
+  void didUpdateWidget(PermissionPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _read();
+  }
+
+  void _read() {
+    final texts = switch (widget.change) {
+      ToolDiff(:final oldText, :final newText) => (oldText ?? '', newText, null),
+      ToolPatch(:final text) => (null, null, text),
+    };
+    // Caney keeps the opened folds while the comparison object stays the same.
+    if (_texts == texts) return;
+    _texts = texts;
+    final (before, after, patch) = texts;
+    _diff = patch == null ? compareTexts(before!, after!) : readDiff(patch);
+    _proposed = _diff.limit == DiffLimit.tooLarge ? showHidden(after!) : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = context.chatLook;
+    final mono = TextStyle(fontFamily: look.codeFont, fontSize: 12.5);
+    final path = switch (widget.change) {
+      ToolDiff(:final path) when path.isNotEmpty => path,
+      _ => null,
+    };
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (path != null)
+        Padding(padding: const EdgeInsets.only(bottom: 4), child: SelectableText(showHidden(path), style: mono.copyWith(color: look.muted))),
+      DiffView.inline(diff: _diff, path: path, wrap: widget.wrap, style: mono),
+      if (_proposed case final text?) ...[
+        const SizedBox(height: 4),
+        Text(text.isEmpty ? widget.words.emptyProposedText : widget.words.proposedText),
+        if (text.isNotEmpty) SelectableText(text, style: mono, textDirection: TextDirection.ltr),
+      ],
+    ]);
   }
 }

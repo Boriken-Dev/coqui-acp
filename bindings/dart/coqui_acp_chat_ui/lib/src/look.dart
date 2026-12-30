@@ -149,7 +149,7 @@ final class ChatLook extends ThemeExtension<ChatLook> {
   /// Whether streamed agent thinking is shown live while a turn runs.
   final bool showThinking;
 
-  /// Draws each code line of a diff, [ChangesPane] and a permission card's edit; null draws it as plain text in [codeFont].
+  /// Draws each code line of the changes pane; null draws it as plain text in [codeFont].
   final CodeSpans? codeSpans;
 
   @override

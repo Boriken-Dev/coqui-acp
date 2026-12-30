@@ -15,7 +15,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   itself), and the interface an application implements (`SignInHost`). A provider or a method may say why it is `unavailable`,
   and a sign-in may carry an opaque `key` of its account.
 - `bindings/dart/coqui_acp_chat_ui`: `AgentMarkdown(onNetworkFile:)`, what a press on a link to a file of another computer does; without it the address is shown, as before.
-  The package depends on caney at `73cb1e6`, which an app that names caney names too.
 - `bindings/dart/coqui_acp_chat_ui`: `package:coqui_acp_chat_ui/accounts.dart`, the screens over it: `showAccountDialog` adds an account, signs in to one again and shows a
   sign-in under way, at any width and in English or Spanish (`AccountWords`), with the application's icons, forms and own part under "More" (`AccountOptions`);
   `SignInPanel` alone follows one sign-in, `SealedSignInAsk` asks it through the secret-prompt extension and an
@@ -24,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - `coqui-acp-harness`: the `sign_in` method of `antigravity_accounts` is `remote`: its page shows a code to paste, so any browser will do.
+- The Dart chat packages use Caney at `fa83317d`. Import `package:caney_core/diff.dart` for `compareTexts`, `readDiff` and diff
+  line types, and `package:caney/diff.dart` for `DiffView.inline`. These replace the chat UI's `diffLines`, `patchLines`, `withContext`,
+  `DiffKind`, `DiffLine` and `DiffView` exports. `FileChange.lines` uses Caney's `DiffLine` in place of `ChangeLine`.
+  `PermissionQuestion.diff` and `PermissionCard.diff` take a `ToolChange` (`ToolDiff` or `ToolPatch`). Patch previews use hunk counts
+  to assign lines to files. Oversized comparisons show the proposed text. Caney provides diff colours, syntax highlighting and
+  screen-reader labels. Set diff words through `ShellWords` in place of `PermissionWords.added` and `removed`. `ChatLook.codeSpans`
+  applies to the clickable rows in `ChangesPane`.
 - `guatiao` at 79c9a64b, `agentic-host` at 35ab6685 and `coqui-db` at 8fb90066; `coqui-transport` stays at c8b38297. One
   copy of each library in a build.
 - `bindings/dart/coqui_acp_chat_ui`: an agent's Markdown is drawn by caney's reader (`package:caney/markdown.dart`), which takes the place of `flutter_markdown_plus`

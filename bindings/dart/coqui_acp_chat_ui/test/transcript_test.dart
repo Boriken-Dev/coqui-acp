@@ -416,7 +416,7 @@ void main() {
       ];
       final text = await dragCopy(tester, entries, 'Run it', 'Done');
       expect(text, startsWith('Run it\n\ncargo test\nOUT 1\nOUT 2\n\nEdit a.js\na.js\n'));
-      expect(text, contains('- x\n+ y'));
+      expect(text, contains('x\ny'));
       expect(text, endsWith('\n\nDone'));
       expect(tester.takeException(), isNull, reason: 'a drag across a change does not trip the nested scrollables');
     });
@@ -447,7 +447,7 @@ void main() {
       await tester.pump();
       Actions.invoke(tester.element(find.descendant(of: find.byType(SelectableRegion), matching: find.byType(Text)).first), CopySelectionTextIntent.copy);
       await tester.pump();
-      for (final part in ['Q one', 'Thinking', 'cargo test', 'OUTPUT', 'Edit a.js', '+ y', 'bold answer', 'write the test']) {
+      for (final part in ['Q one', 'Thinking', 'cargo test', 'OUTPUT', 'Edit a.js', 'x\ny', 'bold answer', 'write the test']) {
         expect(copied, contains(part));
       }
     });

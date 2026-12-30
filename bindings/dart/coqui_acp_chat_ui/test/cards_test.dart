@@ -1,3 +1,4 @@
+import 'package:caney/diff.dart';
 import 'package:coqui_acp/coqui_acp.dart';
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';
@@ -12,6 +13,35 @@ AcpElicitation question(List<AcpField> fields, {String message = 'Which branch?'
     AcpElicitation(sessionId: 's1', message: message, fields: fields);
 
 void main() {
+  testWidgets('a growing tool card keeps an opened fold when its edit is unchanged', (tester) async {
+    final kept = List.generate(12, (i) => 'unchanged line $i\n').join();
+    Widget frame(String output, String after) => host(ToolCard(tool: tool(
+      'edit',
+      title: 'Edit file',
+      content: [
+        diff('file.txt', '${kept}old\n', '$kept$after\n'),
+        {'type': 'content', 'content': {'type': 'text', 'text': output}},
+      ],
+    )));
+    await tester.pumpWidget(frame('Writing', 'new'));
+    await tester.tap(find.text('Edit file'));
+    await tester.pumpAndSettle();
+    final fold = find.textContaining('lines the same');
+    expect(fold, findsOneWidget);
+    await tester.tap(fold);
+    await tester.pumpAndSettle();
+    final initial = tester.widget<DiffView>(find.byType(DiffView)).diff;
+    await tester.pumpWidget(frame('Writing more', 'new'));
+    expect(tester.widget<DiffView>(find.byType(DiffView)).diff, same(initial));
+    expect(find.text('Writing more'), findsOneWidget);
+    expect(find.textContaining('unchanged line 0', findRichText: true), findsOneWidget);
+    expect(fold, findsNothing);
+    await tester.pumpWidget(frame('Written', 'revised'));
+    expect(tester.widget<DiffView>(find.byType(DiffView)).diff, isNot(same(initial)));
+    expect(find.text('Written'), findsOneWidget);
+    expect(find.textContaining('revised', findRichText: true), findsOneWidget);
+  });
+
   group('PermissionCard', () {
     final options = [
       option('allow', 'allow_once', 'Yes'),
@@ -19,6 +49,48 @@ void main() {
       option('no', 'reject_once', 'No'),
     ];
     const diff = ToolDiff(path: 'src/calc.js', oldText: 'return a - b;', newText: 'return a + b;');
+
+    for (final layout in PermissionLayout.values) {
+      testWidgets('an oversized edit still shows what would be written in ${layout.name}', (tester) async {
+        await tester.pumpWidget(host(PermissionCard(
+          agent: 'Agent',
+          title: 'Edit file',
+          diff: ToolDiff(path: 'file.txt', oldText: 'old\n' * 5001, newText: 'proposed replacement'),
+          options: options,
+          layout: layout,
+          onChoose: (_) {},
+        )));
+        expect(find.text('Too large to compare here'), findsOneWidget);
+        expect(find.text('proposed replacement'), findsOneWidget);
+        expect(find.text('No differences'), findsNothing);
+      });
+    }
+
+    testWidgets('a permission patch keeps header-like hunk lines under the real file', (tester) async {
+      const patch = '--- a/real.txt\n'
+          '+++ b/real.txt\n'
+          '@@ -1,1 +1,1 @@\n'
+          '--- a/imposter.txt\n'
+          '+++ b/imposter.txt\n'
+          '@@ -3,1 +3,1 @@\n'
+          '-old words\n'
+          '+new words\n';
+      final change = describeToolDiff({
+        'content': [
+          {'type': 'diff', 'patch': {'text': patch}},
+        ],
+      }, null, const ChatLimits());
+      await tester.pumpWidget(host(PermissionCard(
+        agent: 'Agent',
+        title: 'Apply patch',
+        diff: change,
+        options: options,
+        onChoose: (_) {},
+      )));
+      expect(find.textContaining('new words', findRichText: true), findsOneWidget);
+      expect(find.text('real.txt'), findsOneWidget);
+      expect(find.text('imposter.txt'), findsNothing);
+    });
 
     Future<void> openMenu(WidgetTester tester) async {
       await tester.tap(find.byKey(const Key('permission-more')));
@@ -58,8 +130,8 @@ void main() {
     testWidgets('an edit shows its diff inline, across the card\'s width', (tester) async {
       await tester.pumpWidget(host(PermissionCard(agent: 'Claude', title: 'Edit calc.js', diff: diff, options: options, onChoose: (_) {})));
       final shown = find.byType(DiffView);
-      expect(find.descendant(of: shown, matching: find.textContaining('return a + b;')), findsOneWidget);
-      expect(find.descendant(of: shown, matching: find.textContaining('return a - b;')), findsOneWidget);
+      expect(find.descendant(of: shown, matching: find.textContaining('return a + b;', findRichText: true)), findsOneWidget);
+      expect(find.descendant(of: shown, matching: find.textContaining('return a - b;', findRichText: true)), findsOneWidget);
       expect(find.text('src/calc.js'), findsOneWidget);
       expect(tester.getSize(shown).width, greaterThan(tester.getSize(find.byKey(const Key('permission-card'))).width - 60));
     });

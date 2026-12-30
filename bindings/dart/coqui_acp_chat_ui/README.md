@@ -4,6 +4,12 @@ Flutter widgets for an agent chat, over [`coqui_acp_chat`](../coqui_acp_chat): a
 pane and diffs, a **renderer registry** so an app adds its own content without forking, and **`ChatLook`**, the one theme extension they
 draw with. It builds for the web (JavaScript and WebAssembly) and for desktop. Not published; the API may change in any release before 1.0.
 
+Tool and permission cards draw Caney's numbered, syntax-highlighted diffs with foldable context. For a view of your own,
+import `package:caney/diff.dart` at `fa83317d` and use `DiffView.inline(diff: compareTexts(before, after), path: path)`
+or `DiffView.inline(diff: readDiff(patch))`. Compute the diff when the inputs change and keep it between builds.
+These replace the chat UI's `DiffView`, `diffLines`, `patchLines` and `withContext`. `ShellWords` supplies diff labels.
+Permission cards accept either a `ToolDiff` or a `ToolPatch` and show the proposed text if a comparison is too large.
+
 - **Transcript** with three densities: *Verbose* shows every entry, *Thinking* folds a burst of finished tool calls into one line
   ("Edited calc.js, ran a command +1 −1"), *Normal* also folds a finished turn into "Worked for 1m 29s". A tool call that failed or
   waits is never folded. The agent's plan is a live checklist at the end.

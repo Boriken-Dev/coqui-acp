@@ -155,14 +155,10 @@ void main() {
           agent,
         );
         final [first, second] = session.pendingPermissions;
-        expect(
-          (first.diff?.path, first.diff?.oldText, first.diff?.newText),
-          ('a.txt', 'one', 'two'),
-        );
-        expect(
-          (second.diff?.path, second.diff?.oldText, second.diff?.newText),
-          ('b.txt', 'a - b', 'a + b'),
-        );
+        final ToolDiff(:path, :oldText, :newText) = first.diff as ToolDiff;
+        expect((path, oldText, newText), ('a.txt', 'one', 'two'));
+        final fallback = second.diff as ToolDiff;
+        expect((fallback.path, fallback.oldText, fallback.newText), ('b.txt', 'a - b', 'a + b'));
         store.dispose();
       },
     );

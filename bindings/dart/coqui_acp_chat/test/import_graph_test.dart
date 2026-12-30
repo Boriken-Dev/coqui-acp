@@ -14,7 +14,7 @@ void main() {
   );
 
   test(
-    'lib imports only the language\'s portable libraries, coqui_acp\'s protocol types and itself',
+    'lib imports only portable Dart libraries, coqui_acp and caney_core',
     () {
       final files = Directory('lib')
           .listSync(recursive: true)
@@ -30,6 +30,7 @@ void main() {
               target == 'dart:collection' ||
               target == 'dart:convert' ||
               target == 'package:coqui_acp/coqui_acp.dart' ||
+              target == 'package:caney_core/diff.dart' ||
               target == 'package:coqui_acp_chat/coqui_acp_chat.dart' ||
               (!target.contains(':') && target.endsWith('.dart'));
           expect(allowed, isTrue, reason: '${file.path} imports $target');

@@ -1,7 +1,7 @@
 # coqui_acp_chat_ui: API header
 
 Flutter, `import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';`. Depends on `coqui_acp` and `coqui_acp_chat` (paths `../coqui_acp`,
-`../coqui_acp_chat`: their types are what the widgets draw), `caney` (by git, at one commit: it draws the agent's Markdown) and `material_ui` (^1.11.1). An app that names
+`../coqui_acp_chat`: their types are what the widgets draw), `caney` (git `fa83317d`, for Markdown and diffs) and `material_ui` (^1.11.1). An app that names
 caney too names the same commit, or pub finds no versions. Builds for the web (JavaScript and WebAssembly) and desktop; nothing here reads a file, opens a socket or
 touches `dart:io`. Not published; alpha.
 
@@ -22,7 +22,8 @@ modes, a browser panel) enters through a slot, never a fork.
 - Switches: `agentInBubble` (false), `userToTheRight` (true), `monospace`, `userPrefix` (such as `'> '`).
 - `density: ChatDensity` (`normal`, `thinking`, `verbose`; `.label`, `ChatDensity.named`): what a transcript folds, below.
 - `centred` (false: the column of `messageWidth` sits at the left; true: in the middle of a wider space) and `bubbleBorder` (a line round a bubble; none by default).
-- `codeSpans: CodeSpans?` (null), `typedef CodeSpans = TextSpan Function(String line, String? path, TextStyle style)`: how one code line of a diff is drawn, so an app can colour code (the package has no highlighter). Called for each line of `DiffView`, `ChangesPane` and a `PermissionCard`'s `diff`, with `style` the plain code style and `path` the file of the lines (null where there is none, or a patch of several files); the line's number and `+`/`-` stay plain in front. Null draws the line as plain text, as before. An app's own view of a diff (a git changes view) gets the same through `DiffView(path:)` and `codeLine(look, prefix, line, style, {path})`.
+- `codeSpans: CodeSpans?` (null), `typedef CodeSpans = TextSpan Function(String line, String? path, TextStyle style)`: colours the clickable rows of `ChangesPane`.
+  Its row numbers and signs stay plain. Tool and permission diffs use Caney's syntax colours by file extension.
 - `ChatLook.fromScheme(scheme, {density, messageWidth, ...})`, `copyWith`, `lerp`, `==` by value (a look made anew at each build that is the same has nothing drawn again; `codeSpans` is compared as an
   object, so keep one function). An app's look is a preset: build one, put it in `ThemeData(extensions: [...])`.
 
@@ -96,7 +97,8 @@ so a host that passes it as it is has everything drawn again.
 - `PermissionCard({agent, title, options, onChoose, reason, detail, diff, bypassPassed, forPerson, more, onCancel, notes, extraAnswers,
   answerHints, host, rememberedBy})`: a "Needs your input" chip, the question made from `title` ("Allow Claude to edit calc.js?"; a title
   that does not open with a verb is "Allow Claude to use Bash?") with `reason` under it, what it would do inline at the card's width (a
-  `ToolDiff` `diff`, else the text `detail`; it scrolls past a height), a sentence on what an "always" answer does, then Deny beside a split
+  `ToolChange` `diff` carries a `ToolDiff` or `ToolPatch`; otherwise the card shows `detail`). An oversized comparison says so and shows
+  the proposed text. The card scrolls past a height, says what an "always" answer does, then shows Deny beside a split
   primary: the agent's `allow_always` where it offers one, else its `allow_once`, with every other answer in the menu (once first, the
   refusals for good last). Answers go by the agent's own names. `notes` are lines under the question and `extraAnswers` buttons before the
   answers (an app's own "Always allow here"). `answerHints` maps an option kind (`reject_once`, `allow_once`) to the key the app binds for it
@@ -114,12 +116,13 @@ so a host that passes it as it is has everything drawn again.
   A press switches every answer off at once and the pressed one shows progress (still under reduced motion) with "Sending your answer…" until the host takes the card away or notifies
   `refused` (a `Listenable`: "Claude did not take the answer. Try again."); two quick presses send one answer; a different request (another title or option ids) starts clean.
   **Focus**: the card never takes focus, not when it appears, not when it changes, not when an answer is refused (then focus goes to More choices, or to the card itself, and only when the person was inside the card); focus never lands on a lasting answer by itself.
-  Changed lines wrap with a hanging indent, the sign in its own 16 px column (`DiffView(wrap: true, addedLabel:, removedLabel:)`, a changed line is read as "added, <text>"); a command or a tool's arguments wrap in lines of their own.
+  Changed lines wrap below their code column. Caney supplies the line numbers, signs and screen-reader labels. A command or a tool's arguments wrap in lines of their own.
   What is asked, with More choices when open, scrolls inside the card (`permission-asked`) past `askedShare` (0.6) of `availableHeight` (else the card's own bound, else the window's), and the answers stay in view
   (at 200% text under 800 px they stack at the card's width, allow once first). The filled button is the look's `accent` with black or white text, whichever reads at 4.5 to 1 or more.
   Buttons are 40 high, 44 under 730 px of window. Several requests (`more`) say "1 of 3" (`PermissionWords.position`).
   **`PermissionWords`** gives every word of this layout (English by default): `needsInput`, `question(agent, title)`, `unnamedAgent`, the labels `allowOnce`, `allowAlways`, `deny`, `neverAllow`, `answer`,
-  `moreChoices`, `agentKeeps(agent, host)`, `onceReach`, `sending`, `refused(agent)`, `position(place, total)`, `noAnswer(host)`, `cancelRequest`, `bypassForPerson`, `bypassAllowOnly`, `added`, `removed`.
+  `moreChoices`, `agentKeeps(agent, host)`, `onceReach`, `sending`, `refused(agent)`, `position(place, total)`, `noAnswer(host)`, `cancelRequest`, `bypassForPerson`, `bypassAllowOnly`, `proposedText`, `emptyProposedText`.
+  `ShellWords.diffAdded` and `diffRemoved` replace `PermissionWords.added` and `removed`.
   The other cards and the classic layout keep their English.
 - `QuestionCard({request: AcpElicitation, agent, onAnswer, more, host})`: a form from the question's schema; a new `request` object
   starts a new form.
@@ -249,7 +252,14 @@ itself, whatever `focusNode` it is given; `paste()` is public.
 
 `changesOf(entries) -> List<FileChange>` (path, before, after, patches, `added`, `removed`, `lines`, `version`),
 `ChangesPane({files, isViewed, onViewed, onComment, onClose, color, dialog})`: files as the agent sent them, a mark of viewed per file
-version, and a comment on a line written into the message. `diffLines`, `withContext`, `patchLines`, `DiffView({lines, path, wrap, addedLabel, removedLabel})` (`path` is what `ChatLook.codeSpans` is given; `wrap` wraps lines with a hanging indent instead of scrolling sideways).
+version, and a comment on a line written into the message. `FileChange.lines` contains Caney's `DiffLine` values, with
+`oldNumber` and `newNumber` in place of `ChangeLine.old` and `now`.
+
+Import `package:caney/diff.dart` for `DiffView.inline(diff: ..., path: ..., wrap: ..., contextLines: ...)`. Use `compareTexts` and
+`readDiff` from that library or from plain Dart's `package:caney_core/diff.dart` in place of `diffLines` and `patchLines`. Set
+`contextLines` on the view in place of `withContext`. Use Caney's `DiffKind.kept` where the old type used `same`. Keep the result
+between builds. Changing the diff resets Caney's folds and Show more. Copying a selection across the drawn lines gives their text
+without the diff signs or line numbers.
 
 ## Also exported
 

@@ -100,22 +100,41 @@ class SummaryText extends StatelessWidget {
 }
 
 /// Finished tool calls as one line, which opens into their cards. A host's [ChatRenderers.burst] draws the line itself.
-class ToolBurst extends StatelessWidget {
+class ToolBurst extends StatefulWidget {
   const ToolBurst({super.key, required this.tools});
 
   final List<ToolCall> tools;
 
   @override
+  State<ToolBurst> createState() => _ToolBurstState();
+}
+
+class _ToolBurstState extends State<ToolBurst> {
+  late BurstSummary _summary;
+
+  @override
+  void initState() {
+    super.initState();
+    _summary = summarizeBurst(widget.tools);
+  }
+
+  @override
+  void didUpdateWidget(ToolBurst oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _summary = summarizeBurst(widget.tools);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final summary = summarizeBurst(tools);
+    final tools = widget.tools;
     final cards = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final tool in tools) Padding(padding: const EdgeInsets.only(bottom: 8), child: ToolEntry(tool: tool)),
     ]);
     final own = ChatScope.renderersOf(context).burst;
-    if (own != null) return own(context, summary, tools, cards);
+    if (own != null) return own(context, _summary, tools, cards);
     return FoldLine(
       key: ValueKey('burst ${tools.first.id}'),
-      label: SummaryText(summary: summary),
+      label: SummaryText(summary: _summary),
       children: cards,
     );
   }
@@ -123,7 +142,7 @@ class ToolBurst extends StatelessWidget {
 
 /// The work of a finished turn as "Worked for 1m 29s", which opens into what the agent did; while the turn [running], "Working"
 /// and what it has done so far. A host's [ChatRenderers.work] draws the line of a finished turn itself.
-class TurnWork extends StatelessWidget {
+class TurnWork extends StatefulWidget {
   const TurnWork({super.key, required this.items, required this.duration, this.turn, this.running = false});
 
   final List<TranscriptItem> items;
@@ -134,17 +153,41 @@ class TurnWork extends StatelessWidget {
   final bool running;
 
   @override
+  State<TurnWork> createState() => _TurnWorkState();
+}
+
+class _TurnWorkState extends State<TurnWork> {
+  late List<ToolCall> _tools;
+  late BurstSummary _summary;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+  }
+
+  @override
+  void didUpdateWidget(TurnWork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _read();
+  }
+
+  void _read() {
+    _tools = WorkItem(widget.items, widget.duration).tools;
+    _summary = summarizeBurst(_tools);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final tools = WorkItem(items, duration).tools;
-    final summary = summarizeBurst(tools);
+    final TurnWork(:items, :duration, :turn, :running) = widget;
     final inside = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final item in items) TranscriptItemView(item: item),
     ]);
     final own = running ? null : ChatScope.renderersOf(context).work;
-    if (own != null) return own(context, duration, summary, inside);
+    if (own != null) return own(context, duration, _summary, inside);
     return FoldLine(
-      key: ValueKey(turn != null ? 'work turn $turn' : 'work ${tools.firstOrNull?.id ?? items.length}'),
-      label: SummaryText(summary: summary, prefix: running ? 'Working' : 'Worked for ${spanLabel(duration)}'),
+      key: ValueKey(turn != null ? 'work turn $turn' : 'work ${_tools.firstOrNull?.id ?? items.length}'),
+      label: SummaryText(summary: _summary, prefix: running ? 'Working' : 'Worked for ${spanLabel(duration)}'),
       children: inside,
     );
   }

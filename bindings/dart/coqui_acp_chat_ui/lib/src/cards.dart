@@ -2,11 +2,9 @@ import 'package:coqui_acp/coqui_acp.dart';
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'diff.dart';
 import 'fields.dart';
 import 'look.dart';
 import 'permission.dart';
-import 'tools.dart' show DiffView;
 
 const ChatLimits _limits = ChatLimits();
 
@@ -120,7 +118,7 @@ class PermissionCard extends StatelessWidget {
   final String? detail;
 
   /// The change an edit would make, shown instead of [detail] when there is one.
-  final ToolDiff? diff;
+  final ToolChange? diff;
   final List<AcpPermissionOption> options;
 
   /// Whether Bypass was on and left this to the person, and whether it is a question or a plan, which Bypass never answers.
@@ -342,7 +340,7 @@ class _Split extends StatelessWidget {
 class _ToApprove extends StatelessWidget {
   const _ToApprove({this.diff, this.detail});
 
-  final ToolDiff? diff;
+  final ToolChange? diff;
   final String? detail;
 
   @override
@@ -354,11 +352,7 @@ class _ToApprove extends StatelessWidget {
       final Widget body;
       var long = false;
       if (change != null) {
-        body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (change.path.isNotEmpty)
-            Padding(padding: const EdgeInsets.only(bottom: 4), child: SelectableText(change.path, style: mono.copyWith(color: look.muted))),
-          SizedBox(width: double.infinity, child: DiffView(lines: withContext(diffLines(change.oldText, change.newText)), path: change.path.isEmpty ? null : change.path)),
-        ]);
+        body = PermissionPreview(change: change, wrap: false);
       } else {
         body = SelectableText(detail!, style: mono);
         final painter = TextPainter(

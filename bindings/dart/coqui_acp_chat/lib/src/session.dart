@@ -204,7 +204,7 @@ final class PermissionQuestion {
   final String? reason;
 
   /// The change an edit would make, when the request carries one.
-  final ToolDiff? diff;
+  final ToolChange? diff;
 
   /// The answers the agent offers, in its order.
   final List<AcpPermissionOption> options;

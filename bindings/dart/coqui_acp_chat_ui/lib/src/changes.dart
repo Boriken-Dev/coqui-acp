@@ -1,7 +1,7 @@
+import 'package:caney/diff.dart';
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'diff.dart';
 import 'entry.dart';
 import 'look.dart';
 
@@ -30,58 +30,28 @@ final class FileChange {
   /// Changes whenever what the file shows changes, so a mark of viewed holds only for what was viewed.
   int get version => Object.hash(before, after, Object.hashAll(patches));
 
-  /// Its lines, every one numbered in the old and new text where it has a place there.
-  late final List<ChangeLine> lines = [
-    if (whole) ..._numbered(diffLines(before, after ?? '')),
-    for (final patch in patches) ..._patchNumbered(patch),
+  late final TextDiff _wholeDiff = whole ? compareTexts(before ?? '', after ?? '') : const TextDiff([]);
+  late final List<TextDiff> _patchDiffs = patches.map(readDiff).toList();
+
+  /// Its lines, with Caney's old and new line numbers.
+  late final List<DiffLine> lines = [
+    ..._wholeDiff.lines,
+    for (final patch in _patchDiffs) ..._linesOf(patch),
   ];
 
   int get added => lines.where((line) => line.kind == DiffKind.added).length;
   int get removed => lines.where((line) => line.kind == DiffKind.removed).length;
-}
 
-/// A line of a change, with its numbers in the text before and after; null marks lines left out between hunks.
-final class ChangeLine {
-  const ChangeLine(this.kind, this.text, {this.old, this.now});
-  final DiffKind kind;
-  final String text;
-  final int? old, now;
-}
-
-List<ChangeLine> _numbered(List<DiffLine> lines) {
-  var old = 0, now = 0;
-  return [
-    for (final line in lines)
-      switch (line.kind) {
-        DiffKind.same => ChangeLine(line.kind, line.text, old: ++old, now: ++now),
-        DiffKind.removed => ChangeLine(line.kind, line.text, old: ++old),
-        DiffKind.added => ChangeLine(line.kind, line.text, now: ++now),
-      },
-  ];
-}
-
-final _hunk = RegExp(r'^@@ -(\d+)(?:,\d+)? \+(\d+)');
-
-/// A unified patch's lines, numbered from each hunk's header; header lines are left out.
-List<ChangeLine> _patchNumbered(String patch) {
-  final out = <ChangeLine>[];
-  var old = 0, now = 0;
-  for (final line in patch.split('\n')) {
-    final hunk = _hunk.firstMatch(line);
-    if (hunk != null) {
-      old = int.parse(hunk[1]!) - 1;
-      now = int.parse(hunk[2]!) - 1;
-    } else if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff ') || line.startsWith('index ')) {
-      continue;
-    } else if (line.startsWith('+')) {
-      out.add(ChangeLine(DiffKind.added, line.substring(1), now: ++now));
-    } else if (line.startsWith('-')) {
-      out.add(ChangeLine(DiffKind.removed, line.substring(1), old: ++old));
-    } else if (line.isNotEmpty && line != r'\ No newline at end of file') {
-      out.add(ChangeLine(DiffKind.same, line.startsWith(' ') ? line.substring(1) : line, old: ++old, now: ++now));
+  Iterable<DiffLine> _linesOf(TextDiff patch) sync* {
+    var belongs = !patch.lines.any((line) => line.kind == DiffKind.file);
+    for (final line in patch.lines) {
+      if (line.kind == DiffKind.file) {
+        belongs = (line.newName ?? line.oldName) == path;
+      } else if (belongs) {
+        yield line;
+      }
     }
   }
-  return out;
 }
 
 bool _wasCut(String? text) => text != null && text.endsWith('\n…');
@@ -186,8 +156,8 @@ class ChangesPane extends StatelessWidget {
     );
   }
 
-  Future<void> _comment(BuildContext context, FileChange file, ChangeLine line) async {
-    final at = line.now != null ? '${file.path}:${line.now}' : '${file.path}, removed line ${line.old}';
+  Future<void> _comment(BuildContext context, FileChange file, DiffLine line) async {
+    final at = line.newNumber != null ? '${file.path}:${line.newNumber}' : '${file.path}, removed line ${line.oldNumber}';
     final show = dialog ?? (context, builder) => showDialog<String>(context: context, builder: builder);
     final text = await show(context, (context) => _CommentDialog(at: at));
     if (text == null || text.trim().isEmpty) return;
@@ -241,7 +211,7 @@ class _FileView extends StatefulWidget {
   final FileChange file;
   final bool viewed;
   final ValueChanged<bool> onViewed;
-  final ValueChanged<ChangeLine> onComment;
+  final ValueChanged<DiffLine> onComment;
 
   @override
   State<_FileView> createState() => _FileViewState();
@@ -250,6 +220,26 @@ class _FileView extends StatefulWidget {
 class _FileViewState extends State<_FileView> {
   /// A file marked viewed starts folded.
   late bool _open = !widget.viewed;
+  late List<DiffLine?> _rows;
+  late DiffLimit? _limit;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+  }
+
+  @override
+  void didUpdateWidget(_FileView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.file, widget.file)) _read();
+  }
+
+  void _read() {
+    final file = widget.file;
+    _rows = _shown(file.lines);
+    _limit = file._wholeDiff.limit ?? file._patchDiffs.map((patch) => patch.limit).nonNulls.firstOrNull;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -285,6 +275,15 @@ class _FileViewState extends State<_FileView> {
             child: Text('The agent\'s text was cut short here, so this is not the whole change.',
                 style: TextStyle(color: look.muted, fontSize: 12, fontWeight: FontWeight.w600)),
           ),
+        if (_limit case final limit?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Text(switch (limit) {
+              DiffLimit.tooLarge => 'Too large to compare here',
+              DiffLimit.rough => 'Some lines were compared approximately.',
+              DiffLimit.cut => 'Only the start of the patch is shown.',
+            }, style: mono.copyWith(color: look.muted)),
+          ),
         Container(
           margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
           constraints: const BoxConstraints(maxHeight: 480),
@@ -293,23 +292,26 @@ class _FileViewState extends State<_FileView> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (final line in _shown(file.lines))
-                  if (line == null)
+                for (final line in _rows)
+                  if (line == null || line.kind == DiffKind.gap)
                     Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text('⋯', style: mono.copyWith(color: look.muted)))
+                  else if (line.kind == DiffKind.other)
+                    // No part of the patch counts it, so it has no line number to comment on. It is still what was sent.
+                    Padding(padding: const EdgeInsets.only(right: 8), child: codeLine(look, ' ' * 7, line.text, mono, path: file.path))
                   else
                     InkWell(
-                      key: ValueKey('line ${file.path} ${line.now != null ? 'new ${line.now}' : 'old ${line.old}'}'),
+                      key: ValueKey('line ${file.path} ${line.newNumber != null ? 'new ${line.newNumber}' : 'old ${line.oldNumber}'}'),
                       onTap: () => widget.onComment(line),
                       child: Container(
                         color: switch (line.kind) {
                           DiffKind.added => look.added,
                           DiffKind.removed => look.removed,
-                          DiffKind.same => null,
+                          _ => null,
                         },
                         padding: const EdgeInsets.only(right: 8),
                         child: codeLine(
                           look,
-                          '${'${line.now ?? ''}'.padLeft(4)} ${switch (line.kind) { DiffKind.added => '+', DiffKind.removed => '-', DiffKind.same => ' ' }} ',
+                          '${'${line.newNumber ?? ''}'.padLeft(4)} ${switch (line.kind) { DiffKind.added => '+', DiffKind.removed => '-', _ => ' ' }} ',
                           line.text,
                           mono,
                           path: file.path,
@@ -325,15 +327,15 @@ class _FileViewState extends State<_FileView> {
   }
 
   /// The changed lines with three around each, a null where lines are left out.
-  static List<ChangeLine?> _shown(List<ChangeLine> lines) {
+  static List<DiffLine?> _shown(List<DiffLine> lines) {
     final keep = List<bool>.filled(lines.length, false);
     for (var i = 0; i < lines.length; i++) {
-      if (lines[i].kind == DiffKind.same) continue;
+      if (lines[i].kind == DiffKind.kept) continue;
       for (var at = i - 3; at <= i + 3; at++) {
         if (at >= 0 && at < lines.length) keep[at] = true;
       }
     }
-    final out = <ChangeLine?>[];
+    final out = <DiffLine?>[];
     for (var i = 0; i < lines.length; i++) {
       if (keep[i]) {
         out.add(lines[i]);

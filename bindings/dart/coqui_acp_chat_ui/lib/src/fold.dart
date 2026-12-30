@@ -1,8 +1,8 @@
 import 'dart:collection' show HashMap;
 
+import 'package:caney/diff.dart' show compareTexts, readDiff;
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 
-import 'diff.dart';
 import 'entry.dart';
 import 'look.dart';
 
@@ -168,25 +168,12 @@ final Expando<({int added, int removed})> _counted = Expando('lines changed');
 
 ({int added, int removed}) _countsOf(ToolBlock block) {
   if (_counted[block] case final known?) return known;
-  var added = 0, removed = 0;
-  void count(Iterable<DiffLine?> lines) {
-    for (final line in lines) {
-      if (line?.kind == DiffKind.added) added++;
-      if (line?.kind == DiffKind.removed) removed++;
-    }
-  }
-
-  switch (block) {
-    case ToolDiff(:final oldText, :final newText):
-      // A final line break ends a line, it does not start an empty one.
-      String whole(String? text) => text != null && text.endsWith('\n') ? text.substring(0, text.length - 1) : text ?? '';
-      count(diffLines(oldText == null ? null : whole(oldText), whole(newText)));
-    case ToolPatch(:final text):
-      count(patchLines(text));
-    case ToolText() || ToolTerminal():
-      break;
-  }
-  return _counted[block] = (added: added, removed: removed);
+  final diff = switch (block) {
+    ToolDiff(:final oldText, :final newText) => compareTexts(oldText ?? '', newText),
+    ToolPatch(:final text) => readDiff(text),
+    _ => null,
+  };
+  return _counted[block] = (added: diff?.added ?? 0, removed: diff?.removed ?? 0);
 }
 
 String _base(String path) {

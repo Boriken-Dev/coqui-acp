@@ -1,7 +1,7 @@
 # coqui_acp_chat: API header
 
-Pure Dart, `import 'package:coqui_acp_chat/coqui_acp_chat.dart';`. Depends only on `coqui_acp` (path `../coqui_acp`; its protocol
-types are this package's input). No Flutter, no `dart:io`, no `dart:html`: it runs on the VM and in browsers, and a test checks the
+Pure Dart, `import 'package:coqui_acp_chat/coqui_acp_chat.dart';`. Depends on `coqui_acp` (path `../coqui_acp`; its protocol types
+are this package's input) and `caney_core` at `fa83317d` for patch reading. Dart 3.10 or later. No Flutter, no `dart:io`, no `dart:html`: it runs on the VM and in browsers, and a test checks the
 import graph. Not published; alpha.
 
 ## The shape
@@ -65,7 +65,7 @@ Host-owned plain fields: `agent`, `peerId`, `sessionId`, `cwd`, `unread`; hooks 
   `attachments` still readable, for the host to put back in the draft), `sendMerged()` (a held queue as one prompt). `queueDelivery` (`QueueDelivery.each`, the default, or `merge`):
   with `merge` the first send after a turn that ended as it should joins what waits, as many as one prompt holds, and the rest follow in the next turns.
 - **Requests**: `PermissionQuestion` (`title`, `kind`, `detail` what it would run or touch, `reason` why the agent says it needs it, `diff` the
-  change an edit would make as a `ToolDiff` (`describeToolDiff`), `options` in the agent's order, `forPerson`, `toolCallId`,
+  change an edit would make as a `ToolChange` (`describeToolDiff`), `options` in the agent's order, `forPerson`, `toolCallId`,
   `outcome`), `AgentQuestion`. `answerPermission(allow:, by:)`, `choosePermission(option, by:)`, `cancelPermission`,
   `settle(question, decision, by:)`, `answerQuestion`, `settleQuestion`: each returns whether **it** settled the request (the first
   answer wins; `outcome` is `Settled`: `how` answered/cancelled/withdrawn, `by`, `at`, `answer`, `why`). A request whose connection
@@ -143,12 +143,16 @@ Adding an account and signing in again, as models and state. The screens are `co
 ## Content types and parsers
 
 `ToolCall` (`id`, `title`, `kind`, `status: ToolStatus` pending/running/done/failed/cancelled/stopped, `blocks`, `locations`,
-`isOpen`, `changedPaths`, `stop()`) with `ToolBlock`: `ToolText`, `ToolDiff(path, oldText?, newText)`, `ToolPatch(text, paths)`,
+`isOpen`, `changedPaths`, `stop()`) with `ToolBlock`: `ToolText`, `ToolChange` (`ToolDiff(path, oldText?, newText)`, `ToolPatch(text, paths)`),
 `ToolTerminal(terminalId)`. `TerminalView` (`command`, `output` from its end, `exitCode`, `isRunning`); `PlanEntry`/`PlanStatus`;
 `Compaction`; `AgentCommandInfo`; `ConfigOption`/`Choice` (`value`, `label`, `selectable`, and `description`: what the agent says the value is, read from ACP's `description` of an option value or a mode, cut like any text shown)/`OptionRole`/`roleOf`/`optionIn`/`modeOptionIn`/`PendingChoice`;
 `SessionUsage`; `UsageReport.parse(json, [limits])` (the `dev.boriken.coqui.acp/usage` extension: buckets, spend, `fractionPermille`,
 `resetsIn`; strings sanitised, lists cut at `usageBuckets`), `UsageSupport.parse`; `reasonOf(error)`, `titleFrom(text, [limits])`,
 `toolRuns(entries)` (consecutive tool calls grouped, for a transcript that folds them), `BoundedText` (appendable bounded text). Identifiers an agent chooses (tool, terminal, compaction, option and choice ids) are used as they came or not at all: empty, longer than `shortText` or holding a control character, they are dropped.
+
+For comparison and patch parsing, import `package:caney_core/diff.dart` directly. `describeToolDiff(toolCall, rawInput, limits)`
+returns the first `ToolDiff` or `ToolPatch` in the call, or a `ToolDiff` from the input's old and new strings. Match the subtype
+before reading its fields. Caney reads patch file names using the hunk counts.
 
 ## Recording
 

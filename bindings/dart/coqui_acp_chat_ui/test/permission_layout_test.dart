@@ -1,3 +1,4 @@
+import 'package:caney/diff.dart';
 // The permission card with the answers laid out once first (`PermissionLayout.onceFirst`): its answers, its rows, its presses, its wrapped
 // lines, its words and its colours.
 import 'dart:math' as math;
@@ -465,12 +466,12 @@ void main() {
       expect(tester.takeException(), isNull);
       final view = find.byType(DiffView);
       expect(find.descendant(of: view, matching: find.byType(SingleChildScrollView)), findsNothing);
-      final texts = find.descendant(of: view, matching: find.textContaining('const total'));
+      final texts = find.descendant(of: view, matching: find.textContaining('const total', findRichText: true));
       expect(texts, findsOneWidget);
       final line = tester.getSize(texts);
       expect(line.height, greaterThan(24), reason: 'more than one line of text');
       expect(tester.getRect(texts).right, lessThanOrEqualTo(tester.getRect(view).right));
-      final sign = tester.getRect(find.descendant(of: view, matching: find.text('+')).first);
+      final sign = tester.getRect(find.descendant(of: view, matching: find.text('+', findRichText: true)).first);
       expect(sign.right, lessThanOrEqualTo(tester.getRect(texts).left), reason: 'the sign has a column of its own, and the text hangs past it');
       expect(sign.left, lessThan(tester.getRect(texts).left));
     });
@@ -480,14 +481,11 @@ void main() {
       expect(find.descendant(of: find.byType(DiffView), matching: find.byType(SingleChildScrollView)), findsWidgets);
     });
 
-    testWidgets('a screen reader reads a changed line as added or removed, in the host\'s words', (tester) async {
+    testWidgets('a screen reader reads the change and its line number', (tester) async {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(app(card(diff: diff)));
-      expect(find.bySemanticsLabel('added, return a + b;'), findsOneWidget);
-      expect(find.bySemanticsLabel('removed, return a - b;'), findsOneWidget);
-      await tester.pumpWidget(app(card(diff: diff, words: const PermissionWords(added: 'ajouté', removed: 'supprimé'))));
-      expect(find.bySemanticsLabel('ajouté, return a + b;'), findsOneWidget);
-      expect(find.bySemanticsLabel('supprimé, return a - b;'), findsOneWidget);
+      expect(find.bySemanticsLabel('Added, line 1: return a + b;'), findsOneWidget);
+      expect(find.bySemanticsLabel('Removed, line 1: return a - b;'), findsOneWidget);
       handle.dispose();
     });
 
@@ -542,7 +540,7 @@ void main() {
       final words = PermissionWords(
         needsInput: 'N1', question: (a, t) => 'Q $a $t', unnamedAgent: 'U1', allowOnce: 'A1', allowAlways: 'A2', deny: 'D1', neverAllow: 'N2', answer: 'X1',
         moreChoices: 'M1', agentKeeps: (a, h) => 'K $a $h', onceReach: 'O1', sending: 'S1', refused: (a) => 'R $a', position: (n, t) => 'P $n $t',
-        noAnswer: (h) => 'NA $h', cancelRequest: 'C1', bypassForPerson: 'B1', bypassAllowOnly: 'B2', added: 'ad', removed: 're',
+        noAnswer: (h) => 'NA $h', cancelRequest: 'C1', bypassForPerson: 'B1', bypassAllowOnly: 'B2',
       );
       final refused = ChangeNotifier();
       addTearDown(refused.dispose);
@@ -555,7 +553,6 @@ void main() {
       for (final text in ['N1', 'Q U1 Edit a.js', 'A1', 'D1', 'M1', 'P 1 2', 'B2', 'K U1 H', 'O1', 'A2', 'N2']) {
         expect(find.textContaining(text), findsWidgets, reason: text);
       }
-      expect(find.bySemanticsLabel(RegExp('^ad, ')), findsOneWidget);
       await tester.tap(find.byKey(primary));
       await tester.pump();
       expect(find.text('S1'), findsOneWidget);
@@ -602,8 +599,6 @@ void main() {
         final fill = tester.widget<Material>(find.descendant(of: find.byKey(primary), matching: find.byType(Material)).first).color!;
         check('filled', colorOf(find.text('Allow once')), fill);
         expect(contrast(look.accent, fill), 1.0, reason: 'the fill is the look\'s accent');
-        check('added', colorOf(find.descendant(of: find.byType(DiffView), matching: find.textContaining('return a + b;'))), look.added);
-        check('removed', colorOf(find.descendant(of: find.byType(DiffView), matching: find.textContaining('return a - b;'))), look.removed);
         check('needs input', colorOf(find.text('Needs your input')), Color.alphaBlend(look.accent.withValues(alpha: 0.16), theme(brightness: brightness).scaffoldBackgroundColor));
       });
     }

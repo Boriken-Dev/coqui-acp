@@ -223,7 +223,7 @@ void main() {
             {
               'patch': {
                 'text':
-                    '--- a/x.js\n+++ b/x.js\n@@\n-1\n+2\n--- /dev/null\n+++ /dev/null\n',
+                    '--- a/x.js\n+++ b/x.js\n@@ -1 +1 @@\n-1\n+2\n',
               },
             },
           ],
@@ -810,7 +810,7 @@ void _grouping() {
           {'type': 'diff', 'path': 'a.js', 'newText': 'x'},
           {'type': 'diff', 'path': 'a.js', 'oldText': 'x', 'newText': 'y'},
           {
-            'patch': {'text': '+++ b/b.js\n'},
+            'patch': {'text': '--- a/b.js\n+++ b/b.js\n@@ -1 +1 @@\n-old\n+new\n'},
           },
           {
             'type': 'content',

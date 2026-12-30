@@ -1,6 +1,8 @@
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:caney_core/diff.dart';
+
 import 'limits.dart';
 import 'text.dart';
 
@@ -40,8 +42,13 @@ final class ToolText extends ToolBlock {
   final String text;
 }
 
+/// A proposed or reported file change.
+sealed class ToolChange extends ToolBlock {
+  const ToolChange();
+}
+
 /// Whole-file text before and after. No [oldText] is a new file.
-final class ToolDiff extends ToolBlock {
+final class ToolDiff extends ToolChange {
   const ToolDiff({required this.path, required this.newText, this.oldText});
   final String path;
   final String? oldText;
@@ -49,11 +56,11 @@ final class ToolDiff extends ToolBlock {
 }
 
 /// A change an agent already wrote as a unified patch.
-final class ToolPatch extends ToolBlock {
+final class ToolPatch extends ToolChange {
   const ToolPatch(this.text, {this.paths = const []});
   final String text;
 
-  /// The files it changes: those the agent listed with it, or else those its `+++` lines name.
+  /// The files named in the patch, or those the agent listed for a patch without file headers.
   final List<String> paths;
 }
 
@@ -63,23 +70,18 @@ final class ToolTerminal extends ToolBlock {
   final String terminalId;
 }
 
-/// The files a v2 diff lists in its `changes`, or else those a patch's `+++` lines name (`b/` taken off, `/dev/null` left out).
 List<String> _patchPaths(Object? changes, String text, ChatLimits limits) {
-  if (changes is List) {
-    final listed = [
-      for (final change in changes.take(limits.locations))
-        if (change is Map) ?shortText(change['path'], limits),
+  final files = readDiff(text).lines.where((line) => line.kind == DiffKind.file);
+  if (files.isNotEmpty) {
+    return [
+      for (final file in files.take(limits.locations))
+        ?shortText(file.newName ?? file.oldName, limits),
     ];
-    if (listed.isNotEmpty) return listed;
   }
+  if (changes is! List) return const [];
   return [
-    for (final line
-        in text
-            .split('\n')
-            .where((line) => line.startsWith('+++ '))
-            .take(limits.locations))
-      if (line.substring(4).trim() case final named when named != '/dev/null')
-        ?shortText(named.startsWith('b/') ? named.substring(2) : named, limits),
+    for (final change in changes.take(limits.locations))
+      if (change is Map) ?shortText(change['path'], limits),
   ];
 }
 
@@ -537,9 +539,9 @@ String? describeToolInput(Object? raw, ChatLimits limits) {
       : boundedHead(lines.join('\n'), limits.describedInput);
 }
 
-/// The change an edit would make, for a card that shows it: the diff in [toolCall]'s content, else the old and new strings of an
+/// The change an edit would make: the first comparison or patch in [toolCall]'s content, else the old and new strings of an
 /// edit's input. Null when the request carries neither.
-ToolDiff? describeToolDiff(
+ToolChange? describeToolDiff(
   Map<String, dynamic>? toolCall,
   Object? rawInput,
   ChatLimits limits,
@@ -547,8 +549,8 @@ ToolDiff? describeToolDiff(
   final content = toolCall?['content'];
   if (content is List) {
     for (final item in content) {
-      if (item is Map && item['type'] == 'diff') {
-        if (_toolBlock(item, limits) case final ToolDiff diff) return diff;
+      if (item is Map && (item['type'] == 'diff' || item['patch'] is Map)) {
+        if (_toolBlock(item, limits) case final ToolChange change) return change;
       }
     }
   }
