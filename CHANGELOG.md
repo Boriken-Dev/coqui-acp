@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - A builder for `img`: `picture: f`, a top-level `Widget? f(BuildContext context, String address, String alt)`, null for the picture's words. It is asked about `data:` too.
   - `onTapLink: (href, label)` is `onTapLink: (context, address, label)`. It is called for `http`, `https`, `mailto` and `words`; a scheme of the app's (`app:/...`) or a relative
     path needs `followsAlso: (address) => ...`. An address with `file:`, a backslash or a user name never reaches it, and is shown instead.
+  - A link to a file of this computer: `onFile: (context, path, label)`. A stranger wrote the path: check that it is a file in a folder the app means to show, and never run it.
+  - A table is copied with a tab between its cells and a line for each row, where each cell had a line of its own.
+  - A message on a page that stands still can be selected at once. A widget test that drags right after one `pump` needs `pumpAndSettle`.
   - A dialog of the app's own that shows an address before it is opened: `openAddress(context, uri, trusted: hosts)` of `package:caney/shell.dart`.
   - Tests that look for the words of a message: `find.text(..., findRichText: true)`.
 - `bindings/dart/coqui_acp_chat_ui`: two `ChatLook`s alike are equal, so that a host may make its own at each build and have nothing drawn again.

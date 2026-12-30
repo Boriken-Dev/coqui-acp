@@ -204,7 +204,7 @@ version, and a comment on a line written into the message. `diffLines`, `withCon
 
 ```dart
 const AgentMarkdown({required String text, MarkdownLinkPress? onTapLink, bool Function(String address)? followsAlso,
-    MarkdownPicture? picture, MarkdownCode? code, List<MarkdownWords> words = const [], bool softLineBreak = false});
+    MarkdownFilePress? onFile, MarkdownPicture? picture, MarkdownCode? code, List<MarkdownWords> words = const [], bool softLineBreak = false});
 ```
 
 caney's `MarkdownView` in the look in use (`code` is a code block's ground, `raised` that of code in a line and of a table's head). The types are caney's, from
@@ -214,13 +214,16 @@ caney's `MarkdownView` in the look in use (`code` is a code block's ground, `rai
 - `onTapLink(context, address, label)` is called in the press for `http`, `https` and `mailto`, for what `followsAlso` takes (an app's own scheme, a relative path) and
   for the addresses of `words`. Any other link, and every link without it, shows the whole address, which only a second press opens. `javascript:`, `data:`, `file:`, a
   user name and a backslash never reach it.
+- `onFile(context, path, label)` is called in the press for a link to a file of this computer (`file:`, a drive letter, a relative path with a backslash), decoded, with a
+  line number or fragment still on it. Without it such a link shows its address. A stranger wrote the path: check that it is a file in a folder the host means to show, and
+  never run it (caney's "Links to files").
 - `words: [MarkdownWords(pattern:, address:, asCode:)]`: the host's own words that become links, in the text, or with `asCode` a whole code span.
 - `code: codeColours()` colours code blocks; `picture` draws a picture by the host's leave, null for its words.
 - **`code`, `picture` and `words` are the same objects from build to build** (a field or a top-level value, not an expression in `build`): others build every block again.
   A `MarkdownWords` is compared by its `pattern` and `address` as objects, so two made alike are not equal. Others are drawn at once, though the text is the same.
 - A text that grows, in the same place of the tree, keeps its blocks: a piece builds the last one. What a piece costs still rises slowly with the length, as all of the message is laid out.
 - Its text is `RichText`, not `Text`: a test finds it with `find.text(..., findRichText: true)`.
-- It is no selection of its own: put it below a `SelectionArea`, as `ChatTranscript` does. A paragraph, an item and a cell are copied on lines of their own, without list markers.
+- It is no selection of its own: put it below a `SelectionArea`, as `ChatTranscript` does. A paragraph, an item and a table's row are copied on lines of their own, a tab between cells, without list markers.
 
 ## Gotchas
 

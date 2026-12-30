@@ -21,6 +21,7 @@ class AgentMarkdown extends StatelessWidget {
     required this.text,
     this.onTapLink,
     this.followsAlso,
+    this.onFile,
     this.picture,
     this.code,
     this.words = const [],
@@ -36,6 +37,10 @@ class AgentMarkdown extends StatelessWidget {
   /// Which other addresses [onTapLink] is called for, a relative path or a scheme of the host's; its answer is the only check of
   /// those. Never asked about `javascript:`, `data:`, `file:` and the others caney bars.
   final bool Function(String address)? followsAlso;
+
+  /// What a press on a link to a file of this computer does, with its path; the address is only shown when null. A stranger wrote the
+  /// path: check that it is a file in a folder the host means to show, and never run it.
+  final MarkdownFilePress? onFile;
 
   /// Draws a picture by the host's leave; null, or null answered, leaves its words.
   final MarkdownPicture? picture;
@@ -72,11 +77,11 @@ class AgentMarkdown extends StatelessWidget {
       data: theme.copyWith(extensions: [...theme.extensions.values, tokens]),
       // The conversation's own selection takes this text in, so it is not a selection of its own.
       child: SelectionBlock(
-        nested: true,
         child: MarkdownView(
           text,
           onLink: onTapLink,
           followsAlso: followsAlso,
+          onFile: onFile,
           picture: picture,
           code: code,
           words: words,

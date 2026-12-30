@@ -196,6 +196,31 @@ void main() {
       expect(asked, isEmpty, reason: 'the host is not asked about those');
     });
 
+    testWidgets('onFile gets the path of a file of this computer, and without it the address is shown', (tester) async {
+      final opened = <String>[];
+      final followed = <String>[];
+      Future<void> press(String address, {bool files = true}) async {
+        await tester.pumpWidget(KeyedSubtree(key: UniqueKey(), child: host(AgentMarkdown(
+          text: '[open it](<$address>)',
+          onTapLink: (context, address, label) => followed.add(address),
+          onFile: files ? (context, path, label) => opened.add('$path $label') : null,
+        ))));
+        await tester.tapAt(_at(tester, 'open it'));
+        await tester.pumpAndSettle();
+      }
+
+      await press('file:///C:/a%20b/c.dart#L10');
+      await press(r'C:\src\main.rs:12');
+      expect(opened, ['C:/a b/c.dart#L10 open it', r'C:\src\main.rs:12 open it']);
+      expect(_asked, findsNothing);
+      opened.clear();
+      await press(r'\\server\share\x');
+      expect(_asked, findsOneWidget, reason: 'another computer');
+      await press('file:///C:/a%20b/c.dart', files: false);
+      expect(_asked, findsOneWidget);
+      expect([...opened, ...followed], isEmpty);
+    });
+
     testWidgets('a press goes to the link that was under it when the text grows, with the callback of now', (tester) async {
       final followed = <String>[];
       const text = 'x [one] and [two](https://safe.example/)';

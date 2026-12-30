@@ -379,7 +379,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(host(ChatTranscript(entries: entries, density: ChatDensity.verbose)));
-      await tester.pump();
+      await tester.pumpAndSettle();
       final start = tester.getTopLeft(find.text(from, findRichText: true)) + const Offset(1, 5);
       final end = tester.getBottomRight(find.text(to, findRichText: true)) - const Offset(1, 5);
       final gesture = await tester.startGesture(start, kind: PointerDeviceKind.mouse);
@@ -442,7 +442,7 @@ void main() {
         density: ChatDensity.verbose,
         plan: const [PlanEntry('write the test', PlanStatus.pending)],
       )));
-      await tester.pump();
+      await tester.pumpAndSettle();
       tester.state<SelectableRegionState>(find.byType(SelectableRegion)).selectAll(SelectionChangedCause.toolbar);
       await tester.pump();
       Actions.invoke(tester.element(find.descendant(of: find.byType(SelectableRegion), matching: find.byType(Text)).first), CopySelectionTextIntent.copy);

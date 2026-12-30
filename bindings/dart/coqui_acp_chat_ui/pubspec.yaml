@@ -20,7 +20,7 @@ dependencies:
   caney:
     git:
       url: https://github.com/Boriken-Dev/caney.git
-      ref: 0795603a3350c78a1c62c451d6e1b739ddf2f1c8
+      ref: 8e13f6e284658a5e6f1dff39ea167a767c3f72a8
   material_ui: ^1.11.1
 
 dev_dependencies:

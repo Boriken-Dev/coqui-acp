@@ -1,4 +1,4 @@
-// What is copied of an agent's Markdown: a line for each paragraph, item and cell, code as it is, no list markers. The tests go by
+// What is copied of an agent's Markdown: a line for each paragraph, item and row, a tab between cells, code as it is, no list markers. The tests go by
 // the clipboard alone, whatever draws the text and whatever joins it.
 import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';
 import 'package:flutter/gestures.dart';
@@ -44,7 +44,7 @@ void main() {
       ('a loose list and a task', '- one\n\n  more\n\n- [x] two', 'one\nmore\ntwo'),
       ('a nested list', '- one\n  - two\n    - three\n- four', 'one\ntwo\nthree\nfour'),
       ('a quote of two paragraphs', '> one\n>\n> two', 'one\ntwo'),
-      ('a table, a cell to a line', '| a | b |\n|---|---|\n| c | d |', 'a\nb\nc\nd'),
+      ('a table, a row to a line and a tab between its cells', '| a | b |\n|---|---|\n| c | d |', 'a\tb\nc\td'),
       ('code as it is', '```\n  a\n\tb\n\nc\n```', '  a\n\tb\n\nc'),
       ('code in a list', '- one\n\n  ```\n  a\n    b\n  ```\n\n- two', 'one\na\n  b\ntwo'),
       ('words, code and a link of one paragraph on its line', '- a **b** `c` [d](https://example.org/x) e\n- f', 'a b c d e\nf'),
@@ -84,6 +84,8 @@ void main() {
       Widget page(String text) => host(SelectionArea(child: SingleChildScrollView(child: AgentMarkdown(text: text))));
       final text = 'First one.\n\n$middle\n\nSecond one.\n\nThird one.\n\nFourth';
       await tester.pumpWidget(page(text));
+      // Draws only the frames that were asked for: a page that stands still can be selected.
+      await tester.pumpAndSettle();
       await drag(tester, 'First one.', 'Second one.');
       await tester.pumpWidget(page('$text$more'));
       await tester.pump(const Duration(seconds: 1));
