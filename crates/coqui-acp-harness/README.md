@@ -32,7 +32,7 @@ and [`coqui-acp-codex`](https://github.com/Boriken-Dev/coqui-acp/tree/main/crate
 - `version::untested`: the warning for a harness version a driver was not tested with. Nothing is refused for it. `version::cached` asks
   a program's `--version` once per version of its file in the process, not once per provider instance.
 - `warm`: agent processes started and initialised ahead of `session/new`, shared by every provider instance of the process, with the host's
-  `WarmPolicy` (how many to keep ahead, how long idle, `0` and off by default) and `drop_all` to stop them all.
+  `WarmPolicy` (how many to keep ahead, how long idle, `0` and off by default) and `drop_all` to stop them all (`drop_all_within` with a bound on the wait).
 
 ## Installation
 
@@ -73,7 +73,7 @@ fn main() -> std::io::Result<()> {
 | `event` | `Event` and what it carries, `Responder`, `Outcome` |
 | `acp` | `Harness`, `Conversation`, `EventSink`, `OpenRequest`, `Settings`, `serve` |
 | `version` | `untested`, `cached` |
-| `warm` | `WarmPolicy`, `WarmKey`, `WarmPool`, `Warmed`, `Relay`, `drop_all` |
+| `warm` | `WarmPolicy`, `WarmKey`, `WarmPool`, `Warmed`, `Relay`, `drop_all`, `drop_all_within` |
 
 ## Versions
 

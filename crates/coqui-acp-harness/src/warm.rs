@@ -7,6 +7,7 @@
 //!
 //! A warm process holds no session and is shared by every provider instance of the process that names the same key.
 
+use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::sync::{Arc, Weak};
@@ -16,7 +17,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::Instant;
 
@@ -202,42 +203,101 @@ impl<T: Warmed> Default for WarmPool<T> {
     }
 }
 
+/// Ends one warm process, and returns once it has gone.
+type Stop = Box<dyn FnOnce() + Send>;
+
 /// A pool as [`drop_all`] reaches it, whatever it holds.
 trait Clearing: Send + Sync {
-    fn clear(&self);
+    /// Takes out every process it keeps, for the caller to stop; one being started is stopped as it arrives.
+    fn clear(&self) -> Vec<Stop>;
 }
 
 static POOLS: Mutex<Vec<Weak<dyn Clearing>>> = Mutex::new(Vec::new());
 
 /// Stops every warm process of every pool in this process, and any being started when this is called as it arrives. For a host
-/// under memory pressure, or ending.
+/// under memory pressure, or ending. They end side by side, and it returns when all have gone; [`drop_all_within`] waits no
+/// longer than it is told.
 pub fn drop_all() {
+    stop_all(clear_all(), None);
+}
+
+/// [`drop_all`], waiting at most `wait` for the processes to have gone. Returns how many had not: they were told to stop with
+/// the others and go on ending on threads of their own, which nothing waits for. One still being started is not counted. With
+/// `wait` zero it returns at once.
+pub fn drop_all_within(wait: Duration) -> usize {
+    stop_all(clear_all(), Some(wait))
+}
+
+fn clear_all() -> Vec<Stop> {
     let pools: Vec<Arc<dyn Clearing>> = {
         let mut pools = locked(&POOLS);
         pools.retain(|pool| pool.strong_count() > 0);
         pools.iter().filter_map(Weak::upgrade).collect()
     };
-    for pool in pools {
-        pool.clear();
+    pools.iter().flat_map(|pool| pool.clear()).collect()
+}
+
+/// Runs every stop on a thread of its own, so that all are told before any is waited for, and waits until all have returned or
+/// `wait` is over; `None` sets no end. Returns how many had not returned.
+fn stop_all(stops: Vec<Stop>, wait: Option<Duration>) -> usize {
+    let until = wait.and_then(|wait| Instant::now().checked_add(wait));
+    let mut left = stops.len();
+    let (done, ended) = mpsc::channel();
+    let mut without_thread = Vec::new();
+    for stop in stops {
+        let stop = Arc::new(Mutex::new(Some(stop)));
+        let (taken, done) = (Arc::clone(&stop), done.clone());
+        let started = thread::Builder::new()
+            .name("coqui-acp-warm-stop".into())
+            .spawn(move || {
+                let stop = locked(&taken).take();
+                if let Some(stop) = stop {
+                    stop();
+                    let _ = done.send(());
+                }
+            });
+        if started.is_err() {
+            without_thread.push(stop);
+        }
     }
+    drop(done);
+    // Where no thread can be had the process is stopped here, even if that takes longer than `wait`.
+    for stop in without_thread {
+        let stop = locked(&stop).take();
+        if let Some(stop) = stop {
+            stop();
+            left -= 1;
+        }
+    }
+    while left > 0 {
+        let one = match until {
+            Some(until) => ended
+                .recv_timeout(until.saturating_duration_since(Instant::now()))
+                .is_ok(),
+            None => ended.recv().is_ok(),
+        };
+        if !one {
+            break;
+        }
+        left -= 1;
+    }
+    left
 }
 
 impl<T: Warmed> Clearing for Shared<T> {
-    fn clear(&self) {
-        let stopping: Vec<T> = {
+    fn clear(&self) -> Vec<Stop> {
+        let stopping = {
             let mut state = locked(&self.state);
             state.generation += 1;
             state
                 .slots
                 .drain()
                 .flat_map(|(_, slot)| slot.held)
-                .map(|(_, item, _)| item)
+                .map(|(_, item, _)| Box::new(move || item.stop()) as Stop)
                 .collect()
         };
         self.changed.notify_all();
-        for item in stopping {
-            item.stop();
-        }
+        stopping
     }
 }
 
@@ -355,13 +415,19 @@ impl<T: Warmed> WarmPool<T> {
 
     /// Stops every warm process of this pool, and any being started as it arrives. [`drop_all`] does it for every pool.
     pub fn drop_all(&self) {
-        self.shared.clear();
+        stop_all(self.shared.clear(), None);
+    }
+
+    /// [`drop_all`](Self::drop_all), waiting at most `wait`; returns how many processes had not gone by then, as the function
+    /// [`drop_all_within`] does for every pool.
+    pub fn drop_all_within(&self, wait: Duration) -> usize {
+        stop_all(self.shared.clear(), Some(wait))
     }
 }
 
 impl<T: Warmed> Drop for WarmPool<T> {
     fn drop(&mut self) {
-        self.shared.clear();
+        stop_all(self.shared.clear(), None);
     }
 }
 

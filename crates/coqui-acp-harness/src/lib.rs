@@ -64,4 +64,4 @@ pub use settings::{ConnectionSettings, SessionLimits};
 #[cfg(feature = "kind")]
 pub use spawner::{LocalSpawner, ThroughSpawner};
 pub use stream::{Answer, LineHook, Step, Stream, Waiting};
-pub use warm::{Maker, Relay, WarmKey, WarmPolicy, WarmPool, Warmed, drop_all};
+pub use warm::{Maker, Relay, WarmKey, WarmPolicy, WarmPool, Warmed, drop_all, drop_all_within};
