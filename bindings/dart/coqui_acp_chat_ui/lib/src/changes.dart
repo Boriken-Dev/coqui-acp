@@ -46,12 +46,16 @@ final class FileChange {
     var belongs = !patch.lines.any((line) => line.kind == DiffKind.file);
     for (final line in patch.lines) {
       if (line.kind == DiffKind.file) {
-        belongs = (line.newName ?? line.oldName) == path;
+        belongs = _isPath(line.newName ?? line.oldName);
       } else if (belongs) {
         yield line;
       }
     }
   }
+
+  /// Whether [name], as a patch writes it, is [path], which was cleaned and may have been cut by [shortText].
+  bool _isPath(String? name) =>
+      name != null && shortText(name, ChatLimits(shortText: path.endsWith('…') ? path.length - 1 : name.length)) == path;
 }
 
 bool _wasCut(String? text) => text != null && text.endsWith('\n…');
@@ -73,7 +77,8 @@ List<FileChange> changesOf(Iterable<ChatEntryData> entries) {
             ..after = newText
             ..cut |= _wasCut(oldText) || _wasCut(newText);
         case ToolPatch(:final text, :final paths):
-          for (final path in paths.isEmpty ? const ['a file'] : paths) {
+          // Two long names cut to the same words are one file here, which takes the patch once.
+          for (final path in paths.isEmpty ? const ['a file'] : paths.toSet()) {
             files.putIfAbsent(path, () => FileChange(path))
               ..patches.add(text)
               ..cut |= _wasCut(text);

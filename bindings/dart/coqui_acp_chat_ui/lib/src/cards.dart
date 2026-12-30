@@ -53,7 +53,8 @@ class PermissionCard extends StatelessWidget {
     required this.onChoose,
     this.reason,
     this.detail,
-    this.diff,
+    this.changes = const [],
+    this.changesLeftOut = 0,
     this.bypassPassed = false,
     this.forPerson = false,
     this.more = 0,
@@ -81,7 +82,8 @@ class PermissionCard extends StatelessWidget {
   /// how many wait after them, which two alike in a row that a third joins would escape.
   final Object? request;
 
-  /// Every word of the card in [PermissionLayout.onceFirst].
+  /// Every word of the card in [PermissionLayout.onceFirst]. [PermissionLayout.split] takes [PermissionWords.changeCount],
+  /// [PermissionWords.proposedText] and [PermissionWords.emptyProposedText] from it too.
   final PermissionWords words;
 
   /// The label of Deny in [PermissionLayout.onceFirst] ("Deny and stop"); null for [PermissionWords.deny].
@@ -117,8 +119,11 @@ class PermissionCard extends StatelessWidget {
   /// What it would run or touch, when the agent said, as text.
   final String? detail;
 
-  /// The change an edit would make, shown instead of [detail] when there is one.
-  final ToolChange? diff;
+  /// The changes an edit would make, drawn one under the other and shown instead of [detail] when there are any.
+  final List<ToolChange> changes;
+
+  /// How many changes [changes] does not hold; the card says so.
+  final int changesLeftOut;
   final List<AcpPermissionOption> options;
 
   /// Whether Bypass was on and left this to the person, and whether it is a question or a plan, which Bypass never answers.
@@ -195,8 +200,8 @@ class PermissionCard extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(reason!, style: theme.textTheme.bodySmall?.copyWith(color: look.muted)),
                       ),
-                    if (diff != null || (detail?.isNotEmpty ?? false))
-                      Padding(padding: const EdgeInsets.only(top: 10), child: _ToApprove(diff: diff, detail: detail)),
+                    if (changes.isNotEmpty || changesLeftOut > 0 || (detail?.isNotEmpty ?? false))
+                      Padding(padding: const EdgeInsets.only(top: 10), child: _ToApprove(card: this)),
                     if (remembers)
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
@@ -335,26 +340,26 @@ class _Split extends StatelessWidget {
   }
 }
 
-/// What a tool would do, across the card: an edit as a diff, else the command or input as text. It scrolls past [PermissionCard.shown],
-/// and a text that does not fit says so, measured at the width it has, so a short one spread over a few lines is not called long.
+/// What a tool would do, across the card: its changes one under the other, else the command or input as text. It scrolls past
+/// [PermissionCard.shown], and a text that does not fit says so, measured at the width it has, so a short one spread over a few
+/// lines is not called long.
 class _ToApprove extends StatelessWidget {
-  const _ToApprove({this.diff, this.detail});
+  const _ToApprove({required this.card});
 
-  final ToolChange? diff;
-  final String? detail;
+  final PermissionCard card;
 
   @override
   Widget build(BuildContext context) {
     final look = context.chatLook;
     final mono = TextStyle(fontFamily: look.codeFont, fontSize: 12.5);
-    final change = diff;
+    final detail = card.detail;
     return LayoutBuilder(builder: (context, constraints) {
-      final Widget body;
+      Widget? body;
       var long = false;
-      if (change != null) {
-        body = PermissionPreview(change: change, wrap: false);
-      } else {
-        body = SelectableText(detail!, style: mono);
+      if (card.changes.isNotEmpty) {
+        body = PermissionChanges(changes: card.changes, wrap: false, words: card.words);
+      } else if (detail != null && detail.isNotEmpty) {
+        body = SelectableText(detail, style: mono);
         final painter = TextPainter(
           text: TextSpan(text: detail, style: DefaultTextStyle.of(context).style.merge(mono)),
           textDirection: Directionality.of(context),
@@ -364,14 +369,17 @@ class _ToApprove extends StatelessWidget {
         painter.dispose();
       }
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Container(
-          key: const Key('permission-detail'),
-          width: double.infinity,
-          decoration: BoxDecoration(color: look.code, borderRadius: BorderRadius.circular(8), border: Border.all(color: look.border)),
-          constraints: const BoxConstraints(maxHeight: PermissionCard.shown),
-          padding: const EdgeInsets.all(10),
-          child: SingleChildScrollView(child: body),
-        ),
+        // Outside the box, so it stays in view while the changes scroll.
+        ?changeCountLine(context, card.words, card.changes.length, card.changesLeftOut),
+        if (body != null)
+          Container(
+            key: const Key('permission-detail'),
+            width: double.infinity,
+            decoration: BoxDecoration(color: look.code, borderRadius: BorderRadius.circular(8), border: Border.all(color: look.border)),
+            constraints: const BoxConstraints(maxHeight: PermissionCard.shown),
+            padding: const EdgeInsets.all(10),
+            child: SingleChildScrollView(child: body),
+          ),
         if (long)
           Padding(
             padding: const EdgeInsets.only(top: 4),

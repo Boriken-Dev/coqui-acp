@@ -94,11 +94,12 @@ so a host that passes it as it is has everything drawn again.
 
 ## Cards and the queue
 
-- `PermissionCard({agent, title, options, onChoose, reason, detail, diff, bypassPassed, forPerson, more, onCancel, notes, extraAnswers,
+- `PermissionCard({agent, title, options, onChoose, reason, detail, changes, changesLeftOut, bypassPassed, forPerson, more, onCancel, notes, extraAnswers,
   answerHints, host, rememberedBy})`: a "Needs your input" chip, the question made from `title` ("Allow Claude to edit calc.js?"; a title
-  that does not open with a verb is "Allow Claude to use Bash?") with `reason` under it, what it would do inline at the card's width (a
-  `ToolChange` `diff` carries a `ToolDiff` or `ToolPatch`; otherwise the card shows `detail`). An oversized comparison says so and shows
-  the proposed text. The card scrolls past a height, says what an "always" answer does, then shows Deny beside a split
+  that does not open with a verb is "Allow Claude to use Bash?") with `reason` under it, what it would do inline at the card's width:
+  every `ToolChange` of `changes`, one under the other, each with its path (one with no patch and no texts is its path alone), else
+  `detail`. With several, or with `changesLeftOut` over 0, a line says how many (`permission-changes`). An oversized comparison says
+  so and shows the proposed text. In both layouts the changes scroll and the answers stay in reach. The card scrolls past a height, says what an "always" answer does, then shows Deny beside a split
   primary: the agent's `allow_always` where it offers one, else its `allow_once`, with every other answer in the menu (once first, the
   refusals for good last). Answers go by the agent's own names. `notes` are lines under the question and `extraAnswers` buttons before the
   answers (an app's own "Always allow here"). `answerHints` maps an option kind (`reject_once`, `allow_once`) to the key the app binds for it
@@ -121,7 +122,7 @@ so a host that passes it as it is has everything drawn again.
   (at 200% text under 800 px they stack at the card's width, allow once first). The filled button is the look's `accent` with black or white text, whichever reads at 4.5 to 1 or more.
   Buttons are 40 high, 44 under 730 px of window. Several requests (`more`) say "1 of 3" (`PermissionWords.position`).
   **`PermissionWords`** gives every word of this layout (English by default): `needsInput`, `question(agent, title)`, `unnamedAgent`, the labels `allowOnce`, `allowAlways`, `deny`, `neverAllow`, `answer`,
-  `moreChoices`, `agentKeeps(agent, host)`, `onceReach`, `sending`, `refused(agent)`, `position(place, total)`, `noAnswer(host)`, `cancelRequest`, `bypassForPerson`, `bypassAllowOnly`, `proposedText`, `emptyProposedText`.
+  `moreChoices`, `agentKeeps(agent, host)`, `onceReach`, `sending`, `refused(agent)`, `position(place, total)`, `noAnswer(host)`, `cancelRequest`, `bypassForPerson`, `bypassAllowOnly`, `proposedText`, `emptyProposedText`, `changeCount(shown, leftOut)`. The last three word the changes in both layouts.
   `ShellWords.diffAdded` and `diffRemoved` replace `PermissionWords.added` and `removed`.
   The other cards and the classic layout keep their English.
 - `QuestionCard({request: AcpElicitation, agent, onAnswer, more, host})`: a form from the question's schema; a new `request` object

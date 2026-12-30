@@ -177,7 +177,8 @@ final class PermissionQuestion {
     this.kind, {
     this.detail,
     this.reason,
-    this.diff,
+    this.changes = const [],
+    this.changesLeftOut = 0,
     this.options = const [],
     this.bypassPassed = false,
     this.forPerson = false,
@@ -203,8 +204,11 @@ final class PermissionQuestion {
   /// Why the agent says it needs this, when it said (v2's `description`).
   final String? reason;
 
-  /// The change an edit would make, when the request carries one.
-  final ToolChange? diff;
+  /// The changes an edit would make, in the order the request has them; empty when it carries none.
+  final List<ToolChange> changes;
+
+  /// How many more changes the request has than [changes] holds, which [ChatLimits.toolBlocks] bounds.
+  final int changesLeftOut;
 
   /// The answers the agent offers, in its order.
   final List<AcpPermissionOption> options;
@@ -1613,6 +1617,7 @@ class ChatSession extends ChatNotifier {
         _withMeta(request, decided.decision, AnsweredBy.policy),
       );
     }
+    final edits = describeToolChanges(request.toolCall, request.rawInput, limits);
     final question = PermissionQuestion._(
       request,
       _nextRequest++,
@@ -1620,7 +1625,8 @@ class ChatSession extends ChatNotifier {
       shortText(request.kind, limits),
       detail: describeToolInput(request.rawInput, limits)?.trim(),
       reason: shortText(request.description, limits),
-      diff: describeToolDiff(request.toolCall, request.rawInput, limits),
+      changes: List.unmodifiable(edits.changes),
+      changesLeftOut: edits.leftOut,
       options: List.unmodifiable(request.options),
       bypassPassed: _bypass,
       forPerson: forPerson,

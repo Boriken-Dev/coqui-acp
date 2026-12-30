@@ -4,8 +4,9 @@ The state of an agent chat, built from [ACP](https://agentclientprotocol.com) se
 no widgets. It runs on the Dart VM and in browsers (JS and wasm), and any UI draws from it. Not published; the API may change in any
 release before 1.0.
 
-Dart 3.10 or later. `PermissionQuestion.diff` carries a `ToolChange`: match `ToolDiff` for before-and-after text or `ToolPatch`
-for a unified patch. Import `package:caney_core/diff.dart` at `fa83317d` for `compareTexts`, `readDiff` and the diff line types,
+Dart 3.10 or later. `PermissionQuestion.changes` holds every `ToolChange` the request would make, and `changesLeftOut` how many
+a limit left out: match `ToolDiff` for before-and-after text or `ToolPatch` for a unified patch, whose text is empty where the
+agent only named the file. Import `package:caney_core/diff.dart` at `fa83317d` for `compareTexts`, `readDiff` and the diff line types,
 and pass both `limits: toolDiffLimits`, so that no text the session kept at its default bound is refused for its number of lines.
 
 It is the model half of a chat. A connection (an [`coqui_acp`](../coqui_acp) client, or a channel of your own) feeds a

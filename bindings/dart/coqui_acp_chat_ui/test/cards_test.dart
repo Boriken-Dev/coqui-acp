@@ -58,12 +58,67 @@ void main() {
     await tester.pumpWidget(host(PermissionCard(
       agent: 'Agent',
       title: 'Edit file',
-      diff: ToolDiff(path: 'file.txt', oldText: before, newText: after),
+      changes: [ToolDiff(path: 'file.txt', oldText: before, newText: after)],
       options: [option('allow', 'allow_once', 'Yes')],
       onChoose: (_) {},
     )));
     expect(find.textContaining('changed line', findRichText: true), findsOneWidget);
     expect(find.text('Too large to compare here'), findsNothing);
+  });
+
+  group('a permission of several files', () {
+    Map<String, Object?> change(String operation, String path, [String? patch]) => {
+      'type': 'diff',
+      'changes': [
+        {'operation': operation, 'path': path},
+      ],
+      if (patch != null) 'patch': {'format': 'git_patch', 'text': patch},
+    };
+    final toolCall = <String, dynamic>{
+      'content': [
+        change('modify', 'a.txt', 'diff --git a.txt a.txt\n--- a.txt\n+++ a.txt\n@@ -1 +1 @@\n-before\n+after\n'),
+        change('add', 'b.txt', 'diff --git b.txt b.txt\nnew file mode 100644\n--- /dev/null\n+++ b.txt\n@@ -0,0 +1,1 @@\n+fresh\n'),
+        change('delete', 'gone.txt', 'diff --git gone.txt gone.txt\ndeleted file mode 100644\n--- gone.txt\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-farewell\n'),
+        change('modify', 'named.txt'),
+      ],
+    };
+
+    Widget card(PermissionLayout layout, ChatLimits limits) {
+      final read = describeToolChanges(toolCall, null, limits);
+      return host(SingleChildScrollView(child: PermissionCard(
+        agent: 'Agent',
+        title: 'Edit four files',
+        changes: read.changes,
+        changesLeftOut: read.leftOut,
+        options: [option('allow', 'allow_once', 'Yes')],
+        layout: layout,
+        onChoose: (_) {},
+      )));
+    }
+
+    for (final layout in PermissionLayout.values) {
+      testWidgets('draws each change under the one before, with its path, in ${layout.name}', (tester) async {
+        await tester.pumpWidget(card(layout, const ChatLimits()));
+        await tester.pumpAndSettle();
+        final tops = [
+          for (final path in ['a.txt', 'b.txt', 'gone.txt', 'named.txt']) tester.getTopLeft(find.text(path)).dy,
+        ];
+        expect(tops, [...tops]..sort());
+        for (final line in ['before', 'after', 'fresh', 'farewell']) {
+          expect(find.textContaining(line, findRichText: true), findsOneWidget, reason: line);
+        }
+        expect(find.text('4 changes'), findsOneWidget);
+        expect(find.text('No differences'), findsNothing, reason: 'a change with nothing sent is its path alone');
+      });
+
+      testWidgets('says how many changes a limit left out in ${layout.name}', (tester) async {
+        await tester.pumpWidget(card(layout, const ChatLimits(toolBlocks: 2)));
+        await tester.pumpAndSettle();
+        expect(find.text('b.txt'), findsOneWidget);
+        expect(find.text('gone.txt'), findsNothing);
+        expect(find.text('2 of 4 changes shown; 2 left out.'), findsOneWidget);
+      });
+    }
   });
 
   group('PermissionCard', () {
@@ -79,7 +134,7 @@ void main() {
         await tester.pumpWidget(host(PermissionCard(
           agent: 'Agent',
           title: 'Edit file',
-          diff: ToolDiff(path: 'file.txt', oldText: 'old\n' * 70000, newText: 'proposed replacement'),
+          changes: [ToolDiff(path: 'file.txt', oldText: 'old\n' * 70000, newText: 'proposed replacement')],
           options: options,
           layout: layout,
           onChoose: (_) {},
@@ -99,7 +154,7 @@ void main() {
           '@@ -3,1 +3,1 @@\n'
           '-old words\n'
           '+new words\n';
-      final change = describeToolDiff({
+      final read = describeToolChanges({
         'content': [
           {'type': 'diff', 'patch': {'text': patch}},
         ],
@@ -107,7 +162,7 @@ void main() {
       await tester.pumpWidget(host(PermissionCard(
         agent: 'Agent',
         title: 'Apply patch',
-        diff: change,
+        changes: read.changes,
         options: options,
         onChoose: (_) {},
       )));
@@ -152,7 +207,7 @@ void main() {
     });
 
     testWidgets('an edit shows its diff inline, across the card\'s width', (tester) async {
-      await tester.pumpWidget(host(PermissionCard(agent: 'Claude', title: 'Edit calc.js', diff: diff, options: options, onChoose: (_) {})));
+      await tester.pumpWidget(host(PermissionCard(agent: 'Claude', title: 'Edit calc.js', changes: const [diff], options: options, onChoose: (_) {})));
       final shown = find.byType(DiffView);
       expect(find.descendant(of: shown, matching: find.textContaining('return a + b;', findRichText: true)), findsOneWidget);
       expect(find.descendant(of: shown, matching: find.textContaining('return a - b;', findRichText: true)), findsOneWidget);
@@ -165,7 +220,7 @@ void main() {
       final command = find.byKey(const Key('permission-detail'));
       expect(find.descendant(of: command, matching: find.text('npm test -- --run')), findsOneWidget);
       expect(tester.getSize(command).width, greaterThan(tester.getSize(find.byKey(const Key('permission-card'))).width - 40));
-      await tester.pumpWidget(host(PermissionCard(agent: 'Claude', title: 'Edit', detail: 'src/calc.js', diff: diff, options: options, onChoose: (_) {})));
+      await tester.pumpWidget(host(PermissionCard(agent: 'Claude', title: 'Edit', detail: 'src/calc.js', changes: const [diff], options: options, onChoose: (_) {})));
       expect(find.byType(DiffView), findsOneWidget);
       expect(find.text('src/calc.js'), findsOneWidget, reason: 'the path above the diff, not the text as well');
     });

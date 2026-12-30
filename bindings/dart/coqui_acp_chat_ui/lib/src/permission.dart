@@ -58,6 +58,7 @@ class PermissionWords {
     this.bypassAllowOnly = 'Bypass answers only a request that offers to allow, so this one is yours to answer.',
     this.proposedText = 'Proposed text',
     this.emptyProposedText = 'Proposed text is empty',
+    this.changeCount = _changeCount,
   });
 
   /// The question made from the agent's name and the tool's title.
@@ -86,11 +87,25 @@ class PermissionWords {
   /// The heading for the text shown when a comparison is too large.
   final String proposedText, emptyProposedText;
 
+  /// The line over the changes of a request with several: how many the card draws, and how many more a limit left out.
+  final String Function(int shown, int leftOut) changeCount;
+
   static String _agentKeeps(String agent, String host) => '$host cannot see or undo what $agent keeps.';
   static String _refused(String agent) => '$agent did not take the answer. Try again.';
   static String _position(int place, int total) => '$place of $total';
   static String _noAnswer(String host) => 'The agent offered no answer $host can give.';
+  static String _changeCount(int shown, int leftOut) =>
+      leftOut == 0 ? '$shown changes' : '$shown of ${shown + leftOut} changes shown; $leftOut left out.';
 }
+
+/// The line over the changes of a card that has several, or left some out; null otherwise.
+Widget? changeCountLine(BuildContext context, PermissionWords words, int shown, int leftOut) => shown + leftOut < 2 && leftOut == 0
+    ? null
+    : Padding(
+        key: const Key('permission-changes'),
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(words.changeCount(shown, leftOut), style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600)),
+      );
 
 /// Black or white, whichever reads better on [background]: at least 4.5 to 1 on any colour.
 Color onColor(Color background) {
@@ -486,7 +501,7 @@ class _OnceFirstState extends State<OnceFirstCard> {
                               ),
                               if (card.reason?.isNotEmpty ?? false)
                                 Padding(padding: const EdgeInsets.only(top: 2), child: Text(card.reason!, style: theme.textTheme.bodySmall?.copyWith(color: look.muted))),
-                              if (card.diff != null || (card.detail?.isNotEmpty ?? false))
+                              if (card.changes.isNotEmpty || card.changesLeftOut > 0 || (card.detail?.isNotEmpty ?? false))
                                 Padding(padding: const EdgeInsets.only(top: 10), child: _Asked(card: card, words: words)),
                               for (final note in card.notes) Padding(padding: const EdgeInsets.only(top: 4), child: note),
                               if (card.bypassPassed)
@@ -578,11 +593,10 @@ class _Asked extends StatelessWidget {
   Widget build(BuildContext context) {
     final look = context.chatLook;
     final mono = TextStyle(fontFamily: look.codeFont, fontSize: 12.5);
-    final change = card.diff;
-    final Widget body;
-    if (change != null) {
-      body = PermissionPreview(change: change, words: words);
-    } else {
+    Widget? body;
+    if (card.changes.isNotEmpty) {
+      body = PermissionChanges(changes: card.changes, words: words);
+    } else if (card.detail?.isNotEmpty ?? false) {
       final gutter = MediaQuery.textScalerOf(context).scale(16);
       body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (final line in card.detail!.split('\n'))
@@ -592,18 +606,40 @@ class _Asked extends StatelessWidget {
           ]),
       ]);
     }
-    return Container(
-      key: const Key('permission-detail'),
-      width: double.infinity,
-      decoration: BoxDecoration(color: look.code, borderRadius: BorderRadius.circular(8), border: Border.all(color: look.border)),
-      padding: const EdgeInsets.all(10),
-      child: body,
-    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ?changeCountLine(context, words, card.changes.length, card.changesLeftOut),
+      if (body != null)
+        Container(
+          key: const Key('permission-detail'),
+          width: double.infinity,
+          decoration: BoxDecoration(color: look.code, borderRadius: BorderRadius.circular(8), border: Border.all(color: look.border)),
+          padding: const EdgeInsets.all(10),
+          child: body,
+        ),
+    ]);
   }
 }
 
-/// The proposed edit in either permission layout, with the proposed text
-/// still available if the comparison exceeds its limits.
+/// The changes a request would make, one under the other.
+class PermissionChanges extends StatelessWidget {
+  const PermissionChanges({super.key, required this.changes, required this.words, this.wrap = true});
+
+  final List<ToolChange> changes;
+  final PermissionWords words;
+  final bool wrap;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    for (final (index, change) in changes.indexed)
+      Padding(
+        padding: EdgeInsets.only(top: index == 0 ? 0 : 10),
+        child: PermissionPreview(change: change, wrap: wrap, words: words),
+      ),
+  ]);
+}
+
+/// One proposed change in either permission layout, under its path, with the proposed text still available if the comparison
+/// exceeds its limits. A change with no patch and no texts is its path alone.
 class PermissionPreview extends StatefulWidget {
   const PermissionPreview({super.key, required this.change, this.wrap = true, this.words = const PermissionWords()});
 
@@ -649,14 +685,21 @@ class _PermissionPreviewState extends State<PermissionPreview> {
   Widget build(BuildContext context) {
     final look = context.chatLook;
     final mono = TextStyle(fontFamily: look.codeFont, fontSize: 12.5);
-    final path = switch (widget.change) {
-      ToolDiff(:final path) when path.isNotEmpty => path,
-      _ => null,
+    final paths = switch (widget.change) {
+      ToolDiff(:final path) => [if (path.isNotEmpty) path],
+      // A patch with file headers draws its own names.
+      ToolPatch(:final paths) => _diff.lines.any((line) => line.kind == DiffKind.file) ? const <String>[] : paths,
     };
+    // Nothing was sent to compare, which is not the same as two texts that do not differ.
+    final onlyNamed = paths.isNotEmpty &&
+        switch (widget.change) {
+          ToolDiff(:final oldText, :final newText) => (oldText ?? '').isEmpty && newText.isEmpty,
+          ToolPatch(:final text) => text.isEmpty,
+        };
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (path != null)
+      for (final path in paths)
         Padding(padding: const EdgeInsets.only(bottom: 4), child: SelectableText(showHidden(path), style: mono.copyWith(color: look.muted))),
-      DiffView.inline(diff: _diff, path: path, wrap: widget.wrap, style: mono),
+      if (!onlyNamed) DiffView.inline(diff: _diff, path: paths.length == 1 ? paths.single : null, wrap: widget.wrap, style: mono),
       if (_proposed case final text?) ...[
         const SizedBox(height: 4),
         Text(text.isEmpty ? widget.words.emptyProposedText : widget.words.proposedText),

@@ -54,7 +54,7 @@ PermissionCard card({
   request: request,
   lasting: lasting,
   refused: refused,
-  diff: diff,
+  changes: [?diff],
   detail: detail,
   more: more,
   words: words,
@@ -477,7 +477,7 @@ void main() {
     });
 
     testWidgets('the classic layout still scrolls its lines sideways', (tester) async {
-      await tester.pumpWidget(app(PermissionCard(agent: 'Claude', title: 'Edit a', diff: long, options: all, onChoose: (_) {})));
+      await tester.pumpWidget(app(PermissionCard(agent: 'Claude', title: 'Edit a', changes: [long], options: all, onChoose: (_) {})));
       expect(find.descendant(of: find.byType(DiffView), matching: find.byType(SingleChildScrollView)), findsWidgets);
     });
 
@@ -528,10 +528,42 @@ void main() {
     testWidgets('the share and the height are the host\'s', (tester) async {
       await size(tester, 600, 900);
       await tester.pumpWidget(app(PermissionCard(
-        agent: 'Claude', title: 'Edit a', diff: tall, options: all, onChoose: (_) {}, layout: PermissionLayout.onceFirst, askedShare: 0.5, availableHeight: 400,
+        agent: 'Claude', title: 'Edit a', changes: [tall], options: all, onChoose: (_) {}, layout: PermissionLayout.onceFirst, askedShare: 0.5, availableHeight: 400,
       )));
       expect(tester.getSize(find.byKey(const Key('permission-asked'))).height, lessThanOrEqualTo(200.5));
     });
+  });
+
+  group('many files on a phone', () {
+    final changes = [
+      for (var i = 0; i < 20; i++) ToolDiff(path: 'src/file$i.js', oldText: 'return a - b;', newText: 'return a + b;'),
+    ];
+
+    for (final layout in PermissionLayout.values) {
+      testWidgets('the changes scroll and the answers stay in reach in ${layout.name}', (tester) async {
+        await size(tester, 360, 640);
+        final given = <String>[];
+        await tester.pumpWidget(app(PermissionCard(
+          agent: 'Claude', title: 'Edit twenty files', changes: changes, options: all, layout: layout, onChoose: (o) => given.add(o.optionId),
+        )));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final box = find.byKey(Key(layout == PermissionLayout.split ? 'permission-detail' : 'permission-asked'));
+        final scroll = tester.state<ScrollableState>(find.descendant(of: box, matching: find.byType(Scrollable)).first);
+        final last = find.text('src/file19.js');
+        expect(tester.getRect(last).top, greaterThan(tester.getRect(box).bottom), reason: 'below what is in view');
+        scroll.position.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pump();
+        expect(tester.getRect(last).bottom, lessThanOrEqualTo(tester.getRect(box).bottom));
+        for (final key in [primary, deny]) {
+          final rect = tester.getRect(find.byKey(key));
+          expect(rect.top, greaterThanOrEqualTo(tester.getRect(box).bottom), reason: '$key');
+          expect(rect.bottom, lessThanOrEqualTo(640), reason: '$key');
+        }
+        await tester.tap(find.byKey(deny));
+        expect(given, ['no']);
+      });
+    }
   });
 
   group('words', () {
@@ -545,7 +577,7 @@ void main() {
       final refused = ChangeNotifier();
       addTearDown(refused.dispose);
       await tester.pumpWidget(app(PermissionCard(
-        agent: '', title: 'Edit a.js', diff: diff, more: 1, host: 'H', bypassPassed: true, onChoose: (_) {}, layout: PermissionLayout.onceFirst, words: words, refused: refused,
+        agent: '', title: 'Edit a.js', changes: const [diff], more: 1, host: 'H', bypassPassed: true, onChoose: (_) {}, layout: PermissionLayout.onceFirst, words: words, refused: refused,
         options: [AcpPermissionOption(optionId: 'o', name: '', kind: 'allow_once'), AcpPermissionOption(optionId: 'o2', name: '', kind: 'allow_once'), AcpPermissionOption(optionId: 'al', name: '', kind: 'allow_always'), AcpPermissionOption(optionId: 'r', name: '', kind: 'reject_once'), AcpPermissionOption(optionId: 'ra', name: '', kind: 'reject_always'), AcpPermissionOption(optionId: 'u', name: '', kind: ' ')],
       )));
       await tester.tap(find.byKey(more));

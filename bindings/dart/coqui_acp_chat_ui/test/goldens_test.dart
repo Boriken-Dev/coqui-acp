@@ -127,7 +127,7 @@ void main() {
           agent: 'Claude',
           title: 'Edit src/calc.js',
           reason: 'Path is outside allowed working directories',
-          diff: const ToolDiff(path: 'src/calc.js', oldText: 'export function addNumbers(a, b) {\n  return a - b;\n}', newText: 'export function addNumbers(a, b) {\n  return a + b;\n}'),
+          changes: const [ToolDiff(path: 'src/calc.js', oldText: 'export function addNumbers(a, b) {\n  return a - b;\n}', newText: 'export function addNumbers(a, b) {\n  return a + b;\n}')],
           answerHints: const {'reject_once': 'Ctrl+Shift+R', 'allow_once': 'Ctrl+Shift+A'},
           options: const [
             AcpPermissionOption(optionId: 'a', name: 'Always allow', kind: 'allow_always'),

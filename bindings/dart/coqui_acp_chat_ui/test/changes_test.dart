@@ -1,4 +1,5 @@
 import 'package:caney/diff.dart';
+import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +40,25 @@ void main() {
       ];
       final lines = changesOf(entries).single.lines.where((line) => line.kind != DiffKind.kept).toList();
       expect(lines.map((line) => (line.kind, line.oldNumber, line.newNumber)), [(DiffKind.removed, 2, null), (DiffKind.added, null, 2)]);
+    });
+
+    test('a patch of a file whose path is longer than what is shown keeps its lines', () {
+      final folder = 'src/${'deep/' * 120}';
+      String patch(String name) => 'diff --git $folder$name $folder$name\n--- $folder$name\n+++ $folder$name\n@@ -1 +1 @@\n-one\n+two\n';
+      Map<String, Object?> update(String text) => {
+        'type': 'diff',
+        'patch': {'format': 'git_patch', 'text': text},
+      };
+      final file = changesOf([toolEntry(tool('p', content: [update(patch('a.txt'))]), 1)]).single;
+      expect(file.path, endsWith('…'));
+      expect((file.added, file.removed), (1, 1));
+
+      // A host's own shorter limit, and two files whose names are cut to the same words: each line once.
+      final both = ToolCall('q')
+        ..apply({'status': 'completed', 'content': [update('${patch('a.txt')}${patch('b.txt')}')]}, const ChatLimits(shortText: 8));
+      final cut = changesOf([toolEntry(both, 1)]).single;
+      expect(cut.path, 'src/deep…');
+      expect((cut.added, cut.removed), (2, 2));
     });
 
     test('a changed file has a new version, so a mark of viewed holds only for what was viewed', () {

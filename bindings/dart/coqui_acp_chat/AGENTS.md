@@ -64,8 +64,9 @@ Host-owned plain fields: `agent`, `peerId`, `sessionId`, `cwd`, `unread`; hooks 
   `StateError` over `ChatLimits.attachments` or across two clients, changing nothing), `mergeAllQueued() -> int`, `moveQueued(m, by)`, `unqueue(m) -> bool` (out of the queue, its `text` and
   `attachments` still readable, for the host to put back in the draft), `sendMerged()` (a held queue as one prompt). `queueDelivery` (`QueueDelivery.each`, the default, or `merge`):
   with `merge` the first send after a turn that ended as it should joins what waits, as many as one prompt holds, and the rest follow in the next turns.
-- **Requests**: `PermissionQuestion` (`title`, `kind`, `detail` what it would run or touch, `reason` why the agent says it needs it, `diff` the
-  change an edit would make as a `ToolChange` (`describeToolDiff`), `options` in the agent's order, `forPerson`, `toolCallId`,
+- **Requests**: `PermissionQuestion` (`title`, `kind`, `detail` what it would run or touch, `reason` why the agent says it needs it, `changes`
+  what an edit would do as a `List<ToolChange>`, empty for none (`describeToolChanges`), `changesLeftOut` how many more the
+  request has than `ChatLimits.toolBlocks` keeps, `options` in the agent's order, `forPerson`, `toolCallId`,
   `outcome`), `AgentQuestion`. `answerPermission(allow:, by:)`, `choosePermission(option, by:)`, `cancelPermission`,
   `settle(question, decision, by:)`, `answerQuestion`, `settleQuestion`: each returns whether **it** settled the request (the first
   answer wins; `outcome` is `Settled`: `how` answered/cancelled/withdrawn, `by`, `at`, `answer`, `why`). A request whose connection
@@ -152,9 +153,11 @@ Adding an account and signing in again, as models and state. The screens are `co
 
 For comparison and patch parsing, import `package:caney_core/diff.dart` directly, and pass `limits: toolDiffLimits` to `compareTexts`
 and `readDiff`: every line of a text `toolText` kept at its default is compared and read, where Caney's own limit stops at 5,000
-lines. `describeToolDiff(toolCall, rawInput, limits)`
-returns the first `ToolDiff` or `ToolPatch` in the call, or a `ToolDiff` from the input's old and new strings. Match the subtype
-before reading its fields. Caney reads patch file names using the hunk counts.
+lines. `describeToolChanges(toolCall, rawInput, limits)`
+returns `({List<ToolChange> changes, int leftOut})`: every `ToolDiff` and `ToolPatch` in the call, in its order, else a `ToolDiff`
+from the input's old and new strings. A file the call only names, with no patch and no texts, is a `ToolPatch` with empty `text`
+and that path (the tool's own `blocks` do not hold it). At most `toolBlocks` are kept and `leftOut` counts the rest. Match the
+subtype before reading its fields. Caney reads patch file names using the hunk counts.
 
 ## Recording
 

@@ -109,7 +109,7 @@ void main() {
           'ls -la\ncwd: /work/demo\ntimeout: 30\nenv: {"A":"1"}',
         );
         expect(waiting.reason, 'To list the files');
-        expect(waiting.diff, isNull);
+        expect(waiting.changes, isEmpty);
         store.dispose();
       },
     );
@@ -155,11 +155,55 @@ void main() {
           agent,
         );
         final [first, second] = session.pendingPermissions;
-        final ToolDiff(:path, :oldText, :newText) = first.diff as ToolDiff;
+        final ToolDiff(:path, :oldText, :newText) = first.changes.single as ToolDiff;
         expect((path, oldText, newText), ('a.txt', 'one', 'two'));
-        final fallback = second.diff as ToolDiff;
+        final fallback = second.changes.single as ToolDiff;
         expect((fallback.path, fallback.oldText, fallback.newText), ('b.txt', 'a - b', 'a + b'));
         store.dispose();
+      },
+    );
+
+    test(
+      'an edit of several files carries every change, one the agent only named included, and counts those past the limit',
+      () {
+        Map<String, Object?> change(String operation, String path, [String? patch]) => {
+          'type': 'diff',
+          'changes': [
+            {'operation': operation, 'path': path},
+          ],
+          if (patch != null) 'patch': {'format': 'git_patch', 'text': patch},
+        };
+        final toolCall = <String, dynamic>{
+          'toolCallId': 't1',
+          'content': [
+            change('modify', 'a.txt', 'diff --git a.txt a.txt\n--- a.txt\n+++ a.txt\n@@ -1 +1 @@\n-one\n+two\n'),
+            change('add', 'b.txt', 'diff --git b.txt b.txt\nnew file mode 100644\n--- /dev/null\n+++ b.txt\n@@ -0,0 +1,1 @@\n+new\n'),
+            change('delete', 'c.txt', 'diff --git c.txt c.txt\ndeleted file mode 100644\n--- c.txt\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-old\n'),
+            change('modify', 'd.txt'),
+          ],
+        };
+        for (final (limit, kept, leftOut) in [(64, 4, 0), (2, 2, 2)]) {
+          final (:store, :session, :agent) = started(limits: ChatLimits(toolBlocks: limit));
+          store.askPermission(
+            AcpPermissionRequest(
+              sessionId: 's1',
+              toolCallId: 't1',
+              title: 'Edit four files',
+              kind: 'edit',
+              toolCall: toolCall,
+              options: const [allowOnce],
+            ),
+            agent,
+          );
+          final waiting = session.pendingPermissions.single;
+          expect(
+            waiting.changes.map((change) => (change as ToolPatch).paths.single),
+            ['a.txt', 'b.txt', 'c.txt', 'd.txt'].take(kept),
+          );
+          expect(waiting.changesLeftOut, leftOut);
+          if (kept == 4) expect((waiting.changes.last as ToolPatch).text, isEmpty);
+          store.dispose();
+        }
       },
     );
   });

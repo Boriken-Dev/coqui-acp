@@ -58,6 +58,8 @@ final class ToolDiff extends ToolChange {
 /// A change an agent already wrote as a unified patch.
 final class ToolPatch extends ToolChange {
   const ToolPatch(this.text, {this.paths = const []});
+
+  /// Empty where the agent only named the file.
   final String text;
 
   /// The files named in the patch, or those the agent listed for a patch without file headers.
@@ -539,31 +541,59 @@ String? describeToolInput(Object? raw, ChatLimits limits) {
       : boundedHead(lines.join('\n'), limits.describedInput);
 }
 
-/// The change an edit would make: the first comparison or patch in [toolCall]'s content, else the old and new strings of an
-/// edit's input. Null when the request carries neither.
-ToolChange? describeToolDiff(
+/// The changes an edit would make: every comparison and patch in [toolCall]'s content, in its order, else the old and new
+/// strings of an edit's input; empty when the request carries neither. A file the content only names, with no patch and no
+/// texts, is a [ToolPatch] with empty text and that path. At most [ChatLimits.toolBlocks] are kept, and `leftOut` counts
+/// the rest.
+({List<ToolChange> changes, int leftOut}) describeToolChanges(
   Map<String, dynamic>? toolCall,
   Object? rawInput,
   ChatLimits limits,
 ) {
+  final changes = <ToolChange>[];
+  var leftOut = 0;
+  // A change past the limit is counted and not read.
+  void keep(ToolChange? Function() read) {
+    if (changes.length >= limits.toolBlocks) {
+      leftOut++;
+    } else if (read() case final change?) {
+      changes.add(change);
+    }
+  }
+
   final content = toolCall?['content'];
   if (content is List) {
     for (final item in content) {
-      if (item is Map && (item['type'] == 'diff' || item['patch'] is Map)) {
-        if (_toolBlock(item, limits) case final ToolChange change) return change;
+      if (item is! Map || (item['type'] != 'diff' && item['patch'] is! Map)) continue;
+      final patch = item['patch'];
+      final named = item['changes'];
+      if (item['newText'] is String || (patch is Map && patch['text'] is String)) {
+        keep(() => switch (_toolBlock(item, limits)) {
+          final ToolChange change => change,
+          _ => null,
+        });
+      } else if (named is List) {
+        for (final change in named.whereType<Map>()) {
+          final path = shortText(change['path'], limits);
+          if (path != null) keep(() => ToolPatch('', paths: [path]));
+        }
       }
     }
   }
-  if (rawInput is Map &&
+  if (changes.isEmpty &&
+      leftOut == 0 &&
+      rawInput is Map &&
       rawInput['old_string'] is String &&
       rawInput['new_string'] is String) {
-    return ToolDiff(
-      path: shortText(rawInput['file_path'] ?? rawInput['path'], limits) ?? '',
-      oldText: boundedHead(rawInput['old_string'] as String, limits.toolText),
-      newText: boundedHead(rawInput['new_string'] as String, limits.toolText),
+    changes.add(
+      ToolDiff(
+        path: shortText(rawInput['file_path'] ?? rawInput['path'], limits) ?? '',
+        oldText: boundedHead(rawInput['old_string'] as String, limits.toolText),
+        newText: boundedHead(rawInput['new_string'] as String, limits.toolText),
+      ),
     );
   }
-  return null;
+  return (changes: changes, leftOut: leftOut);
 }
 
 int? _whole(Object? value) =>

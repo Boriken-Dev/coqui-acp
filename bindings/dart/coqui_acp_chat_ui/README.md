@@ -9,7 +9,8 @@ import `package:caney/diff.dart` at `fa83317d` and use `DiffView.inline(diff: co
 or `DiffView.inline(diff: readDiff(patch))`. Compute the diff when the inputs change and keep it between builds, and pass
 `limits: toolDiffLimits` (of `coqui_acp_chat`) to compare all a tool's text holds, as the cards do.
 These replace the chat UI's `DiffView`, `diffLines`, `patchLines` and `withContext`. `ShellWords` supplies diff labels.
-Permission cards accept either a `ToolDiff` or a `ToolPatch` and show the proposed text if a comparison is too large.
+A permission card takes every change of a request (`changes`, each a `ToolDiff` or a `ToolPatch`, and `changesLeftOut`), draws
+them one under the other with their paths, and shows the proposed text of a comparison that is too large.
 
 - **Transcript** with three densities: *Verbose* shows every entry, *Thinking* folds a burst of finished tool calls into one line
   ("Edited calc.js, ran a command +1 −1"), *Normal* also folds a finished turn into "Worked for 1m 29s". A tool call that failed or

@@ -32,7 +32,7 @@ void main() {
                 title: 'Edit src/export/totals.js',
                 reason: 'Manual mode asks before each change',
                 host: 'Canoa',
-                diff: _diff,
+                changes: const [_diff],
                 more: 1,
                 layout: PermissionLayout.onceFirst,
                 denyLabel: 'Deny and stop',
