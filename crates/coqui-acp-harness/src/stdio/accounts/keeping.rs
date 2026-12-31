@@ -18,7 +18,7 @@ use coqui_acp_api::{
 };
 
 use super::asking::{Asked, ask};
-use super::{Applied, HarnessDef, KindDef, apply, identity_of, login_usable, same_name};
+use super::{Applied, HarnessDef, KindDef, another_account, apply, login_usable, same_name};
 use crate::ThroughSpawner;
 use crate::account::{Accounts, Files, Hold, Watching};
 use crate::cli;
@@ -364,8 +364,9 @@ impl Keeping {
         }
     }
 
-    /// A renewal that left the login of another account in the file is undone: the grant's copy is put back, and the
-    /// renewal is refused. Only a file that says whose login it is can be told apart.
+    /// A renewal that left the login of another account in the file is undone: the grant's copy is put back, the
+    /// other login is set aside in `<file>.other`, and the renewal is refused. Only a file that says whose login it is
+    /// can be told apart.
     fn refuse_another_account(
         spawner: &Arc<Object<dyn ProcessSpawner>>,
         grant: &AccountGrant,
@@ -374,25 +375,24 @@ impl Keeping {
         let Some(watched) = applied.watched else {
             return Ok(());
         };
-        let Some(mine) = grant
-            .credentials
-            .expose()
-            .get(watched.key)
-            .and_then(identity_of)
-        else {
+        let credentials = grant.credentials.expose();
+        let Some(kept) = credentials.get(watched.key) else {
             return Ok(());
         };
         let files = Files::new(Arc::clone(spawner));
         let Ok(Some(now)) = files.read(watched.path) else {
             return Ok(());
         };
-        if identity_of(&now).is_some_and(|theirs| theirs != mine) {
-            if let Some(old) = grant.credentials.expose().get(watched.key) {
-                let _ = files.write(watched.path, old);
-            }
+        if another_account(kept, &now) {
+            let aside = format!("{}.other", watched.path);
+            // Without a place for the other login the file is left as it is: it may hold the only one that still works.
+            files.write(&aside, &now)?;
+            let _ = files.write(watched.path, kept);
             return Err(ProviderError::new(
                 Status::GUATIAO_ERR_BAD_VALUE,
-                "the renewed login belongs to another account",
+                &format!(
+                    "the renewed login belongs to another account; it was set aside in {aside}"
+                ),
             ));
         }
         Ok(())

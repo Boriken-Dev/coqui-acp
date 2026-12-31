@@ -592,21 +592,31 @@ pub fn login_usable(text: &str) -> bool {
 /// usual ones, and a file with none is not checked.
 const IDENTITY_KEYS: [&str; 4] = ["account_id", "user_id", "sub", "email"];
 
-/// Whose login the file's text says it is, when it says: the first of `account_id`, `user_id`, `sub` or `email` in the object or in an object one
-/// level down.
+/// Whether two texts of a login file say they are of different accounts. They are compared by the first of `account_id`,
+/// `user_id`, `sub` and `email` that both state, in the object or in an object one level down: a renewal may add a name the
+/// file did not have, which says nothing about the account.
 #[must_use]
-pub fn identity_of(text: &str) -> Option<String> {
-    let Value::Object(top) = serde_json::from_str::<Value>(text).ok()? else {
-        return None;
+pub fn another_account(kept: &str, now: &str) -> bool {
+    let (Some(kept), Some(now)) = (login_object(kept), login_object(now)) else {
+        return false;
     };
-    let find = |object: &Map<String, Value>| {
-        IDENTITY_KEYS
-            .iter()
-            .find_map(|key| object.get(*key).and_then(Value::as_str))
-            .filter(|id| !id.is_empty())
-            .map(str::to_string)
-    };
-    find(&top).or_else(|| top.values().filter_map(Value::as_object).find_map(find))
+    IDENTITY_KEYS
+        .iter()
+        .map(|key| (names_under(&kept, key), names_under(&now, key)))
+        .find(|(kept, now)| !kept.is_empty() && !now.is_empty())
+        .is_some_and(|(kept, now)| !kept.iter().any(|name| now.contains(name)))
+}
+
+fn login_object(text: &str) -> Option<Map<String, Value>> {
+    serde_json::from_str(text).ok()
+}
+
+fn names_under<'a>(login: &'a Map<String, Value>, key: &str) -> Vec<&'a str> {
+    core::iter::once(login)
+        .chain(login.values().filter_map(Value::as_object))
+        .filter_map(|object| object.get(key).and_then(Value::as_str))
+        .filter(|name| !name.is_empty())
+        .collect()
 }
 
 #[cfg(test)]
@@ -624,14 +634,35 @@ mod tests {
     }
 
     #[test]
-    fn whose_login_it_is_is_read_from_the_usual_keys() {
-        assert_eq!(identity_of("{\"account_id\": \"A\"}").as_deref(), Some("A"));
-        assert_eq!(
-            identity_of("{\"tokens\": {\"email\": \"a@x\"}}").as_deref(),
-            Some("a@x")
-        );
-        assert_eq!(identity_of("{\"token\": \"t\"}"), None);
-        assert_eq!(identity_of("not json"), None);
+    fn another_accounts_login_is_told_by_a_name_both_files_state() {
+        let other = |kept, now| another_account(kept, now);
+        assert!(other(r#"{"account_id": "A"}"#, r#"{"account_id": "B"}"#));
+        assert!(other(
+            r#"{"tokens": {"email": "a@x"}}"#,
+            r#"{"tokens": {"email": "b@x"}}"#
+        ));
+        assert!(!other(r#"{"account_id": "A"}"#, r#"{"account_id": "A"}"#));
+        assert!(!other(r#"{"token": "t"}"#, r#"{"account_id": "B"}"#));
+        assert!(!other("not json", r#"{"account_id": "B"}"#));
+    }
+
+    #[test]
+    fn a_renewed_login_that_states_more_is_still_the_same_accounts() {
+        // The renewed file gained a stronger name than the one the kept file has.
+        assert!(!another_account(
+            r#"{"issuer": {"email": "a@x"}}"#,
+            r#"{"issuer": {"email": "a@x", "user_id": "U"}}"#
+        ));
+        // The first of several entries is not the one the kept file has.
+        assert!(!another_account(
+            r#"{"b": {"user_id": "U"}}"#,
+            r#"{"a": {"user_id": "V"}, "b": {"user_id": "U"}}"#
+        ));
+        // The person changed their address.
+        assert!(!another_account(
+            r#"{"user_id": "U", "email": "a@x"}"#,
+            r#"{"user_id": "U", "email": "b@x"}"#
+        ));
     }
 
     #[test]

@@ -54,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and `nothingToPaste`.
 
 - Both Dart chat packages use Caney at `4e6e8f2b`, so chat apps share the 2026-12-31 Cabuya link revision. Update both ends of a link together.
-- Updated the shared Rust and Dart dependencies to the second 2026-12-31 set, with Caney at `a3f2c7f0`.
+- Updated the shared Rust and Dart dependencies to the third 2026-12-31 set, with Caney at `3fa7c484`.
 - `bindings/dart/coqui_acp_chat_ui`: one selection over the whole conversation. A drag that scrolls, or Ctrl+A, copies the whole range,
   entries that are not built too, with who said each message ("You", or `ChatTranscript.agentName`, else "Agent") and a blank line
   between entries. A tool call is copied with its title, places, output and changed lines, a thought and a summary with their words.
@@ -200,6 +200,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `coqui-acp-harness`: a login its harness renewed is no longer refused as another account's, and the used-up one put back, because the
+  renewed file states a name the kept one did not. `accounts::another_account(kept, now)`, which compares a name both files state, takes the
+  place of `accounts::identity_of`. A renewed file that is another account's is kept beside it as `<file>.other` before the kept login is put
+  back.
 - `coqui-acp-harness`: signing in to Grok shows its page again, with the code where it has one. An address at the end of a line was
   never seen, and current Grok signs in with a browser unless `--device-auth` is given, so the sign-in waited and showed nothing.
 - `coqui-acp-harness`: `antigravity::limit_notice` knows `agy`'s notice by its form, so `Third-party quota reached.` and the like end a turn as

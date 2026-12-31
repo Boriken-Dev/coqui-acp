@@ -692,6 +692,8 @@ fn a_renewal_that_changes_whose_login_it_is_is_refused() {
                 mine,
                 "the grant's copy was put back"
             );
+            let aside = std::fs::read_to_string(dir.join("auth.json.other")).expect("set aside");
+            assert!(aside.contains("other"), "the other account's login is kept");
         } else {
             let report = answer.expect("a renewal of the same account is answered");
             assert!(report.credentials.is_some(), "{report:?}");
