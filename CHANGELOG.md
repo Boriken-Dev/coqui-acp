@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `coqui-acp-api`: `AccountProvider::session_copy(SessionCopyRequest) -> SessionCopy` makes a session's copy of a kept login, one that works until its access token ends and cannot renew it, so sessions can share a login without losing it to two renewals. A provider that writes no body answers "not for this kind". `AccountKindInfo::takes_renewed` (`reads_file`, `request`, `next_start`) says how a running harness takes a renewed credential. The `account_provider` kind's hash changed: a provider is built again.
+- `coqui-acp-claude`: session copies of a `claude-login` (the file without its renewal token) and a `claude-oauth-token`, run on Claude Code 2.1.358.
+- `coqui-acp-codex`: a session copy of a `codex-chatgpt` login (`auth.json` with an empty `refresh_token`), run on Codex 0.166.0.
 - A prompt's result reports the turn's cost in US dollars (`usage.cost`) when the agent said it, Claude Code included when its
   result has no per-model totals.
 - Session option values can carry `_meta`. Claude Code's model choices include the model id each alias resolves to.
