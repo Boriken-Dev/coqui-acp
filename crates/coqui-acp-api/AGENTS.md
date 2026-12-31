@@ -285,6 +285,7 @@ UsageReport::new();  UsageReport::unsupported(reason);  UsageReport::fraction_pe
 UsageReport::inferred(LimitHit) -> UsageReport     // a host's report for an agent that reports nothing: sources [inferred], one exhausted `inferred` bucket of unknown coverage, no figures
 pub const DEFAULT_LIMIT_PHRASES: &[&str];                     // RESOURCE_EXHAUSTED, "Resource has been exhausted", "exhausted your capacity", "Error 429", "rate limit", "usage limit", "quota", throttling_error
 pub fn infer_limit(text: &str, phrases: &[&str]) -> Option<LimitHit>   // a failed turn's text read as a limit; see "Inferred limits"
+pub fn rfc3339_seconds(text: &str) -> Option<i64>   // Unix seconds; `Z` or an offset, a fraction dropped
 #[non_exhaustive] pub struct Bucket { pub id: String, pub label: Option<String>, pub group: Option<String>, pub models: Coverage,
     pub model_names: Vec<String>, pub unit: Unit,
     pub used: Option<u64>, pub limit: Option<u64>, pub remaining: Option<u64>, pub refill: Refill, pub status: Status,
@@ -362,7 +363,6 @@ pub fn install_agent(factory: AgentFactory) -> Result<(), AgentFactory>   // pro
 pub fn agent(config: ureq::config::Config) -> Result<ureq::Agent, ReadError>   // the installed factory's client, else coqui-syshttp's
 pub use ureq;
 pub fn now_seconds() -> i64
-pub fn rfc3339_seconds(text: &str) -> Option<i64>   // `Z` or an offset, a fraction dropped
 ```
 
 `get_json` is a `GET` of a plain `http(s)` address, redirects never followed (a credential in `headers` goes nowhere else), sent by `agent`'s client, at most `MAX_BODY_BYTES` read; a status other than 200 is `Status`.

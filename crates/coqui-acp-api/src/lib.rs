@@ -89,5 +89,5 @@ pub use spawner::{
 pub use usage::{
     Bucket, Coverage, DEFAULT_LIMIT_PHRASES, LIMIT_META_KEY, LimitHit, LimitKind, ModelSpend,
     Refill, Source, Spend, Status, USAGE_CAPABILITY, USAGE_METHOD, USAGE_NOTIFICATION,
-    USAGE_VERSION, Unit, UsageReport, UsageSupport, infer_limit, limit_kind_of,
+    USAGE_VERSION, Unit, UsageReport, UsageSupport, infer_limit, limit_kind_of, rfc3339_seconds,
 };

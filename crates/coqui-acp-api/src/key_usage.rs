@@ -13,7 +13,8 @@ use core::time::Duration;
 use serde_json::Value;
 
 use crate::UsageReport;
-use crate::reader::{Exchange, ReadError, get_exchange, rfc3339_seconds};
+use crate::reader::{Exchange, ReadError, get_exchange};
+use crate::usage::rfc3339_seconds;
 use crate::usage::{Bucket, Coverage, Refill, Source, Status, Unit};
 
 /// The source of a bucket read from a provider's rate-limit response headers.
