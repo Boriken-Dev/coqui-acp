@@ -11,7 +11,7 @@ mod support;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use coqui_acp_api::LimitKind;
+use coqui_acp_api::{FailureKind, LimitKind};
 use coqui_acp_codex::harness::event::{Event, Stop, TurnEnd};
 use serde_json::{Value, json};
 use support::parser;
@@ -68,7 +68,7 @@ fn kind_name(kind: &LimitKind) -> String {
 fn the_cases_say_where_they_come_from_and_name_every_variant_of_the_schema() {
     let (header, cases) = cases();
     assert!(header["header"].as_str().unwrap().contains("not recorded"));
-    for tag in ["rust-v0.166.0", "rust-v0.172.0"] {
+    for tag in ["rust-v0.166.0", "rust-v0.172.0", "rust-v0.180.0"] {
         assert!(
             header["sources"][tag][0].as_str().unwrap().contains(tag),
             "{header}"
@@ -78,7 +78,7 @@ fn the_cases_say_where_they_come_from_and_name_every_variant_of_the_schema() {
         .iter()
         .filter_map(|case| case["case"].as_str())
         .collect();
-    // CodexErrorInfo's variants at rust-v0.172.0, the newest schema read.
+    // CodexErrorInfo's variants at rust-v0.180.0, the newest schema read.
     for variant in [
         "contextWindowExceeded",
         "sessionBudgetExceeded",
@@ -86,6 +86,7 @@ fn the_cases_say_where_they_come_from_and_name_every_variant_of_the_schema() {
         "apiKeySpendLimitExceeded",
         "projectSpendLimitExceeded",
         "organizationSpendLimitExceeded",
+        "gatewaySpendLimitExceeded",
         "rateLimitExceeded",
         "flexUnavailable",
         "serverOverloaded",
@@ -149,7 +150,22 @@ fn each_variant_ends_the_turn_as_the_limit_it_is_or_as_a_failure_and_names_itsel
                 );
                 assert_eq!(hit.text.as_deref(), Some("Codex said so."), "{name}");
             }
-            (TurnEnd::Failed(why), None) => assert_eq!(why, "Codex said so.", "{name}"),
+            (TurnEnd::Failed(why), None) => {
+                assert_eq!(why.message, "Codex said so.", "{name}");
+                // The variant is carried by its name, one this crate does not know too.
+                let info = case["tags"]["codex:error_info"].as_str();
+                assert_eq!(why.name.as_deref(), info, "{name}");
+                assert_eq!(
+                    why.http_status.map(u64::from),
+                    case["tags"]["codex:http_status"].as_u64(),
+                    "{name}"
+                );
+                let policy = matches!(
+                    info,
+                    Some("cyberPolicy" | "bioPolicy" | "misalignmentPolicyViolation")
+                );
+                assert_eq!(why.kind, policy.then_some(FailureKind::Policy), "{name}");
+            }
             (end, want) => panic!("{name}: ended {end:?}, wanted {want:?}"),
         }
     }
@@ -163,6 +179,29 @@ fn an_error_that_codex_will_retry_is_no_limit_and_a_turn_with_no_error_says_noth
     ]);
     assert_eq!(end_of(&events), &TurnEnd::stopped(Stop::EndTurn));
     assert!(!meta_of(&events).contains_key("codex:error_info"));
+}
+
+/// What Codex says beyond the message travels too, and a turn whose error has no words still says it failed.
+#[test]
+fn a_failure_carries_codexs_details_and_is_never_without_words() {
+    let failed = |error: Value| {
+        let events = events_of(&[
+            json!({"method": "turn/completed", "params": {"turn": {"id": "u1", "status": "failed", "error": error}}}),
+        ]);
+        let TurnEnd::Failed(why) = end_of(&events) else {
+            panic!("{events:?}")
+        };
+        why.clone()
+    };
+    let detailed = failed(
+        json!({"message": "It broke.", "codexErrorInfo": {"somethingNew": {"httpStatusCode": 418}},
+        "additionalDetails": "a teapot"}),
+    );
+    assert_eq!(detailed.name.as_deref(), Some("somethingNew"));
+    assert_eq!(detailed.http_status, Some(418));
+    assert_eq!(detailed.details.as_deref(), Some("a teapot"));
+    assert_eq!(failed(json!({"message": ""})).message, "the turn failed");
+    assert_eq!(failed(Value::Null).message, "the turn failed");
 }
 
 #[test]

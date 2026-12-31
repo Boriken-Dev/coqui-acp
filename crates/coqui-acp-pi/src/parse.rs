@@ -1286,7 +1286,7 @@ impl Parser {
         };
         match infer_limit(&read, DEFAULT_LIMIT_PHRASES) {
             Some(hit) => TurnEnd::Limited(hit),
-            None => TurnEnd::Failed(cut(why, 2048).to_string()),
+            None => TurnEnd::Failed(cut(why, 2048).to_string().into()),
         }
     }
 

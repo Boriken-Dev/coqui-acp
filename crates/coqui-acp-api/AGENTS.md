@@ -333,6 +333,21 @@ pub const USAGE_VERSION: u32 = 1;
 
 The request needs no session and no turn and is cheap, so a host may poll it; how often is the host's choice. `account` is the host's id for the account a connection runs on, taken from `StartRequest.account`'s `id` (else the client's opt-in), echoed into every report and never interpreted; a host that launched the connection overwrites it in what it relays, so a provider cannot misattribute.
 
+### A turn that failed
+
+A turn that ends in an error that is no limit says why in data (crate root):
+
+```rust
+#[non_exhaustive] pub struct TurnFailure { pub message: String /* the harness's words, the ACP error's `message` */,
+    pub name: Option<String> /* the harness's own name for the error, as it wrote it (Codex's `codexErrorInfo`) */,
+    pub kind: Option<FailureKind>, pub http_status: Option<u16>, pub details: Option<String> }
+TurnFailure::new(message);  impl From<String>, From<&str>
+pub enum FailureKind { Policy, Other(String) /* a newer writer's */ }   // as_str(): policy
+pub const FAILURE_META_KEY: &str = "dev.boriken.coqui.acp/failure";
+```
+
+It is under `_meta[FAILURE_META_KEY]`: ACP version 1 answers `session/prompt` with error `-32603` whose `message` is the harness's and whose `data._meta` holds it; version 2's `idle` update has `stopReason: "error"`, `error` `{code, message}` and it in `_meta`. `kind` is `policy` when the model's service stopped the work under a policy of its own: the same work stops again with that model, and another maker's may take it.
+
 ### Account-side readers (feature `reader`, `coqui_acp_api::reader`)
 
 What a vendor's plan-limit reader shares; nothing in it knows a harness, a session or a launch. Depends on `serde_json`, `ureq` (no TLS feature) and `coqui-syshttp`.

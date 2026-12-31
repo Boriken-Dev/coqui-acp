@@ -350,7 +350,7 @@ impl Parser {
                     limit.text = Some(text);
                     TurnEnd::Limited(limit)
                 }
-                None => TurnEnd::Failed(text),
+                None => TurnEnd::Failed(text.into()),
             },
         };
         self.ended_by_error = true;
@@ -1170,7 +1170,7 @@ impl Parser {
                         limit.text = Some(limits::error_text(value));
                         TurnEnd::Limited(limit)
                     }
-                    None => TurnEnd::Failed(limits::error_text(value)),
+                    None => TurnEnd::Failed(limits::error_text(value).into()),
                 },
             }
         } else if interrupted && value.get("stop_reason").is_none_or(Value::is_null) {

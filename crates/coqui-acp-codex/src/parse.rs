@@ -645,12 +645,7 @@ impl Parser {
         match status {
             "interrupted" => TurnEnd::stopped(Stop::Cancelled),
             "failed" if interrupted => TurnEnd::stopped(Stop::Cancelled),
-            "failed" => TurnEnd::Failed(
-                error
-                    .and_then(|error| text(error, "/message"))
-                    .unwrap_or("the turn failed")
-                    .to_string(),
-            ),
+            "failed" => TurnEnd::Failed(limits::failure(error)),
             _ => TurnEnd::stopped(Stop::EndTurn),
         }
     }

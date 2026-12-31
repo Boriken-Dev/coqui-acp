@@ -230,7 +230,7 @@ impl Session {
             Event::Exited(reason) => {
                 self.state().gone = Some(reason.clone());
                 shared.note(NoticeKind::Exited, crate::stream::without_tail(&reason));
-                self.finish(shared, TurnEnd::Failed(reason));
+                self.finish(shared, TurnEnd::Failed(reason.into()));
             }
             Event::Output(_) | Event::SessionId(_) => {}
             Event::Buckets(buckets) => shared.usage_buckets(self.id(), buckets),
@@ -598,23 +598,18 @@ impl Session {
                     );
                     idle.insert("stopReason".into(), json!("refusal"));
                 }
-                TurnEnd::Failed(why) => {
+                TurnEnd::Failed(failure) => {
                     idle.insert("stopReason".into(), json!("error"));
                     idle.insert(
                         "error".into(),
-                        json!({"code": INTERNAL_ERROR, "message": why}),
+                        json!({"code": INTERNAL_ERROR, "message": failure.message}),
                     );
                 }
             }
             if let Some(usage) = usage {
                 idle.insert("usage".into(), shape::turn_usage(usage));
             }
-            let limit = if let TurnEnd::Limited(limit) = end {
-                Some(limit)
-            } else {
-                None
-            };
-            if let Some(meta) = shape::answer_meta(limit, said) {
+            if let Some(meta) = shape::answer_meta(end, said) {
                 idle.insert("_meta".into(), meta);
             }
             self.update(shared, Value::Object(idle));
@@ -629,24 +624,24 @@ impl Session {
                 if let Some(usage) = usage {
                     result["usage"] = shape::turn_usage(usage);
                 }
-                if let Some(meta) = shape::answer_meta(None, said) {
+                if let Some(meta) = shape::answer_meta(end, said) {
                     result["_meta"] = meta;
                 }
                 shared.respond(&id, result);
             }
-            TurnEnd::Limited(limit) => {
+            TurnEnd::Limited(_) => {
                 let mut result = json!({"stopReason": "refusal"});
-                if let Some(meta) = shape::answer_meta(Some(limit), said) {
+                if let Some(meta) = shape::answer_meta(end, said) {
                     result["_meta"] = meta;
                 }
                 shared.respond(&id, result);
             }
-            TurnEnd::Failed(why) => {
+            TurnEnd::Failed(failure) => {
                 shared.respond_error_data(
                     &id,
                     INTERNAL_ERROR,
-                    "Internal error",
-                    json!({"message": why}),
+                    &failure.message,
+                    json!({"_meta": shape::answer_meta(end, said)}),
                 );
             }
         }

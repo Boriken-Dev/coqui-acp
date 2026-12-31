@@ -252,7 +252,7 @@ fn recorded_errors_end_the_turn_as_a_limit_or_a_failure() {
         "{ends:?}"
     );
     assert!(
-        matches!(&ends[1], TurnEnd::Failed(text) if text.contains("high demand")),
+        matches!(&ends[1], TurnEnd::Failed(why) if why.message.contains("high demand")),
         "{ends:?}"
     );
 }
@@ -488,7 +488,11 @@ fn a_usage_snapshot_below_the_limit_and_other_errors_are_not_limits() {
         json!({"method": "error", "params": {"error": {"message": "boom", "codexErrorInfo": "internalServerError"}, "willRetry": false}}),
         json!({"method": "turn/completed", "params": {"turn": {"id": "t", "status": "failed", "error": null}}}),
     ]);
-    assert_eq!(end_of(&events), &TurnEnd::Failed("boom".into()));
+    assert!(
+        matches!(end_of(&events), TurnEnd::Failed(why)
+            if why.message == "boom" && why.name.as_deref() == Some("internalServerError")),
+        "{events:?}"
+    );
 }
 
 #[test]

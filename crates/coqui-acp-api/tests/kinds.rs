@@ -22,7 +22,7 @@ use coqui_acp_api::{
     RenewReport, RenewRequest, Requirement, SeedPoint, SessionExport, SessionImport, SessionQuery,
     SessionRecordFile, SignedInCheck, SignedInQuery, SignedInState, SpawnSpec,
     SpawnedProcessVtable, SpawnerInfo, Spend, StandardSettings, StartRequest, Takes, TerminalSize,
-    UnknownKind, UsageReport, UsageSupport, WatchRequest,
+    TurnFailure, UnknownKind, UsageReport, UsageSupport, WatchRequest,
 };
 use guatiao_serde::Serializable;
 use serde_json::Value as Json;
@@ -107,6 +107,7 @@ fn schemas() -> Vec<(&'static str, Json)> {
         ("UsageReport", schema_of::<UsageReport>()),
         ("Bucket", schema_of::<Bucket>()),
         ("LimitHit", schema_of::<LimitHit>()),
+        ("TurnFailure", schema_of::<TurnFailure>()),
         ("Spend", schema_of::<Spend>()),
         ("ModelSpend", schema_of::<ModelSpend>()),
         ("UsageSupport", schema_of::<UsageSupport>()),
@@ -162,7 +163,7 @@ fn the_committed_schemas_are_what_this_build_describes() {
 /// changing one is a decision.
 #[test]
 fn every_models_keys_are_pinned() {
-    let pinned: [(&str, &[&str], &[&str]); 55] = [
+    let pinned: [(&str, &[&str], &[&str]); 56] = [
         (
             "StartRequest",
             &[
@@ -394,6 +395,11 @@ fn every_models_keys_are_pinned() {
             &["observed_at", "source"],
         ),
         (
+            "TurnFailure",
+            &["details", "http_status", "kind", "message", "name"],
+            &["message"],
+        ),
+        (
             "Spend",
             &[
                 "by_model",
@@ -584,7 +590,7 @@ fn every_models_keys_are_pinned() {
         ),
     ];
     let schemas = schemas();
-    assert_eq!(pinned.len(), 55);
+    assert_eq!(pinned.len(), 56);
     for (name, keys, required) in pinned {
         let schema = &schemas
             .iter()

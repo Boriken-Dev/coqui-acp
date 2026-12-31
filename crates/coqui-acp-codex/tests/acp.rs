@@ -284,6 +284,88 @@ fn a_limit_ends_the_turn_as_a_refusal_with_its_meta() {
     assert_eq!(failed["error"]["code"], -32603, "{failed}");
 }
 
+const FLAGGED: &str = "This content was flagged for possible cybersecurity risk.";
+
+/// The `errors` recording with its failed turn ended by the safety filter instead of by a busy service.
+fn filtered(scratch: &Scratch) -> String {
+    let busy = "We’re currently experiencing high demand, which may cause temporary errors.";
+    let recorded = std::fs::read_to_string(fixtures().join("errors.stdout")).unwrap();
+    assert!(recorded.contains(busy));
+    let recording = scratch.0.join("filtered");
+    std::fs::write(
+        recording.with_extension("stdout"),
+        recorded.replace(busy, FLAGGED).replace(
+            r#""codexErrorInfo":"internalServerError""#,
+            r#""codexErrorInfo":"cyberPolicy""#,
+        ),
+    )
+    .unwrap();
+    std::fs::copy(
+        fixtures().join("errors.steps.json"),
+        recording.with_extension("steps.json"),
+    )
+    .unwrap();
+    recording.to_string_lossy().into_owned()
+}
+
+/// What a client is told of the turn the filter ended: Codex's words, and the failure as data.
+fn flagged_meta(meta: &Value) {
+    assert_eq!(
+        meta["dev.boriken.coqui.acp/failure"],
+        json!({"message": FLAGGED, "name": "cyberPolicy", "kind": "policy"}),
+        "{meta}"
+    );
+    assert_eq!(meta["codex:error_info"], "cyberPolicy", "{meta}");
+}
+
+#[test]
+fn a_failed_turn_answers_codexs_own_words_with_its_error_info_as_data() {
+    let scratch = Scratch::new("filtered");
+    let recording = filtered(&scratch);
+    for version in [1, 2] {
+        let mut peer = Peer::serve(agent(Some(&recording), None), Settings::new());
+        let params = json!({"mcpServers": []});
+        let opened = if version == 2 {
+            v2_session(&mut peer, &scratch.0, params)
+        } else {
+            peer.request(
+                "initialize",
+                json!({"protocolVersion": 1, "clientCapabilities": {}}),
+            );
+            peer.request(
+                "session/new",
+                json!({"cwd": scratch.0.to_string_lossy(), "mcpServers": []}),
+            )
+        };
+        let session = opened["result"]["sessionId"]
+            .as_str()
+            .unwrap_or_else(|| panic!("version {version}: {opened}"))
+            .to_string();
+        let prompt = json!({"sessionId": session, "prompt": [{"type": "text", "text": "Go on."}]});
+        let idle = |update: &Value| update["state"] == "idle";
+        // The recording's first turn is the one a limit ends.
+        let from = peer.updates.len();
+        peer.request("session/prompt", prompt.clone());
+        if version == 2 {
+            peer.until(from, idle);
+        }
+        let from = peer.updates.len();
+        let answer = peer.request("session/prompt", prompt);
+        if version == 2 {
+            peer.until(from, idle);
+            let update = peer.updates.last().unwrap();
+            assert_eq!(update["stopReason"], "error", "{update}");
+            assert_eq!(update["error"]["code"], -32603, "{update}");
+            assert_eq!(update["error"]["message"], FLAGGED, "{update}");
+            flagged_meta(&update["_meta"]);
+        } else {
+            assert_eq!(answer["error"]["code"], -32603, "{answer}");
+            assert_eq!(answer["error"]["message"], FLAGGED, "{answer}");
+            flagged_meta(&answer["error"]["data"]["_meta"]);
+        }
+    }
+}
+
 #[test]
 fn a_version_1_load_replays_the_threads_history_and_a_bad_id_is_refused() {
     let scratch = Scratch::new("load");

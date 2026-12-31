@@ -2586,6 +2586,56 @@
       "observed_at"
     ]
   },
+  "TurnFailure": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "message": {
+        "type": "string",
+        "description": "The harness's words, for people; they are the ACP error's message."
+      },
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The harness's own name for the error, as it wrote it (Codex's `codexErrorInfo`), known to this version or not."
+      },
+      "kind": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "examples": [
+          "policy"
+        ],
+        "x-enum-labels": {
+          "policy": "The model's service stopped the work under a policy of its own. The same work stops again with this model; another maker's model may take it."
+        },
+        "description": "What kind of failure it is, when it is one a host acts on."
+      },
+      "http_status": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 65535,
+        "description": "The HTTP status of the request to the model's service that failed."
+      },
+      "details": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "What the harness says beyond its message, for people."
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "message"
+    ]
+  },
   "Spend": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

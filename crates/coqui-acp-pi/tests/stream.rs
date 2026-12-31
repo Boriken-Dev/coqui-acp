@@ -341,11 +341,11 @@ fn a_provider_error_is_a_failed_turn_a_limit_when_it_says_so_and_a_retry_is_told
     let TurnEnd::Failed(why) = ends[1] else {
         panic!("a 500 ended {:?}", ends[1]);
     };
-    assert!(why.starts_with("500: "), "{why}");
+    assert!(why.message.starts_with("500: "), "{why:?}");
     let TurnEnd::Failed(why) = ends[2] else {
         panic!("a cut stream ended {:?}", ends[2]);
     };
-    assert_eq!(why, "Stream ended without finish_reason");
+    assert_eq!(why.message, "Stream ended without finish_reason");
     // A 429 retried and answered the second time is no failure.
     assert_eq!(ends[3], &TurnEnd::stopped(Stop::EndTurn));
     assert!(events.iter().any(|event| matches!(event,

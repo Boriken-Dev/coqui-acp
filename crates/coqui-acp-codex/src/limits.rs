@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use core::time::Duration;
 
 use coqui_acp_api::usage::{Bucket, Coverage, LimitHit, LimitKind, Refill, Spend, Status, Unit};
+use coqui_acp_api::{FailureKind, TurnFailure};
 use coqui_acp_harness::event::{TurnTokens, Usage};
 use serde_json::Value;
 
@@ -343,8 +344,32 @@ fn info_of(error: &Value) -> Option<Info> {
     Some(Info { name, status, norm })
 }
 
+/// Why a turn that failed did: Codex's words, and what its `codexErrorInfo` and `additionalDetails` say. The variant's
+/// name is carried as Codex wrote it, one this crate does not know too.
+pub(crate) fn failure(error: Option<&Value>) -> TurnFailure {
+    let words = |key: &str| {
+        error
+            .and_then(|error| error.get(key))
+            .and_then(Value::as_str)
+            .filter(|words| !words.is_empty())
+    };
+    let mut failure = TurnFailure::new(words("message").unwrap_or("the turn failed"));
+    failure.details = words("additionalDetails").map(str::to_string);
+    if let Some(info) = error.and_then(info_of) {
+        // The variants in which Codex's service stopped the work itself.
+        failure.kind = matches!(
+            info.norm.as_str(),
+            "cyberpolicy" | "biopolicy" | "misalignmentpolicyviolation"
+        )
+        .then_some(FailureKind::Policy);
+        failure.http_status = info.status.and_then(|status| u16::try_from(status).ok());
+        failure.name = Some(info.name);
+    }
+    failure
+}
+
 /// The kind of limit a variant is and whether the work can go on with another member, or `None` when the variant is no limit
-/// but a failure or a refusal of the work. The names are Codex 0.166.0's and 0.172.0's; one a later Codex adds is read by what
+/// but a failure or a refusal of the work. The names are Codex 0.166.0's to 0.180.0's; one a later Codex adds is read by what
 /// it says (spend, budget, usage, rate, context window), and any other is a failure.
 fn classify(info: &Info) -> Option<(LimitKind, bool)> {
     let kind = match info.norm.as_str() {
@@ -353,7 +378,8 @@ fn classify(info: &Info) -> Option<(LimitKind, bool)> {
         "ratelimitexceeded" => LimitKind::RateLimit,
         "apikeyspendlimitexceeded"
         | "projectspendlimitexceeded"
-        | "organizationspendlimitexceeded" => LimitKind::Credit,
+        | "organizationspendlimitexceeded"
+        | "gatewayspendlimitexceeded" => LimitKind::Credit,
         // A budget the person set on the session is a stop, not an allowance another account makes up.
         "sessionbudgetexceeded" => return Some((LimitKind::Credit, false)),
         "serveroverloaded" | "flexunavailable" | "policycapacityunavailable" | "unauthorized" => {

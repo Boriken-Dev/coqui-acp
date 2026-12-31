@@ -7,6 +7,7 @@ use alloc::vec::Vec;
 use core::fmt;
 use std::io;
 
+use coqui_acp_api::TurnFailure;
 use coqui_acp_api::usage::{Bucket, LimitHit, Spend};
 use serde_json::Value;
 
@@ -459,8 +460,8 @@ pub enum TurnEnd {
         /// The text the harness gives as the turn's result, when it gives one.
         result: Option<String>,
     },
-    /// It failed, and why, in the harness's words.
-    Failed(String),
+    /// It failed: why, in the harness's words, and what else it said of the error.
+    Failed(TurnFailure),
     /// A quota refused it.
     Limited(LimitHit),
 }

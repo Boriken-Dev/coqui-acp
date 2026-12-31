@@ -494,7 +494,7 @@ fn a_provider_error_ends_the_turn_failed_or_limited() {
     let (session, mut events) = world.start(&world.launch());
     say(&session, "fail");
     events.turn();
-    assert!(matches!(end_of(&events), TurnEnd::Failed(why) if why.starts_with("500: ")));
+    assert!(matches!(end_of(&events), TurnEnd::Failed(why) if why.message.starts_with("500: ")));
     say(&session, "limit");
     events.turn();
     assert!(

@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Both Dart chat packages use Caney at `6287f21d`, so chat apps share the 2026-12-31 Cabuya link revision. Update both ends of a link together.
+- **A failed turn says why.** Over ACP the error's `message` is the harness's own words (it was `Internal error`, with
+  the words in `data.message`), and a `TurnFailure` (`coqui-acp-api`: `message`, the harness's own `name` for the
+  error, `kind`, `http_status`, `details`) is beside it under `_meta[FAILURE_META_KEY]`, in `data._meta` (version 1) or
+  the `idle` update's `_meta` (version 2). Codex's `codexErrorInfo` is its `name`, one this version does not know too,
+  and `cyberPolicy`, `bioPolicy` and `misalignmentPolicyViolation` have `kind` `policy`: the same work stops again with
+  that model. A limit is told as before. `coqui_acp_harness::event::TurnEnd::Failed` holds a `TurnFailure`, where it
+  held a `String`.
 - `coqui-acp-harness`: the `sign_in` method of `antigravity_accounts` is `remote`: its page shows a code to paste, so any browser will do.
 - The Dart chat packages use Caney at `fa83317d`. Import `package:caney_core/diff.dart` for `compareTexts`, `readDiff` and diff
   line types, and `package:caney/diff.dart` for `DiffView.inline`. These replace the chat UI's `diffLines`, `patchLines`, `withContext`,

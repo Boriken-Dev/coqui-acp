@@ -461,7 +461,9 @@ pub(crate) fn is_error(value: &Value) -> bool {
 
 /// What a failed `result` says: its `result` text, else its `errors`, one per line.
 pub(crate) fn error_text(value: &Value) -> String {
-    if let Some(text) = value.get("result").and_then(Value::as_str) {
+    // An empty `result` says nothing, and the words are the ACP error's message.
+    let result = value.get("result").and_then(Value::as_str);
+    if let Some(text) = result.filter(|text| !text.is_empty()) {
         return text.to_string();
     }
     let errors: Vec<&str> = value

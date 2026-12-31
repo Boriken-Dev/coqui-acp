@@ -6,13 +6,13 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use base64::Engine as _;
-use coqui_acp_api::LimitHit;
+use coqui_acp_api::FAILURE_META_KEY;
 use serde_json::{Map, Value, json};
 
 use super::{CHILD_META_KEY, ConfigOption, LIMIT_META_KEY, PLAN_ID, SELECTABLE_META_KEY};
 use crate::event::{
     Child, Command, Content, Diff, Event, FileChange, PlanEntry, Terminal, ToolCall, ToolContent,
-    ToolStatus, Usage,
+    ToolStatus, TurnEnd, Usage,
 };
 
 /// What a session's updates depend on: the tool calls announced, for version 1, and the turn's last usage.
@@ -580,18 +580,17 @@ fn child_update(child: &Child) -> Value {
     update
 }
 
-/// The `_meta` that says a quota refused a turn.
-pub(crate) fn limit_meta(limit: &LimitHit) -> Value {
-    json!({ LIMIT_META_KEY: serde_json::to_value(limit).unwrap_or(Value::Null) })
-}
-
-/// A turn answer's `_meta`: what the harness said of the turn, with the limit that refused it when one did.
-pub(crate) fn answer_meta(limit: Option<&LimitHit>, said: &Map<String, Value>) -> Option<Value> {
+/// A turn answer's `_meta`: what the harness said of the turn, with the limit that refused it or
+/// the failure that ended it.
+pub(crate) fn answer_meta(end: &TurnEnd, said: &Map<String, Value>) -> Option<Value> {
     let mut meta = said.clone();
-    if let Some(limit) = limit
-        && let Value::Object(own) = limit_meta(limit)
-    {
-        meta.extend(own);
+    let own = match end {
+        TurnEnd::Stopped { .. } => None,
+        TurnEnd::Limited(limit) => Some((LIMIT_META_KEY, serde_json::to_value(limit))),
+        TurnEnd::Failed(failure) => Some((FAILURE_META_KEY, serde_json::to_value(failure))),
+    };
+    if let Some((key, value)) = own {
+        meta.insert(key.into(), value.unwrap_or(Value::Null));
     }
     (!meta.is_empty()).then_some(Value::Object(meta))
 }

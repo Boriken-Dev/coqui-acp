@@ -532,7 +532,7 @@ pub fn refine(events: &mut Vec<Event>, failure: &StopFailure) {
             }
             (TurnEnd::Failed(said), Some((kind, continuable))) => {
                 let mut hit = LimitHit::new(0).kind(kind).continuable(continuable);
-                hit.text = Some(failure.message.clone().unwrap_or(said));
+                hit.text = Some(failure.message.clone().unwrap_or(said.message));
                 *end = TurnEnd::Limited(hit);
             }
             _ => {}

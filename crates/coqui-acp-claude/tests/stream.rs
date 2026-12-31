@@ -642,7 +642,9 @@ fn a_result_reporting_an_error_does_not_complete_the_turn() {
         json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "result": null,
         "errors": ["[ede_diagnostic] result_type=user"], "terminal_reason": "tool_error"}),
     ]);
-    assert!(matches!(end_of(&failed), TurnEnd::Failed(text) if text.contains("ede_diagnostic")));
+    assert!(
+        matches!(end_of(&failed), TurnEnd::Failed(why) if why.message.contains("ede_diagnostic"))
+    );
     let done = events_of(&[
         json!({"type": "result", "subtype": "success", "is_error": false, "result": "ok"}),
     ]);

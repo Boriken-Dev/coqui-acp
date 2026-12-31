@@ -16,6 +16,7 @@ pub mod check;
 #[cfg_attr(docsrs, doc(cfg(feature = "contract")))]
 pub mod contract;
 mod environment;
+mod failure;
 pub mod files;
 #[cfg(feature = "rpc")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rpc")))]
@@ -62,6 +63,7 @@ pub use account_provider::{
 pub use account_standards::{AccountStandards, StandardSettings};
 pub use address::is_http_url;
 pub use environment::Environment;
+pub use failure::{FAILURE_META_KEY, FailureKind, TurnFailure};
 pub mod standard;
 pub use files::PrivateDir;
 pub use kind::{AcpHarness, AcpHarnessSlot, AcpHarnessVtable};

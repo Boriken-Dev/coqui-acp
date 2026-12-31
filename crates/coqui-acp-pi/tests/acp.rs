@@ -310,11 +310,15 @@ fn a_limit_is_a_refusal_with_its_meta_and_another_error_fails_the_prompt() {
     );
     assert_eq!(failed["error"]["code"], -32603, "{failed}");
     assert!(
-        failed["error"]["data"]["message"]
+        failed["error"]["message"]
             .as_str()
             .unwrap()
             .starts_with("500: "),
         "{failed}"
+    );
+    assert_eq!(
+        failed["error"]["data"]["_meta"]["dev.boriken.coqui.acp/failure"]["message"],
+        failed["error"]["message"]
     );
 }
 

@@ -75,6 +75,8 @@ macro_rules! open_names {
     };
 }
 
+pub(crate) use open_names;
+
 /// A tagged enum read leniently where it sits in a struct: a `kind` no variant has reads as the
 /// type's `Other`, never as a failure, so a newer writer's value does not lose the whole report.
 macro_rules! lenient {
