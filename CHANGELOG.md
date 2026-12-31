@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `coqui-acp-harness`: a Grok turn's result states its tokens and cost as the standard `usage`, read from Grok's own `_meta`. `StdioDef` has a new field, `turn_usage` (`TurnUsage`), which a harness defined outside the
+  crate sets to `None`.
 - `coqui-acp-harness`: a Grok account reports its plan's usage and lists its models without a session, asked of `grok agent stdio`. `StdioDef` has a new field, `reads` (`AccountReads`), which a harness defined
   outside the crate sets to `None`.
 - `coqui-acp-api`: `AccountProvider::session_copy(SessionCopyRequest) -> SessionCopy` makes a session's copy of a kept login, one that works until its access token ends and cannot renew it, so sessions can share a login without losing it to two renewals. A provider that writes no body answers "not for this kind". `AccountKindInfo::takes_renewed` (`reads_file`, `request`, `next_start`) says how a running harness takes a renewed credential. The `account_provider` kind's hash changed: a provider is built again.

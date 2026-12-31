@@ -87,6 +87,7 @@ pub static STDIO: StdioDef = StdioDef {
     model: Some(crate::stdio::ModelSelection::AfterNew),
     // `agy acp` ends a turn normally when an allowance is used up, its last message being the notice.
     limit_notice: Some(crate::agy_limit::limit_notice),
+    turn_usage: None,
     reads: None,
     accounts_description: "Antigravity keeps its own login.",
     logins: alloc::vec::Vec::new,

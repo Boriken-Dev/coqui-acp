@@ -1,0 +1,39 @@
+{
+  "stopReason": "end_turn",
+  "_meta": {
+    "sessionId": "s",
+    "requestId": "r",
+    "promptId": "p",
+    "totalTokens": 21825,
+    "modelId": "grok-4.7-build-fast",
+    "inputTokens": 21770,
+    "outputTokens": 48,
+    "cachedReadTokens": 21120,
+    "reasoningTokens": 47,
+    "usage": {
+      "inputTokens": 21770,
+      "outputTokens": 48,
+      "totalTokens": 21818,
+      "cachedReadTokens": 21120,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 47,
+      "modelCalls": 1,
+      "apiDurationMs": 1773,
+      "costUsdTicks": 242960000,
+      "modelUsage": {
+        "grok-4.7-build-fast": {
+          "inputTokens": 21770,
+          "outputTokens": 48,
+          "totalTokens": 21818,
+          "cachedReadTokens": 21120,
+          "cacheCreationTokens": 0,
+          "reasoningTokens": 47,
+          "modelCalls": 1,
+          "apiDurationMs": 1773,
+          "costUsdTicks": 242960000
+        }
+      },
+      "numTurns": 1
+    }
+  }
+}

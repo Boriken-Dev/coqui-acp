@@ -941,11 +941,19 @@ fn what_is_applied_is_held_as_a_secret() {
 
 /// The answer a harness gives the host for a turn that sends `updates` and then ends normally.
 fn turn_of(def: &'static StdioDef, updates: &[serde_json::Value]) -> serde_json::Value {
+    turn_in(def, updates, Environment::new())
+}
+
+fn turn_in(
+    def: &'static StdioDef,
+    updates: &[serde_json::Value],
+    environment: Environment,
+) -> serde_json::Value {
     let dir = scratch("limit");
     let (sender, received) = mpsc::channel();
     let channel = provider(def)
         .start(
-            StartRequest::builder().build(),
+            StartRequest::builder().environment(environment).build(),
             LocalSpawner::new().files(&dir).into_object(),
             Sink(sender).into_object(),
         )
@@ -1026,6 +1034,35 @@ fn antigravitys_limit_notice_ends_the_turn_as_limited() {
     // A harness with no such notice passes its answers as they are.
     let result = turn_of(&grok::STDIO, &[message(notice)]);
     assert_eq!(result, serde_json::json!({"stopReason": "end_turn"}));
+}
+
+/// Grok says what a turn used in the `_meta` of its result, the cached tokens inside the input ones: the host is given the
+/// standard `usage`, and the rest of the result as it was.
+#[test]
+fn a_grok_turns_result_states_its_usage() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/grok-1.0.92/prompt_result.json");
+    let environment = || -> Environment {
+        [("COQUI_ACP_FAKE_PROMPT_ANSWER", path.to_str().expect("text"))]
+            .into_iter()
+            .collect()
+    };
+    let recorded: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("the fixture")).expect("json");
+    let mut result = turn_in(&grok::STDIO, &[], environment());
+    let usage = result
+        .as_object_mut()
+        .and_then(|result| result.remove("usage"));
+    assert_eq!(result, recorded);
+    assert_eq!(
+        usage,
+        Some(serde_json::json!({
+            "inputTokens": 650, "outputTokens": 48, "cachedReadTokens": 21120, "cachedWriteTokens": 0,
+            "totalTokens": 21818, "thoughtTokens": 47, "cost": {"amount": 0.024_296, "currency": "USD"},
+        }))
+    );
+    // A harness that has no such place passes the result as it is.
+    assert_eq!(turn_in(&antigravity::STDIO, &[], environment()), recorded);
 }
 
 /// Antigravity's own definition, given a recorded `session/new` answer of `agy acp`, which advertises both `models` and a

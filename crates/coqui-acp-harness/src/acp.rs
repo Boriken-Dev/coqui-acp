@@ -19,7 +19,7 @@ use crate::event::{Content, Event};
 mod connection;
 mod parse;
 mod session;
-mod shape;
+pub(crate) mod shape;
 mod usage;
 
 pub use connection::serve;

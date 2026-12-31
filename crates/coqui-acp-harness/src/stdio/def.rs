@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use super::StdioProvider;
 use super::accounts::HarnessDef;
+use crate::event::Usage;
 
 /// A harness's own sign-in: the program, the request, and the host's spawner and prompter.
 pub type SignIn = fn(
@@ -81,6 +82,9 @@ pub fn no_logins() -> Vec<LoginMethodInfo> {
 /// Reads a turn's last message as an allowance used up, for a harness that ends such a turn normally.
 pub type LimitNotice = fn(&str) -> Option<LimitHit>;
 
+/// Reads what a turn used from its `session/prompt` result, for a harness that says it in a place of its own.
+pub type TurnUsage = fn(&Value) -> Option<Usage>;
+
 /// What a harness's agent answers of an account outside a session: it is started, `initialize`d, asked one method and
 /// ended.
 #[derive(Debug)]
@@ -120,6 +124,9 @@ pub struct StdioDef {
     /// Its notice of a used-up allowance, when it says one only in words. A turn whose last message is the notice is
     /// answered as refused by the limit; `None` passes every answer as it is.
     pub limit_notice: Option<LimitNotice>,
+    /// Where it says what a turn used, when that is not the result's `usage`: a result without one is given it. `None`
+    /// adds nothing.
+    pub turn_usage: Option<TurnUsage>,
     /// What its agent answers of an account outside a session; `None` reports no usage and lists no models before a
     /// session.
     pub reads: Option<&'static AccountReads>,

@@ -32,8 +32,9 @@ use serde_json::{Value, json};
 
 use super::replay::{Mapping, Replays};
 use super::said::LastMessage;
-use super::{LimitNotice, SessionIds};
+use super::{LimitNotice, SessionIds, TurnUsage};
 use crate::account::Hold;
+use crate::acp::shape::turn_usage;
 use crate::provider::track;
 
 /// How many messages wait for the sink before a sender is held back.
@@ -63,6 +64,8 @@ pub(crate) struct Params {
     pub model: Option<String>,
     /// Reads a turn's last message as an allowance used up, when the program says it only so.
     pub limit_notice: Option<LimitNotice>,
+    /// Reads what a turn used, when the program says it elsewhere than in the result's `usage`.
+    pub turn_usage: Option<TurnUsage>,
 }
 
 /// A prompt the program has not answered.
@@ -243,6 +246,7 @@ struct Shared {
     mapping: Mutex<Mapping>,
     model: Option<String>,
     limit_notice: Option<LimitNotice>,
+    turn_usage: Option<TurnUsage>,
 }
 
 impl Shared {
@@ -368,21 +372,22 @@ impl Shared {
         }
     }
 
-    /// Takes the turn `value` answers off those still out, and rewrites the answer of one a limit refused; says whether
-    /// it did.
+    /// Takes the turn `value` answers off those still out, states what it used where the program says it elsewhere, and
+    /// rewrites the answer of one a limit refused; says whether it changed the answer.
     fn answered(&self, state: &mut State, value: &mut Value) -> bool {
         let id = value
             .as_object()
             .filter(|object| !object.contains_key("method"))
             .and_then(|object| object.get("id"))
             .map(Value::to_string);
-        match (
-            id.and_then(|id| state.pending.remove(&id)),
-            self.limit_notice,
-        ) {
-            (Some(turn), Some(notice)) => turn.last.limited(value, notice),
-            _ => false,
-        }
+        let Some(turn) = id.and_then(|id| state.pending.remove(&id)) else {
+            return false;
+        };
+        let counted = self.turn_usage.is_some_and(|read| state_usage(value, read));
+        let limited = self
+            .limit_notice
+            .is_some_and(|notice| turn.last.limited(value, notice));
+        counted || limited
     }
 
     /// Resolves any relay-owned answer and translates session ids before exposing a message to the host.
@@ -416,6 +421,24 @@ impl Shared {
         }
         Some((value, changed))
     }
+}
+
+/// Writes what a turn used as the `usage` of its result, which has none, from where the program says it.
+fn state_usage(answer: &mut Value, read: TurnUsage) -> bool {
+    let Some(result) = answer.get_mut("result") else {
+        return false;
+    };
+    if result.get("usage").is_some_and(|usage| !usage.is_null()) {
+        return false;
+    }
+    let Some(usage) = read(result) else {
+        return false;
+    };
+    let Some(result) = result.as_object_mut() else {
+        return false;
+    };
+    result.insert("usage".into(), turn_usage(&usage));
+    true
 }
 
 fn error_reply(id: &Value, code: i64, message: &str) -> Value {
@@ -907,6 +930,7 @@ pub(crate) fn open(params: Params) -> Result<Object<dyn Channel>, ProviderError>
         session_ids,
         model,
         limit_notice,
+        turn_usage,
     } = params;
     let process = match spawner.spawn(spec) {
         Ok(process) => Arc::new(process),
@@ -929,6 +953,7 @@ pub(crate) fn open(params: Params) -> Result<Object<dyn Channel>, ProviderError>
         mapping: Mutex::new(session_ids.map_or_else(Mapping::default, Mapping::keeping)),
         model,
         limit_notice,
+        turn_usage,
     });
     let ending = Ending { spawner, hold };
     let started = (|| {

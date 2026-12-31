@@ -1,6 +1,8 @@
 //! What Grok's agent answers of an account outside a session: `_x.ai/billing`, the plan's credits, and
 //! `_x.ai/models/list`, the models it may run. Both take no parameters and wrap their answer in a second `result`.
 //!
+//! It also reads what a turn used, which Grok says in the `_meta` of the turn's result.
+//!
 //! Billing states the credits used of the current period as a percentage. An answer without one states a monthly allowance
 //! and its use in cents of a dollar, which is read in its place. An amount of nothing is written `{}`.
 
@@ -15,10 +17,14 @@ use coqui_acp_api::{
 use serde_json::Value;
 
 use super::LOGIN;
+use crate::event::{TurnTokens, Usage};
 use crate::stdio::AccountReads;
 
 /// Millionths of a dollar in a cent.
 const MICRO_USD_PER_CENT: u64 = 10_000;
+
+/// The ticks Grok counts a turn's cost in, 10^10 to a dollar, in a millionth of one.
+const TICKS_PER_MICRO_USD: u64 = 10_000;
 
 /// The two questions and how their answers are read.
 pub(super) static READS: AccountReads = AccountReads {
@@ -30,6 +36,28 @@ pub(super) static READS: AccountReads = AccountReads {
     models_method: "_x.ai/models/list",
     models,
 };
+
+/// What a turn used, from the `_meta.usage` of its result: `inputTokens` holds the cached ones too, and `outputTokens`
+/// the reasoning ones.
+pub(super) fn turn_usage(result: &Value) -> Option<Usage> {
+    let said = result.pointer("/_meta/usage")?;
+    let count = |name: &str| said[name].as_u64();
+    let (input, output) = (count("inputTokens")?, count("outputTokens")?);
+    let cache_read = count("cachedReadTokens").unwrap_or(0);
+    let cache_write = count("cacheCreationTokens").unwrap_or(0);
+    Some(Usage {
+        turn: Some(TurnTokens {
+            input: input.saturating_sub(cache_read.saturating_add(cache_write)),
+            output,
+            cache_read,
+            cache_write,
+            reasoning: count("reasoningTokens"),
+        }),
+        turn_cost_micro_usd: count("costUsdTicks")
+            .map(|ticks| ticks.saturating_add(TICKS_PER_MICRO_USD / 2) / TICKS_PER_MICRO_USD),
+        ..Usage::default()
+    })
+}
 
 /// The answer itself, out of the wrapping that extension methods give it.
 fn unwrapped(answer: &Value) -> &Value {

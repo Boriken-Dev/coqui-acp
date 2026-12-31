@@ -5,7 +5,8 @@
 //! Antigravity or OpenCode; `login [--oauth]` and `models` are Grok's; `auth list`, `auth login [-p PROVIDER] [-m METHOD]`, `export --pure ID` and `import FILE` are OpenCode's. As an ACP agent it answers `initialize`,
 //! `session/new` and `session/prompt`, whose text decides the turn: `wait` ends only on `session/cancel`; `ask` asks for
 //! a permission and says `echo: allowed` or `echo: refused`, or ends cancelled when the answer was a cancel;
-//! `updates: [..]` sends the listed `session/update`s and ends normally; any other text is answered `echo: TEXT`.
+//! `updates: [..]` sends the listed `session/update`s and ends normally, with the result in the file
+//! `COQUI_ACP_FAKE_PROMPT_ANSWER` names when it is set; any other text is answered `echo: TEXT`.
 //!
 //! Grok's `login` prints the recorded prompts of the device and loopback flows, waits `COQUI_ACP_FAKE_LOGIN_MS`
 //! (1200 by default) and writes `auth.json` in `GROK_HOME`. `models` with `XAI_API_KEY` set accepts any key but
@@ -819,9 +820,14 @@ fn agent() -> ! {
                             emit(&json!({"jsonrpc": "2.0", "method": "session/update",
                                 "params": {"sessionId": session, "update": update}}));
                         }
-                        emit(
-                            &json!({"jsonrpc": "2.0", "id": id, "result": {"stopReason": "end_turn"}}),
+                        let result = std::env::var_os("COQUI_ACP_FAKE_PROMPT_ANSWER").map_or_else(
+                            || json!({"stopReason": "end_turn"}),
+                            |path| {
+                                let text = std::fs::read_to_string(path).expect("the answer");
+                                serde_json::from_str(&text).expect("json")
+                            },
                         );
+                        emit(&json!({"jsonrpc": "2.0", "id": id, "result": result}));
                     }
                     _ => {
                         chunk(session, &format!("echo: {text}"));
