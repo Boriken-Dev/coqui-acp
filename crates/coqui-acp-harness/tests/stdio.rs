@@ -834,6 +834,95 @@ fn what_is_applied_is_held_as_a_secret() {
     assert!(!format!("{applied:?}").contains("grok-key-value-3f9a"));
 }
 
+/// The answer a harness gives the host for a turn that sends `updates` and then ends normally.
+fn turn_of(def: &'static StdioDef, updates: &[serde_json::Value]) -> serde_json::Value {
+    let dir = scratch("limit");
+    let (sender, received) = mpsc::channel();
+    let channel = provider(def)
+        .start(
+            StartRequest::builder().build(),
+            LocalSpawner::new().files(&dir).into_object(),
+            Sink(sender).into_object(),
+        )
+        .expect("it starts");
+    let script = format!("updates: {}", serde_json::Value::from(updates));
+    channel
+        .send(
+            serde_json::json!({"jsonrpc": "2.0", "id": 7, "method": "session/prompt",
+                "params": {"sessionId": "s", "prompt": [{"type": "text", "text": script}]}})
+            .to_string()
+            .as_bytes(),
+        )
+        .expect("taken");
+    let answer = loop {
+        let message = received
+            .recv_timeout(Duration::from_secs(30))
+            .expect("an answer");
+        if message.get("method").is_none() {
+            break message;
+        }
+    };
+    channel.close(0, "");
+    drop(channel);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(answer["id"], 7, "{answer}");
+    answer["result"].clone()
+}
+
+/// `agy` ends a turn normally when an allowance is used up, its last message being the notice: that turn is answered as
+/// refused by the limit, and a reply that only quotes the notice is left a reply.
+#[test]
+fn antigravitys_limit_notice_ends_the_turn_as_limited() {
+    let chunk = |kind: &str, text: &str| serde_json::json!({"sessionUpdate": kind, "content": {"type": "text", "text": text}});
+    let message = |text: &str| chunk("agent_message_chunk", text);
+    let thought = chunk("agent_thought_chunk", "Thinking.");
+    let tool =
+        serde_json::json!({"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Run"});
+    let notice = "\u{26a0} 5-hour third-party usage limit reached. Switch to Gemini models or wait for your limit to \
+                  reset. Resets in 4h48m41s.";
+    let (first, rest) = notice.split_at(20);
+
+    // The notice alone as the last message, after other work, in two chunks.
+    let result = turn_of(
+        &antigravity::STDIO,
+        &[
+            thought.clone(),
+            message("I will run the tests."),
+            tool,
+            thought,
+            message(first),
+            message(rest),
+        ],
+    );
+    assert_eq!(result["stopReason"], "refusal", "{result}");
+    let hit = &result["_meta"][coqui_acp_api::LIMIT_META_KEY];
+    assert_eq!(hit["text_indexes"], serde_json::json!([3, 4]), "{hit}");
+    assert_eq!(hit["retry_after"], serde_json::json!([17321, 0]), "{hit}");
+    assert_eq!(hit["kind"], "usage_quota", "{hit}");
+    assert!(hit["observed_at"].as_i64() > Some(0), "{hit}");
+
+    // A message with an id is named by it.
+    let mut named = message(notice);
+    named["messageId"] = serde_json::json!("m2");
+    let result = turn_of(&antigravity::STDIO, &[message("Done so far."), named]);
+    assert_eq!(result["stopReason"], "refusal", "{result}");
+    let hit = &result["_meta"][coqui_acp_api::LIMIT_META_KEY];
+    assert_eq!(hit["text_ids"], serde_json::json!(["m2"]), "{hit}");
+    assert_eq!(hit["text_indexes"], serde_json::json!([]), "{hit}");
+
+    for updates in [
+        vec![message("The log says: "), message(notice)],
+        vec![message(notice), message(" I went on with Gemini.")],
+        vec![message(&format!("{notice} {}", "x".repeat(2000)))],
+    ] {
+        let result = turn_of(&antigravity::STDIO, &updates);
+        assert_eq!(result, serde_json::json!({"stopReason": "end_turn"}));
+    }
+    // A harness with no such notice passes its answers as they are.
+    let result = turn_of(&grok::STDIO, &[message(notice)]);
+    assert_eq!(result, serde_json::json!({"stopReason": "end_turn"}));
+}
+
 /// Antigravity's own definition, given a recorded `session/new` answer of `agy acp`, which advertises both `models` and a
 /// `model` option: the start's effort-qualified model goes out as `session/set_model`, and the client sees it current.
 #[test]

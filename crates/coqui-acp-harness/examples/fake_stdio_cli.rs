@@ -4,8 +4,8 @@
 //! Which program it plays is told by its arguments, as the provider starts them: `agent stdio` is Grok, `acp` is
 //! Antigravity or OpenCode; `login [--oauth]` and `models` are Grok's; `auth list`, `auth login [-p PROVIDER] [-m METHOD]`, `export --pure ID` and `import FILE` are OpenCode's. As an ACP agent it answers `initialize`,
 //! `session/new` and `session/prompt`, whose text decides the turn: `wait` ends only on `session/cancel`; `ask` asks for
-//! a permission and says `echo: allowed` or `echo: refused`, or ends cancelled when the answer was a cancel; any other
-//! text is answered `echo: TEXT`.
+//! a permission and says `echo: allowed` or `echo: refused`, or ends cancelled when the answer was a cancel;
+//! `updates: [..]` sends the listed `session/update`s and ends normally; any other text is answered `echo: TEXT`.
 //!
 //! Grok's `login` prints the recorded prompts of the device and loopback flows, waits `COQUI_ACP_FAKE_LOGIN_MS`
 //! (1200 by default) and writes `auth.json` in `GROK_HOME`. `models` with `XAI_API_KEY` set accepts any key but
@@ -784,6 +784,18 @@ fn agent() -> ! {
                                 prompt: id,
                                 session: session.to_owned(),
                             },
+                        );
+                    }
+                    // The turn sends the updates the prompt lists, as a JSON array, and ends normally.
+                    script if script.starts_with("updates: ") => {
+                        let updates: Vec<Value> =
+                            serde_json::from_str(&script["updates: ".len()..]).expect("updates");
+                        for update in updates {
+                            emit(&json!({"jsonrpc": "2.0", "method": "session/update",
+                                "params": {"sessionId": session, "update": update}}));
+                        }
+                        emit(
+                            &json!({"jsonrpc": "2.0", "id": id, "result": {"stopReason": "end_turn"}}),
                         );
                     }
                     _ => {

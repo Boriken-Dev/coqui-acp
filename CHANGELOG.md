@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A prompt's result reports the turn's cost in US dollars (`usage.cost`) when the agent said it, Claude Code included when its
   result has no per-model totals.
 - Session option values can carry `_meta`. Claude Code's model choices include the model id each alias resolves to.
+- `coqui-acp-harness`: `antigravity::limit_notice` reads `agy`'s notice of a used-up allowance, and the `antigravity`
+  harness answers a turn whose last message is that notice as refused by the limit (`stopReason: "refusal"` with a
+  `LimitHit`), where `agy` ends it normally. A reply that quotes the sentence stays a reply.
+  `StdioDef` has a new field for this, `limit_notice`, which a harness defined outside the crate sets to `None`.
 - `bindings/dart/coqui_acp_chat`: `package:coqui_acp_chat/accounts.dart`, adding an account and signing in again with no Flutter: the account providers, kinds and sign-in
   methods a host names (`AccountProviderInfo`, `AccountKindInfo`, `LoginMethodInfo`, `AccountCatalog`), one sign-in as state a screen watches and picks up after a dropped
   connection (`SignIn`, `SignInPage`, `SignInAsk`, `SignInFormAsk`, and `UnsealedSignInAsk` for secrets the far side seals

@@ -9,6 +9,8 @@ pub mod access;
 #[cfg_attr(docsrs, doc(cfg(feature = "kind")))]
 pub mod account;
 pub mod acp;
+#[cfg(any(feature = "antigravity", feature = "kind"))]
+mod agy_limit;
 #[cfg(feature = "antigravity")]
 #[cfg_attr(docsrs, doc(cfg(feature = "antigravity")))]
 pub mod antigravity;

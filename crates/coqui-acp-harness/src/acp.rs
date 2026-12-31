@@ -35,8 +35,10 @@ pub fn updates_of(events: &[crate::event::Event], version: u8) -> Vec<serde_json
         .collect()
 }
 pub use usage::UsageTracker;
-#[cfg(feature = "antigravity")]
+#[cfg(any(feature = "antigravity", feature = "kind"))]
 pub(crate) use usage::now;
+#[cfg(feature = "kind")]
+pub(crate) use usage::stamp;
 
 /// `path` when it is absolute by this platform's rules: a drive or UNC path on Windows, `/…` elsewhere. `what` names it
 /// in the refusal.

@@ -1,7 +1,8 @@
 //! One ACP connection to an agent that speaks ACP on its own standard input and output: the host's messages go to the
 //! program a line each, the program's lines come back as messages, and the provider answers for itself only what it
 //! must (a message that is not a request, the working roots). When the harness takes a model after opening a session,
-//! the relay holds the opening answer while the agent selects it.
+//! the relay holds the opening answer while the agent selects it. When the harness says a used-up allowance only in
+//! words, the turn that ends with that notice is answered as refused by the limit.
 //!
 //! The connection ends the way the kind says: the host's `close` cancels the turns still out, waits for their answers,
 //! ends the program, takes a last look at the account's login file, lets go of the spawner and the keeper, and only then
@@ -29,8 +30,9 @@ use coqui_acp_api::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::SessionIds;
 use super::replay::{Mapping, Replays};
+use super::said::LastMessage;
+use super::{LimitNotice, SessionIds};
 use crate::account::Hold;
 use crate::provider::track;
 
@@ -59,6 +61,16 @@ pub(crate) struct Params {
     pub session_ids: Option<SessionIds>,
     /// The model to select after each session is opened, if advertised by the program.
     pub model: Option<String>,
+    /// Reads a turn's last message as an allowance used up, when the program says it only so.
+    pub limit_notice: Option<LimitNotice>,
+}
+
+/// A prompt the program has not answered.
+struct Turn {
+    id: Value,
+    /// The session as the program names it.
+    session: String,
+    last: LastMessage,
 }
 
 /// An open as the agent sees it, after any session id or replay translation.
@@ -205,8 +217,8 @@ struct State {
     status: Option<(u32, String)>,
     /// The program's output is over.
     child_done: bool,
-    /// Prompts the program has not answered, by request id, with their session.
-    pending: BTreeMap<String, (Value, String)>,
+    /// Prompts the program has not answered, by request id.
+    pending: BTreeMap<String, Turn>,
     /// Requests the host sent whose answers the sink has not taken.
     in_flight: usize,
     /// Requests sent by the host, tracked for model selection and to keep the relay's own request ids distinct.
@@ -230,6 +242,7 @@ struct Shared {
     /// The sessions of this connection opened from an import, and their ids.
     mapping: Mutex<Mapping>,
     model: Option<String>,
+    limit_notice: Option<LimitNotice>,
 }
 
 impl Shared {
@@ -333,6 +346,43 @@ impl Shared {
         let change = self.lock().model_changes.remove(&key);
         self.changed.notify_all();
         change.map(|change| change.answer)
+    }
+
+    /// Keeps what each turn out says last, from a message of the program before its session id is translated.
+    fn hear(&self, value: &Value) {
+        if self.limit_notice.is_none()
+            || value.get("method").and_then(Value::as_str) != Some("session/update")
+        {
+            return;
+        }
+        let (Some(session), Some(update)) = (
+            value.pointer("/params/sessionId").and_then(Value::as_str),
+            value.pointer("/params/update"),
+        ) else {
+            return;
+        };
+        for turn in self.lock().pending.values_mut() {
+            if turn.session == session {
+                turn.last.take(update);
+            }
+        }
+    }
+
+    /// Takes the turn `value` answers off those still out, and rewrites the answer of one a limit refused; says whether
+    /// it did.
+    fn answered(&self, state: &mut State, value: &mut Value) -> bool {
+        let id = value
+            .as_object()
+            .filter(|object| !object.contains_key("method"))
+            .and_then(|object| object.get("id"))
+            .map(Value::to_string);
+        match (
+            id.and_then(|id| state.pending.remove(&id)),
+            self.limit_notice,
+        ) {
+            (Some(turn), Some(notice)) => turn.last.limited(value, notice),
+            _ => false,
+        }
     }
 
     /// Resolves any relay-owned answer and translates session ids before exposing a message to the host.
@@ -567,7 +617,12 @@ impl Channel for Link {
                     state.in_flight += 1;
                 }
                 if let Some((key, id, session)) = prompt {
-                    state.pending.insert(key, (id, session));
+                    let turn = Turn {
+                        id,
+                        session,
+                        last: LastMessage::default(),
+                    };
+                    state.pending.insert(key, turn);
                 }
                 if let Some(id) = &model_request {
                     state
@@ -630,21 +685,17 @@ fn read_output(shared: &Shared) {
             let Ok(value) = serde_json::from_slice::<Value>(line) else {
                 continue;
             };
-            let Some((value, changed)) = shared.output(value) else {
+            shared.hear(&value);
+            let Some((mut value, changed)) = shared.output(value) else {
                 continue;
             };
-            let line = if changed {
+            let mut state = shared.lock();
+            let limited = shared.answered(&mut state, &mut value);
+            let line = if changed || limited {
                 value.to_string().into_bytes()
             } else {
                 line.to_vec()
             };
-            let mut state = shared.lock();
-            if let Some(object) = value.as_object()
-                && !object.contains_key("method")
-                && let Some(id) = object.get("id")
-            {
-                state.pending.remove(&id.to_string());
-            }
             while state.outbound.len() >= BACKLOG && !state.dead && !state.ended {
                 state = shared
                     .changed
@@ -721,13 +772,13 @@ fn deliver(mut sink: Object<dyn ChannelSink>, shared: &Shared, ending: Ending) {
                     match cancel_by {
                         None => {
                             break Step::Cancel(
-                                state.pending.values().map(|(_, s)| s.clone()).collect(),
+                                state.pending.values().map(|t| t.session.clone()).collect(),
                             );
                         }
                         Some(by) => {
                             let now = Instant::now();
                             if now >= by {
-                                let ids = state.pending.values().map(|(id, _)| id.clone());
+                                let ids = state.pending.values().map(|turn| turn.id.clone());
                                 let synthesized = ids
                                     .map(|id| json!({"jsonrpc": "2.0", "id": id, "result": {"stopReason": "cancelled"}}))
                                     .collect();
@@ -855,6 +906,7 @@ pub(crate) fn open(params: Params) -> Result<Object<dyn Channel>, ProviderError>
         replays,
         session_ids,
         model,
+        limit_notice,
     } = params;
     let process = match spawner.spawn(spec) {
         Ok(process) => Arc::new(process),
@@ -876,6 +928,7 @@ pub(crate) fn open(params: Params) -> Result<Object<dyn Channel>, ProviderError>
         replays,
         mapping: Mutex::new(session_ids.map_or_else(Mapping::default, Mapping::keeping)),
         model,
+        limit_notice,
     });
     let ending = Ending { spawner, hold };
     let started = (|| {

@@ -305,6 +305,7 @@ pub static STDIO: StdioDef = StdioDef {
     signed_in,
     // `grok agent -m MODEL stdio`: the option belongs to `agent`, which `stdio` follows.
     model: Some(ModelSelection::Flag(ModelFlag { at: 1, flag: "-m" })),
+    limit_notice: None,
     accounts_description: "Signs in to Grok, renews and watches its logins, and says its accounts report no plan usage.",
     logins,
     sign_in: Some(sign_in),

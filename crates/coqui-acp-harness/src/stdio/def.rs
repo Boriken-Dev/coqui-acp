@@ -7,7 +7,7 @@ use core::time::Duration;
 
 use coqui_acp_api::guatiao::library::{Object, ProviderError};
 use coqui_acp_api::{
-    Environment, ExportPage, ImportReport, LoginMethodInfo, LoginOutcome, LoginPrompter,
+    Environment, ExportPage, ImportReport, LimitHit, LoginMethodInfo, LoginOutcome, LoginPrompter,
     LoginRequest, ProcessSpawner, SessionExport, SessionImport, SignedInCheck,
 };
 
@@ -75,6 +75,9 @@ pub fn no_logins() -> Vec<LoginMethodInfo> {
     Vec::new()
 }
 
+/// Reads a turn's last message as an allowance used up, for a harness that ends such a turn normally.
+pub type LimitNotice = fn(&str) -> Option<LimitHit>;
+
 /// A harness the stdio provider runs: how it takes an account ([`HarnessDef`]) and what its account provider and its
 /// sessions do beyond that.
 #[derive(Debug)]
@@ -91,6 +94,9 @@ pub struct StdioDef {
     pub signed_in: LoginCheck,
     /// How it takes a model when a start names one; `None` ignores it.
     pub model: Option<ModelSelection>,
+    /// Its notice of a used-up allowance, when it says one only in words. A turn whose last message is the notice is
+    /// answered as refused by the limit; `None` passes every answer as it is.
+    pub limit_notice: Option<LimitNotice>,
     /// How it spells the id of a session imported into its store, when it keeps one.
     pub session_ids: Option<SessionIds>,
     /// Writes a session into its store, when it takes one.

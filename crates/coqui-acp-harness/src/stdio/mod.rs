@@ -40,11 +40,12 @@ pub mod login;
 mod macros;
 mod relay;
 mod replay;
+mod said;
 
 pub use account_provider::{StdioAccountSettings, StdioAccounts};
 pub use def::{
-    ExportSession, ImportSession, LoginCheck, ModelFlag, ModelSelection, SessionIds, SignIn,
-    StdioDef, no_logins,
+    ExportSession, ImportSession, LimitNotice, LoginCheck, ModelFlag, ModelSelection, SessionIds,
+    SignIn, StdioDef, no_logins,
 };
 
 use accounts::{Applied, HarnessDef};
@@ -315,6 +316,7 @@ impl AcpHarness for StdioProvider {
             hold,
             replays: Arc::clone(&self.replays),
             session_ids: self.def.session_ids,
+            limit_notice: self.def.limit_notice,
             model: match self.def.model {
                 Some(ModelSelection::AfterNew) => request.model,
                 _ => None,

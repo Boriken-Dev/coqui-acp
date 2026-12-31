@@ -85,6 +85,8 @@ pub static STDIO: StdioDef = StdioDef {
     signed_in,
     // `agy acp` has no launch option for a model; it advertises the models in its `session/new` answer.
     model: Some(crate::stdio::ModelSelection::AfterNew),
+    // `agy acp` ends a turn normally when an allowance is used up, its last message being the notice.
+    limit_notice: Some(crate::agy_limit::limit_notice),
     accounts_description: "Antigravity keeps its own login.",
     logins: alloc::vec::Vec::new,
     sign_in: None,
