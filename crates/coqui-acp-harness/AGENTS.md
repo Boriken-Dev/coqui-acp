@@ -453,7 +453,7 @@ Unverified (from the program's code and strings, never seen answered): the reque
 pub fn limit_notice(said: &str) -> Option<LimitHit>;   // `said`: the last message of an `agy` turn
 ```
 
-`Some` when the message is the notice and nothing else, so a reply that quotes or discusses the sentence stays a reply. The notices: `Individual quota reached.` (then optionally `Please upgrade your subscription to increase your limits.` and `Resets in 3h38m15s.`), and `<length> ... usage limit reached.` where the length is `<n>-hour` or `Weekly` (then optionally `Switch to ... or wait for your limit to reset.` and the reset), each optionally after `⚠`. The hit is inferred: `text` is the sentence, `retry_after` the notice's length, `kind` `usage_quota`, `observed_at` 0 for the caller to stamp. The stdio provider applies it to `AntigravityProvider`'s turns ("Stdio provider" above).
+`Some` when the message is the notice and nothing else, so a reply that quotes or discusses the sentence stays a reply. A notice is known by its form, on one line and optionally after `⚠`: what is used up in one to four words and `quota reached.` or `usage limit reached.` (`Individual quota reached.`, `Third-party quota reached.`, `5-hour third-party usage limit reached.`), then optionally sentences that begin with `Please ` or `Switch to `, then optionally `Resets in 3h38m15s.` The hit is inferred: `text` is the sentence, `retry_after` the notice's length, `kind` `usage_quota`, `observed_at` 0 for the caller to stamp. The stdio provider applies it to `AntigravityProvider`'s turns ("Stdio provider" above).
 
 ### Models with nothing started (`list_models`)
 

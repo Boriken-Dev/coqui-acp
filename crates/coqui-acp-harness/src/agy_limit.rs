@@ -2,21 +2,22 @@
 
 use coqui_acp_api::usage::{LimitHit, infer_limit};
 
-/// The sentence of a login's quota.
-const QUOTA_REACHED: &str = "Individual quota reached.";
 /// The mark `agy` may put before it.
 const WARNING: char = '\u{26a0}';
-/// What may follow it, before the reset.
-const UPGRADE: &str = "Please upgrade your subscription to increase your limits.";
-/// What the notice of one allowance says of it: `5-hour third-party usage limit reached.`
-const LIMIT_REACHED: &str = "usage limit reached.";
-/// The longest an allowance's name, or what it offers instead, is taken to be, in bytes.
-const ALLOWANCE_BYTES: usize = 48;
-/// What it may say to do instead, around what it names, before the reset.
-const ADVICE: (&str, &str) = ("Switch to ", " or wait for your limit to reset.");
+/// How its first sentence ends, after what is used up: `Individual quota reached.`, `5-hour third-party usage limit reached.`
+const ENDS: [&str; 2] = ["quota reached.", "usage limit reached."];
+/// How a sentence that says what to do instead begins.
+const ADVICE: [&str; 2] = ["Please ", "Switch to "];
+/// The longest what is used up is taken to be, in bytes and in words.
+const NAME: (usize, usize) = (48, 4);
+/// Words that begin a sentence somebody wrote about a limit, and none of `agy`'s.
+const TOLD: [&str; 6] = ["the", "your", "my", "our", "its", "this"];
 
 /// Reads the last message of an `agy` turn as an allowance used up: `Some` when the message is `agy`'s notice and nothing
 /// else, so a reply that quotes or discusses the sentence stays a reply.
+///
+/// The notice is known by its form, since its words differ by allowance and by release: what is used up and that it is
+/// reached, what to do instead, and when it resets, the last two when it says them.
 ///
 /// The hit is inferred, as [`infer_limit`] makes it: `text` is the sentence matched, `retry_after` the length of
 /// `Resets in ...` when the notice says one, and `observed_at` 0 for the caller to stamp.
@@ -27,14 +28,19 @@ pub fn limit_notice(said: &str) -> Option<LimitHit> {
     let said = said.strip_prefix(WARNING).map_or(said, |said| {
         said.trim_start_matches('\u{fe0f}').trim_start()
     });
-    let (words, rest) = match said.strip_prefix(QUOTA_REACHED) {
-        Some(rest) => {
-            let rest = rest.trim_start();
-            (QUOTA_REACHED, rest.strip_prefix(UPGRADE).unwrap_or(rest))
-        }
-        None => (LIMIT_REACHED, after_allowance(said)?),
-    };
-    let rest = rest.trim_start();
+    let (words, name, mut rest) = ENDS.iter().find_map(|words| {
+        said.split_once(words)
+            .map(|(name, rest)| (*words, name, rest.trim_start()))
+    })?;
+    if said.contains('\n') || !is_name(name) {
+        return None;
+    }
+    while ADVICE.iter().any(|begins| rest.starts_with(begins)) {
+        rest = rest
+            .split_once('.')
+            .map_or("", |(_, rest)| rest)
+            .trim_start();
+    }
     let length = |text: &str| {
         !text.is_empty()
             && text
@@ -52,27 +58,19 @@ pub fn limit_notice(said: &str) -> Option<LimitHit> {
     infer_limit(said, &[words])
 }
 
-/// What follows the sentence that one of the login's allowances is used up, and the model it offers instead: the sentence
-/// begins with the allowance's length, so a reply that reports it (`The run ended: ...`) does not begin so.
-fn after_allowance(said: &str) -> Option<&str> {
-    let (allowance, rest) = said.split_once(LIMIT_REACHED)?;
-    // One of a length: `5-hour`, `Weekly`, then the models it is of.
-    let named = allowance.len() <= ALLOWANCE_BYTES
-        && allowance.ends_with(' ')
-        && !allowance.contains(['.', ':', '\n', '`', '"'])
-        && allowance.split(' ').next().is_some_and(|length| {
-            length.ends_with("-hour") || length.eq_ignore_ascii_case("weekly")
-        });
-    if !named {
-        return None;
-    }
-    let rest = rest.trim_start();
-    Some(
-        rest.strip_prefix(ADVICE.0)
-            .and_then(|rest| rest.split_once(ADVICE.1))
-            .filter(|(models, _)| models.len() <= ALLOWANCE_BYTES && !models.contains('\n'))
-            .map_or(rest, |(_, rest)| rest),
-    )
+/// Whether `name` is what `agy` calls an allowance: `Individual `, `Third-party `, `5-hour third-party `.
+fn is_name(name: &str) -> bool {
+    let words: Vec<&str> = name.split_whitespace().collect();
+    name.len() <= NAME.0
+        && name.ends_with(' ')
+        && (1..=NAME.1).contains(&words.len())
+        && !TOLD.iter().any(|told| words[0].eq_ignore_ascii_case(told))
+        && words.iter().all(|word| {
+            !word.ends_with('.')
+                && word
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || matches!(c, '-' | '.'))
+        })
 }
 
 #[cfg(test)]
@@ -101,6 +99,9 @@ mod tests {
             "\u{26a0}\u{fe0f} Individual quota reached.",
             "\u{26a0} 5-hour third-party usage limit reached. Switch to Gemini models or wait for your limit to reset. Resets in 4h48m41s.",
             "Weekly Gemini usage limit reached. Resets in 4d2h.",
+            "\n\u{26a0} Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 162h36m48s.\n",
+            "Claude Opus 5.5 quota reached. Resets in 3h.",
+            "Weekly third-party quota reached. Switch to Gemini models or wait for your limit to reset.",
         ] {
             assert!(limit_notice(said).is_some(), "{said}");
         }
@@ -112,6 +113,10 @@ mod tests {
             "Individual quota reached. Resets in 3h38m15s. I added a test for that line.",
             "Individual quota reached. Resets in a while.",
             "The run ended: 5-hour third-party usage limit reached. Resets in 4h48m41s.",
+            "Done. Individual quota reached. Resets in 3h.",
+            "The third-party quota reached. Resets in 3h.",
+            "Third-party quota reached. Please switch to Gemini models. I did, and the tests pass.",
+            "Third-party quota reached.\nI went on with Gemini.",
             "Your 5-hour third-party usage limit reached. Resets in 4h48m41s.",
             "5-hour third-party usage limit reached. Switch to Gemini models or wait for your limit to reset. I went on with Gemini.",
         ] {

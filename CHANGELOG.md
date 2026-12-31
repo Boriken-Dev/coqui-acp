@@ -192,6 +192,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `coqui-acp-harness`: `antigravity::limit_notice` knows `agy`'s notice by its form, so `Third-party quota reached.` and the like end a turn as
+  limited too, where the turn was taken as finished.
 - `bindings/dart/coqui_acp_chat_ui`: copying across messages preserves indentation on the first line of a code block.
 - `bindings/dart/coqui_acp_chat`: a conversation opened again while its turn still runs, as by a window joining a shared
   session, keeps its waiting and running tools as they are instead of showing them stopped. That needs a replay that says
