@@ -161,6 +161,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `coqui-acp-claude`: a model chosen by the id its alias stands for (`claude-sonnet-5-6`) is offered the efforts of that model.
 - `coqui-acp-harness`: Antigravity's quota is read again under a host that gives the readers its own HTTP client. The
   `User-Agent` is set on each request, not left to the client's configuration; a client that did not carry it went out as
   the HTTP library's own, which the service answers 403.

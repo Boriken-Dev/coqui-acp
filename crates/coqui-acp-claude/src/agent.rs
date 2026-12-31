@@ -465,9 +465,15 @@ fn offered_for(launch: &ClaudeLaunch) -> Vec<Mode> {
 impl State {
     /// The efforts Claude Code lists for `model`: none for a model that lists none or that it did not list.
     fn efforts(&self, model: &str) -> Vec<String> {
+        // A model may be chosen by the id its alias stands for.
         self.models
             .iter()
             .find(|known| known.id == model)
+            .or_else(|| {
+                self.models
+                    .iter()
+                    .find(|known| known.resolved.as_deref() == Some(model))
+            })
             .map(|known| known.efforts.clone())
             .unwrap_or_default()
     }
@@ -642,6 +648,19 @@ mod tests {
         state.chosen.lock().unwrap().0 = "unlisted".into();
         assert_eq!(effort_values(&state), [DEFAULT]);
         state.chosen.lock().unwrap().0 = "thinker".into();
+        assert_eq!(effort_values(&state), [DEFAULT, "low", "high"]);
+    }
+
+    #[test]
+    fn a_model_chosen_by_the_id_its_alias_stands_for_is_offered_its_efforts() {
+        let mut thinker = model("thinker", &["low", "high"]);
+        thinker.resolved = Some("acme-thinker-2".into());
+        let state = State {
+            models: vec![model("plain", &[]), thinker],
+            chosen: Mutex::new(("acme-thinker-2".into(), DEFAULT.into())),
+            mode: Mutex::new(Current::None),
+            offered: Vec::new(),
+        };
         assert_eq!(effort_values(&state), [DEFAULT, "low", "high"]);
     }
 }
