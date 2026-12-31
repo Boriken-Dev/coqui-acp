@@ -722,6 +722,36 @@ void main() {
 
   group('a conversation opened again', () {
     test(
+      'joined while its turn runs leaves the tool it waits on open until the turn ends',
+      () async {
+        final (:store, :session, :agent) = started();
+        await session.reopen(() async {
+          feed(session, state('running'));
+          feed(session, {
+            'sessionUpdate': 'tool_call',
+            'toolCallId': 'w1',
+            'title': 'Edit a.txt',
+            'kind': 'edit',
+            'status': 'pending',
+          });
+          feed(session, {
+            'sessionUpdate': 'tool_call',
+            'toolCallId': 'w2',
+            'title': 'Run tests',
+            'kind': 'execute',
+            'status': 'in_progress',
+          });
+          feed(session, state('requires_action'));
+          return AcpOpenedSession('s1', {}, replayed: true);
+        });
+        ToolStatus of(String id) => session.toolEntries[id]!.tool!.status;
+        expect(session.currentTurn, isNotNull);
+        expect((of('w1'), of('w2')), (ToolStatus.pending, ToolStatus.running));
+        store.dispose();
+      },
+    );
+
+    test(
       'shows a tool its earlier run left waiting or running as stopped, one that finished as done, and says nothing is news',
       () async {
         final (:store, :session, :agent) = started();

@@ -175,6 +175,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `bindings/dart/coqui_acp_chat`: a conversation opened again while its turn still runs, as by a window joining a shared
+  session, keeps its waiting and running tools as they are instead of showing them stopped. That needs a replay that says
+  the turn runs (`state_update` of ACP version 2).
 - `coqui-acp-claude`: a model chosen by the id its alias stands for (`claude-sonnet-5-6`) is offered the efforts of that model.
 - `coqui-acp-harness`: Antigravity's quota is read again under a host that gives the readers its own HTTP client. The
   `User-Agent` is set on each request, not left to the client's configuration; a client that did not carry it went out as

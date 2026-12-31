@@ -1019,8 +1019,9 @@ class ChatSession extends ChatNotifier {
 
   /// Opens this conversation again through [open], which asks the agent to send it. When the agent sends the conversation, it
   /// replaces what is held, so nothing is there twice; when it only resumes, what is held stays. What arrives while it does is
-  /// history, not news, and a tool line its earlier run left waiting or running is marked stopped, since that run ended with its
-  /// process. The mode the conversation was left in ([keptMode], [keptBypass]) is put back before anything is sent.
+  /// history, not news. Unless what was sent leaves a turn running ([currentTurn]), a tool line left waiting or running is
+  /// marked stopped, since its run ended with its process. The mode the conversation was left in ([keptMode], [keptBypass]) is
+  /// put back before anything is sent.
   Future<AcpOpenedSession> reopen(
     Future<AcpOpenedSession> Function() open, {
     String? keptMode,
@@ -1094,8 +1095,11 @@ class ChatSession extends ChatNotifier {
       }
       if (!opened.replayed) restore();
       applyOpened(opened);
-      for (final entry in _toolEntries.values) {
-        entry.tool?.stop();
+      // A turn the agent says is still running (someone joined it) has its tools running too.
+      if (currentTurn == null) {
+        for (final entry in _toolEntries.values) {
+          entry.tool?.stop();
+        }
       }
       if (!opened.replayed) {
         _note('The agent resumed this without sending what was said before.');
