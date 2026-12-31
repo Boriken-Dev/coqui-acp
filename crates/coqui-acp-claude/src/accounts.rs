@@ -18,14 +18,14 @@ use coqui_acp_api::standard::{ANTHROPIC_API, CLAUDE_CODE};
 use coqui_acp_api::{
     AUTH, Accepted, AcceptedSlot, AccountCatalog, AccountGrant, AccountKeeper, AccountKindInfo,
     AccountOffer, AccountRef, Credentials, EndpointSlot, HARNESS_LOGIN, LoginMethodInfo, MODEL_API,
-    OPEN_URL, PASTE_CODE, PROXY, SERVICE,
+    OPEN_URL, PASTE_CODE, PROXY, SERVICE, SessionCopy, TakesRenewed,
 };
 use coqui_acp_harness::account::{
     Accounts, Files, Hold, Watched, harness_catalog, kind_info, method_info, provide_standards,
     provider_offer, rfc3339_ms, same_name, sole_credential, takes_no_settings, typed_method,
 };
 use coqui_acp_harness::provider::{Address, own_kind, resolve, schema_of, settings_as};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// The kind of a login made by `claude auth login --claudeai`, kept in `.credentials.json`.
 pub const LOGIN: &str = "claude-login";
@@ -228,6 +228,9 @@ fn login(id: &str, title: &str, description: &str, auth: &str) -> AccountKindInf
     kind.rotates = true;
     kind.state_dir = true;
     kind.renews = true;
+    // Claude Code 2.1.358 reads the file again before a request once its modification time changed. Only a
+    // subscription's file was run.
+    kind.takes_renewed = (id == LOGIN).then_some(TakesRenewed::ReadsFile);
     kind.notices =
         vec!["the login is kept in a file that what the agent runs can read".to_string()];
     kind
@@ -252,6 +255,8 @@ fn environment(
             .push(EndpointSlot::new(AUTH).default_url(API));
     }
     kind.history_portable = true;
+    // A variable of a running program cannot be replaced from outside it.
+    kind.takes_renewed = Some(TakesRenewed::NextStart);
     kind.key = matches!(id, API_KEY | AUTH_TOKEN);
     kind.notices = vec![
         "the credential is in the environment of every program the agent runs".to_string(),
@@ -451,6 +456,50 @@ pub(crate) fn expires_ms(text: &str) -> Option<i64> {
         .get("claudeAiOauth")?
         .get("expiresAt")?
         .as_i64()
+}
+
+/// A session's copy of the login `grant` carries, for the kinds run that way on Claude Code 2.1.358: a subscription
+/// login's file without what renews it, and a long-lived token as it is, since nothing renews one.
+///
+/// # Errors
+///
+/// `BAD_VALUE` for a missing credential, `GONE` for a login with no access token, `UNSUPPORTED` for another kind.
+pub(crate) fn session_copy(grant: &AccountGrant) -> Result<SessionCopy, ProviderError> {
+    let key = match grant.kind.as_str() {
+        LOGIN => FILE_KEY,
+        OAUTH_TOKEN => "token",
+        _ => return Err(ProviderError::unsupported("not for this kind")),
+    };
+    let text = sole_credential(grant.credentials.expose(), key)
+        .ok_or_else(|| ProviderError::bad_value("the account's credential is missing"))?;
+    if grant.kind == OAUTH_TOKEN {
+        return Ok(SessionCopy::new(Credentials::from_iter([(
+            key.to_string(),
+            text.to_string(),
+        )])));
+    }
+    let file = session_file(text).ok_or_else(|| {
+        ProviderError::new(Status::GUATIAO_ERR_GONE, "the login holds no access token")
+    })?;
+    let ends = expires(&file);
+    let mut copy = SessionCopy::new(Credentials::from_iter([(key.to_string(), file)]));
+    copy.expires_at = ends;
+    Ok(copy)
+}
+
+/// The `.credentials.json` of a session: the login's `claudeAiOauth` without its `refresh*` members, and nothing else
+/// of the file, whose other entries (an MCP server's sign-in) hold renewal tokens of their own.
+fn session_file(text: &str) -> Option<String> {
+    let mut file = serde_json::from_str::<Value>(text).ok()?;
+    let Value::Object(mut login) = file.get_mut("claudeAiOauth")?.take() else {
+        return None;
+    };
+    login
+        .get("accessToken")?
+        .as_str()
+        .filter(|token| !token.is_empty())?;
+    login.retain(|name, _| !name.starts_with("refresh"));
+    Some(json!({ "claudeAiOauth": login }).to_string())
 }
 
 /// Why a reference to an account is not one the provider takes: `BAD_VALUE` for an id, kind or settings it refuses.

@@ -21,8 +21,8 @@ use coqui_acp_api::{
     AccountGrant, AccountKeeper, AccountModelsQuery, AccountOffer, AccountProvider,
     AccountProviderInfo, AccountRef, AccountUsage, AccountUsageQuery, AccountWatch, Credentials,
     HARNESS_LOGIN, LoginOutcome, LoginPrompter, LoginRequest, ModelInfo, ModelListing,
-    ProcessSpawner, RenewReport, RenewRequest, SignedInCheck, SignedInQuery, UnknownKind,
-    WatchRequest,
+    ProcessSpawner, RenewReport, RenewRequest, SessionCopy, SessionCopyRequest, SignedInCheck,
+    SignedInQuery, UnknownKind, WatchRequest,
 };
 use coqui_acp_harness::ThroughSpawner;
 use coqui_acp_harness::account::{Accounts, Files, Watching};
@@ -382,6 +382,11 @@ impl AccountProvider for ClaudeAccounts {
             &request,
             spawner,
         )
+    }
+
+    fn session_copy(&self, request: SessionCopyRequest) -> Result<SessionCopy, ProviderError> {
+        accounts::own(&request.account)?;
+        accounts::session_copy(&request.account)
     }
 
     fn watch(

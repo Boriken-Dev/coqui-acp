@@ -10,6 +10,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -20,10 +21,16 @@ use coqui_acp_api::guatiao::{Map, Value};
 use coqui_acp_api::{
     AccountGrant, AccountKeeper, AccountLoss, AccountModelsQuery, AccountProvider, AccountRef,
     AccountRenewal, AccountUsageQuery, Credentials, HARNESS_LOGIN, LoginAnswer, LoginForm,
-    LoginPrompter, LoginRequest, OpenUrl, ProcessSpawner, RenewRequest, WatchRequest,
+    LoginPrompter, LoginRequest, OpenUrl, ProcessSpawner, RenewRequest, SessionCopyRequest,
+    TakesRenewed, WatchRequest,
 };
-use coqui_acp_claude::{AccountSettings, ClaudeAccounts};
+use coqui_acp_claude::harness::event::{Content, Event};
+use coqui_acp_claude::{
+    AccountSettings, ClaudeAccounts, ClaudeLaunch, ClaudeSession, ClaudeSettings, PlainSpawn,
+    accounts,
+};
 use coqui_acp_harness::LocalSpawner;
+use coqui_acp_harness::account::{Accounts, Files};
 
 const CANARY: &str = "sk-canary-7f3a91c04b";
 
@@ -1840,4 +1847,148 @@ fn an_accounts_own_list_with_no_model_is_a_failed_listing_that_says_why() {
     ]);
     let listing = confirmed_listing("own-then-empty", &endpoint);
     assert!(listing.known && listing.models.len() == 1, "{listing:?}");
+}
+
+/// A kept subscription login as Claude Code writes it, with an MCP server's sign-in beside it. Every token that renews
+/// something holds the canary.
+fn kept_login() -> String {
+    format!(
+        r#"{{"claudeAiOauth":{{"accessToken":"stand-in-access-1","refreshToken":"{CANARY}","refreshTokenExpiresAt":4102531200000,"expiresAt":4102444800000,"scopes":["user:inference"],"subscriptionType":"max"}},"mcpOAuth":{{"server":{{"refreshToken":"{CANARY}"}}}}}}"#
+    )
+}
+
+#[test]
+fn a_session_copy_of_a_login_keeps_its_access_token_and_nothing_that_renews_it() {
+    let grant = login_grant(Path::new("kept"), &kept_login());
+    let copy = provider()
+        .session_copy(SessionCopyRequest::new(grant))
+        .expect("copied");
+    let credentials = copy.credentials.expose();
+    assert_eq!(credentials.keys().collect::<Vec<_>>(), ["credentials_file"]);
+    let file: serde_json::Value =
+        serde_json::from_str(credentials.get("credentials_file").expect("the file")).expect("JSON");
+    assert_eq!(
+        file,
+        serde_json::json!({"claudeAiOauth": {
+            "accessToken": "stand-in-access-1",
+            "expiresAt": 4_102_444_800_000_u64,
+            "scopes": ["user:inference"],
+            "subscriptionType": "max",
+        }})
+    );
+    assert!(
+        copy.expires_at
+            .is_some_and(|at| at.starts_with("2100-01-01T00:00:00"))
+    );
+}
+
+#[test]
+fn a_session_copy_of_a_long_lived_token_is_the_token() {
+    let grant = AccountGrant::new("acct", "claude-oauth-token")
+        .credentials(credentials_of(&[("token", CANARY)]));
+    let copy = provider()
+        .session_copy(SessionCopyRequest::new(grant))
+        .expect("copied");
+    let credentials = copy.credentials.expose();
+    assert_eq!(credentials.keys().collect::<Vec<_>>(), ["token"]);
+    assert_eq!(credentials.get("token"), Some(CANARY));
+    assert!(copy.expires_at.is_none());
+}
+
+#[test]
+fn a_kind_not_run_and_a_login_with_no_access_token_have_no_session_copy() {
+    let refused = |grant: AccountGrant| {
+        let error = provider()
+            .session_copy(SessionCopyRequest::new(grant))
+            .expect_err("refused");
+        assert!(!error.message().contains(CANARY), "{}", error.message());
+        error.status
+    };
+    let console = AccountGrant::new("acct", "claude-console")
+        .credentials(credentials_of(&[("credentials_file", &kept_login())]));
+    assert_eq!(refused(console), Status::GUATIAO_ERR_UNSUPPORTED);
+    for kind in ["anthropic-api-key", "anthropic-auth-token", "harness-login"] {
+        let grant = AccountGrant::new("acct", kind);
+        assert_eq!(refused(grant), Status::GUATIAO_ERR_BAD_VALUE, "{kind}");
+    }
+    let empty = AccountGrant::new("acct", "claude-login");
+    assert_eq!(refused(empty), Status::GUATIAO_ERR_BAD_VALUE);
+    let ended = login_text("", CANARY, 0);
+    assert_eq!(
+        refused(login_grant(Path::new("kept"), &ended)),
+        Status::GUATIAO_ERR_GONE
+    );
+}
+
+/// The copy crosses the library's boundary, a start on it places the copy and nothing else, and the stand-in answers.
+#[test]
+fn claude_runs_on_a_session_copy_made_by_the_loaded_library() {
+    let mut registry = Registry::new("coqui-acp-claude-tests", "1.0");
+    registry.load_file(&library()).expect("the library loads");
+    let offered = registry
+        .offer::<dyn AccountProvider>("claude_accounts")
+        .expect("the library offers it")
+        .expect("its table is this crate's kind")
+        .instantiate(&Value::from(Map::new()))
+        .expect("the settings fit");
+    let kept = login_grant(Path::new("kept"), &kept_login());
+    let copy = offered
+        .session_copy(SessionCopyRequest::new(kept))
+        .expect("copied");
+
+    let dir = scratch("session-copy");
+    let grant = AccountGrant::new("acct", "claude-login")
+        .credentials(copy.credentials.expose().clone())
+        .state_dir(dir.to_string_lossy());
+    let files = Files::new(Arc::new(spawner(&dir)));
+    let mut launch = ClaudeLaunch::new(&dir);
+    launch.executable = fake().into();
+    let hold = accounts::apply(&grant, &mut launch, &files)
+        .expect("applied")
+        .hold(&Arc::new(Accounts::new()), &files)
+        .expect("placed")
+        .expect("a login is held");
+    let placed = std::fs::read_to_string(dir.join(".credentials.json")).expect("the copy");
+    assert!(!placed.contains(CANARY) && !placed.contains("refresh"));
+
+    let (sender, events) = mpsc::channel();
+    let session = ClaudeSession::start(&launch, &PlainSpawn, ClaudeSettings::new(), move |event| {
+        sender.send(event).is_ok()
+    })
+    .expect("started");
+    session
+        .prompt(&[Content::Text("on a copy".into())])
+        .expect("sent");
+    let mut said = String::new();
+    loop {
+        match events
+            .recv_timeout(Duration::from_secs(20))
+            .expect("the turn did not end")
+        {
+            Event::MessageChunk { text, .. } => said.push_str(&text),
+            Event::TurnEnd(_) => break,
+            _ => {}
+        }
+    }
+    assert!(said.contains("on a copy"), "{said}");
+    session.close();
+    hold.finish();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_kinds_say_how_claude_takes_a_renewed_token() {
+    let offer = accounts::offer();
+    let takes = |kind: &str| offer.kind(kind).expect("listed").takes_renewed;
+    assert_eq!(takes("claude-login"), Some(TakesRenewed::ReadsFile));
+    assert_eq!(takes("claude-oauth-token"), Some(TakesRenewed::NextStart));
+    assert_eq!(takes("claude-console"), None);
+    assert_eq!(
+        accounts::catalog()
+            .kind("claude-login")
+            .expect("listed")
+            .takes_renewed,
+        Some(TakesRenewed::ReadsFile),
+        "the harness says the same"
+    );
 }
