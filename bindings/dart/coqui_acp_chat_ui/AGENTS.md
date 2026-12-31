@@ -107,7 +107,7 @@ so a host that passes it as it is has everything drawn again.
   answerHints, host, rememberedBy})`: a "Needs your input" chip, the question made from `title` ("Allow Claude to edit calc.js?"; a title
   that does not open with a verb is "Allow Claude to use Bash?") with `reason` under it, what it would do inline at the card's width:
   every `ToolChange` of `changes`, one under the other, each with its path (one with no patch and no texts is its path alone), else
-  `detail`. With several, or with `changesLeftOut` over 0, a line says how many (`permission-changes`). An oversized comparison says
+  `detail`. A comparison here has no line counting what was added and removed (a tool call's card does). With several, or with `changesLeftOut` over 0, a line says how many (`permission-changes`). An oversized comparison says
   so and shows the proposed text. In both layouts the changes scroll and the answers stay in reach. The card scrolls past a height, says what an "always" answer does, then shows Deny beside a split
   primary: the agent's `allow_always` where it offers one, else its `allow_once`, with every other answer in the menu (once first, the
   refusals for good last). Answers go by the agent's own names. `notes` are lines under the question and `extraAnswers` buttons before the

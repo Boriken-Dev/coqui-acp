@@ -699,7 +699,9 @@ class _PermissionPreviewState extends State<PermissionPreview> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final path in paths)
         Padding(padding: const EdgeInsets.only(bottom: 4), child: SelectableText(showHidden(path), style: mono.copyWith(color: look.muted))),
-      if (!onlyNamed) DiffView.inline(diff: _diff, path: paths.length == 1 ? paths.single : null, wrap: widget.wrap, style: mono),
+      // Without the counts: a phone's card has room for a few lines, and they are to be the change's.
+      if (!onlyNamed)
+        DiffView.inline(diff: _diff, path: paths.length == 1 ? paths.single : null, wrap: widget.wrap, counts: false, style: mono),
       if (_proposed case final text?) ...[
         const SizedBox(height: 4),
         Text(text.isEmpty ? widget.words.emptyProposedText : widget.words.proposedText),

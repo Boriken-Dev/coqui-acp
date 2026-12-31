@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `conversationText(entries, agentName:, terminals:)` on the clipboard.
 - **Breaking**: `conversationText` puts "You" or "Agent" (or `agentName`) before each message, and gives a thought's words, a
   summary, and a tool call's places, output (commands' from `terminals`) and changed lines, where it gave headings and titles.
+- `bindings/dart/coqui_acp_chat_ui`: a permission card's comparison has no line of added and removed counts, so that the changed
+  lines are in view on a phone. A tool call's card keeps it.
 - **A failed turn says why.** Over ACP the error's `message` is the harness's own words (it was `Internal error`, with
   the words in `data.message`), and a `TurnFailure` (`coqui-acp-api`: `message`, the harness's own `name` for the
   error, `kind`, `http_status`, `details`) is beside it under `_meta[FAILURE_META_KEY]`, in `data._meta` (version 1) or

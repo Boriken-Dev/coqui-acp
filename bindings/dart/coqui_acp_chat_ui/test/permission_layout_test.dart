@@ -525,6 +525,17 @@ void main() {
       });
     }
 
+    for (final layout in PermissionLayout.values) {
+      testWidgets('on a phone the first lines of the comparison in view are the change\'s, not the counts, in ${layout.name}', (tester) async {
+        await size(tester, 360, 640);
+        await tester.pumpWidget(app(PermissionCard(agent: 'Claude', title: 'Edit a', changes: [diff], options: all, onChoose: (_) {}, layout: layout)));
+        final view = find.byType(DiffView);
+        final removed = find.descendant(of: view, matching: find.textContaining('return a - b;', findRichText: true));
+        expect(tester.getRect(removed).top - tester.getRect(view).top, lessThan(8), reason: 'nothing is drawn above the change\'s lines');
+        expect(find.descendant(of: view, matching: find.textContaining('added')), findsNothing);
+      });
+    }
+
     testWidgets('the share and the height are the host\'s', (tester) async {
       await size(tester, 600, 900);
       await tester.pumpWidget(app(PermissionCard(
