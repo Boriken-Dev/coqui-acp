@@ -81,7 +81,7 @@ dependencies = [
 [[package]]
 name = "agentic-host"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/agentic-host?rev=ba30127f080e7d485383006c8e34b8603442cd84#ba30127f080e7d485383006c8e34b8603442cd84"
+source = "git+https://github.com/Boriken-Dev/agentic-host?rev=53f2c6f6b266c6c41de8cd73789a5e91ee7116f0#53f2c6f6b266c6c41de8cd73789a5e91ee7116f0"
 dependencies = [
  "guatiao",
 ]
@@ -905,7 +905,7 @@ dependencies = [
 [[package]]
 name = "coqui-db"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-db?rev=624c85197b6120f1a141c1b94e1cee7bece93e73#624c85197b6120f1a141c1b94e1cee7bece93e73"
+source = "git+https://github.com/Boriken-Dev/coqui-db?rev=46d59acbccfd348ece4be2f04513d3b5b640d218#46d59acbccfd348ece4be2f04513d3b5b640d218"
 dependencies = [
  "coqui-builder",
  "futures-core",
@@ -1638,7 +1638,7 @@ dependencies = [
 [[package]]
 name = "guatiao"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=59714ff29dde2e8a1213852ddb50d562cb200518#59714ff29dde2e8a1213852ddb50d562cb200518"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=0f8ef9acf2ef1baa42c2e353cda02d13a5797597#0f8ef9acf2ef1baa42c2e353cda02d13a5797597"
 dependencies = [
  "guatiao-derive",
  "libloading",
@@ -1650,7 +1650,7 @@ dependencies = [
 [[package]]
 name = "guatiao-channel"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=59714ff29dde2e8a1213852ddb50d562cb200518#59714ff29dde2e8a1213852ddb50d562cb200518"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=0f8ef9acf2ef1baa42c2e353cda02d13a5797597#0f8ef9acf2ef1baa42c2e353cda02d13a5797597"
 dependencies = [
  "guatiao",
 ]
@@ -1658,7 +1658,7 @@ dependencies = [
 [[package]]
 name = "guatiao-derive"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=59714ff29dde2e8a1213852ddb50d562cb200518#59714ff29dde2e8a1213852ddb50d562cb200518"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=0f8ef9acf2ef1baa42c2e353cda02d13a5797597#0f8ef9acf2ef1baa42c2e353cda02d13a5797597"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1668,7 +1668,7 @@ dependencies = [
 [[package]]
 name = "guatiao-serde"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=59714ff29dde2e8a1213852ddb50d562cb200518#59714ff29dde2e8a1213852ddb50d562cb200518"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=0f8ef9acf2ef1baa42c2e353cda02d13a5797597#0f8ef9acf2ef1baa42c2e353cda02d13a5797597"
 dependencies = [
  "guatiao",
  "serde",
