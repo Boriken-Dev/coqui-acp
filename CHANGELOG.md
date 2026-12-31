@@ -192,6 +192,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `coqui-acp-harness`: signing in to Grok shows its page again, with the code where it has one. An address at the end of a line was
+  never seen, and current Grok signs in with a browser unless `--device-auth` is given, so the sign-in waited and showed nothing.
 - `coqui-acp-harness`: `antigravity::limit_notice` knows `agy`'s notice by its form, so `Third-party quota reached.` and the like end a turn as
   limited too, where the turn was taken as finished.
 - `bindings/dart/coqui_acp_chat_ui`: copying across messages preserves indentation on the first line of a code block.

@@ -457,7 +457,11 @@ fn login(rest: &[&str]) -> ! {
         eprintln!("GROK_HOME is not set");
         exit(3);
     };
-    if rest.contains(&"--oauth") {
+    // As the real program: the browser unless the device flow is asked for.
+    if !rest
+        .iter()
+        .any(|arg| matches!(*arg, "--device-auth" | "--device-code"))
+    {
         eprintln!("Signing in with Grok...");
         eprintln!("Open this URL to sign in:");
         eprintln!(

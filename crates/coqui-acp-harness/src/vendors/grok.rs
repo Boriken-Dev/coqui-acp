@@ -1,4 +1,4 @@
-//! Grok (`grok agent stdio`), measured on 1.0.77.
+//! Grok (`grok agent stdio`), measured on 1.0.77; the words of its sign-ins read again in 1.0.92.
 //!
 //! `GROK_HOME` places `auth.json`, the sessions and the logs. A sign-in file that the harness cannot refresh is deleted
 //! by it with exit code 0, which the watcher reports as a loss. What is not listed is not measured: the keys inside
@@ -373,7 +373,8 @@ const fn translate(access: Access) -> Translation {
 pub fn logins() -> Vec<LoginMethodInfo> {
     let mut device = LoginMethodInfo::new("device", "Sign in with a code", LOGIN);
     device.description =
-        "`grok login`: open a page on any machine and confirm the code it shows.".to_string();
+        "`grok login --device-auth`: open a page on any machine and confirm the code it shows."
+            .to_string();
     device.steps = vec![OPEN_URL.to_string(), USER_CODE.to_string()];
     device.remote = true;
     let mut browser = LoginMethodInfo::new("browser", "Sign in with a browser", LOGIN);
@@ -412,11 +413,12 @@ impl Seen {
     fn line(&mut self, ctx: &Ctx<'_>, line: &str, device: bool) -> Result<(), ProviderError> {
         let text = line.trim();
         if self.url.is_none()
-            && let Some(url) = address_in(text, SIGN_IN_HOSTS)
+            // The line end was cut off, and `address_in` waits for something after an address.
+            && let Some(url) = address_in(&alloc::format!("{text}\n"), SIGN_IN_HOSTS)
         {
             self.url = Some(url);
         }
-        if text.starts_with("Confirm this code") {
+        if text.starts_with("Confirm this code") || text.starts_with("Then enter this code") {
             self.after_confirm = true;
         } else if self.after_confirm && !text.is_empty() && self.code.is_none() {
             self.code = Some(text.to_string());
@@ -457,7 +459,8 @@ fn browser_or_device(
     device: bool,
 ) -> Result<LoginOutcome, ProviderError> {
     let args: &[&str] = if device {
-        &["login"]
+        // Named: with no flag Grok opens a browser on the machine it runs on.
+        &["login", "--device-auth"]
     } else {
         &["login", "--oauth"]
     };
