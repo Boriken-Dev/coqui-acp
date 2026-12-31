@@ -29,7 +29,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Both Dart chat packages use Caney at `76fc3ec6`, so chat apps share the 2026-12-31 Cabuya link revision. Update both ends of a link together.
+- Both Dart chat packages use Caney at `4e6e8f2b`, so chat apps share the 2026-12-31 Cabuya link revision. Update both ends of a link together.
+- `bindings/dart/coqui_acp_chat_ui`: one selection over the whole conversation. A drag that scrolls, or Ctrl+A, copies the whole range,
+  entries that are not built too, with who said each message ("You", or `ChatTranscript.agentName`, else "Agent") and a blank line
+  between entries. A tool call is copied with its title, places, output and changed lines, a thought and a summary with their words.
+  Inside a selection of the application's the transcript is part of that one; under `SelectionContainer.disabled` it has none, so take
+  such a wrapper away and keep the application's own areas beside the transcript.
+- **Breaking** (`bindings/dart/coqui_acp_chat_ui`): `SelectableTranscript` is gone. Around a list of your own, write caney's
+  `SelectableTextArea(child: CopiedList(count:, textOf:, headOf:, child:))` with a `CopiedBlock.at(at, child:)` for each row
+  (`package:caney/shell.dart`).
+- **Breaking**: `SelectableTranscriptState` and `ChatTranscriptState.selection` are gone. In place of `selection!.copyAll()`, put
+  `conversationText(entries, agentName:, terminals:)` on the clipboard.
+- **Breaking**: `conversationText` puts "You" or "Agent" (or `agentName`) before each message, and gives a thought's words, a
+  summary, and a tool call's places, output (commands' from `terminals`) and changed lines, where it gave headings and titles.
 - **A failed turn says why.** Over ACP the error's `message` is the harness's own words (it was `Internal error`, with
   the words in `data.message`), and a `TurnFailure` (`coqui-acp-api`: `message`, the harness's own `name` for the
   error, `kind`, `http_status`, `details`) is beside it under `_meta[FAILURE_META_KEY]`, in `data._meta` (version 1) or

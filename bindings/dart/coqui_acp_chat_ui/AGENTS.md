@@ -1,7 +1,7 @@
 # coqui_acp_chat_ui: API header
 
 Flutter, `import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';`. Depends on `coqui_acp` and `coqui_acp_chat` (paths `../coqui_acp`,
-`../coqui_acp_chat`: their types are what the widgets draw), `caney` (git `6287f21d`, for Markdown and diffs) and `material_ui` (^1.11.1). An app that names
+`../coqui_acp_chat`: their types are what the widgets draw), `caney` (git `4e6e8f2b`, for Markdown, diffs and selection) and `material_ui` (^1.11.1). An app that names
 caney too names the same commit, or pub finds no versions. Builds for the web (JavaScript and WebAssembly) and desktop; nothing here reads a file, opens a socket or
 touches `dart:io`. Not published; alpha.
 
@@ -30,9 +30,18 @@ modes, a browser panel) enters through a slot, never a fork.
 ## ChatTranscript
 
 `ChatTranscript({entries, terminals, plan, working, renderers, density, controller, narrow, turns, agentName, clock})`: the conversation as a list, one
-selection over all of it (Ctrl+A, Ctrl+C and the menu give the whole text, built or not), the end followed as entries arrive until the
-person scrolls away, a "Jump to latest" button. Its state (`ChatTranscriptState`, by a `GlobalKey`) has `jumpToLatest()`, `following`
-and `selection` (`SelectableTranscriptState.copyAll()`).
+selection over all of it, the end followed as entries arrive until the
+person scrolls away, a "Jump to latest" button. Its state (`ChatTranscriptState`, by a `GlobalKey`) has `jumpToLatest()` and `following`.
+
+- **Selection** is caney's `SelectableTextArea` and `CopiedList` (caney's `lib/src/shell/TEXT.md`, its limits too). A drag, Ctrl+A
+  (⌘A) and the menu reach the whole range, built or not. Where a copy goes beyond one entry, each message has who said it on the line
+  before ("You", or `agentName`, else "Agent"; a turn's folded work is the agent's) and a blank line sets entries apart. The first and
+  the last entry of a drag are copied as drawn; one between them, and every one after Select all, from its data: a message as
+  `plainMarkdown` gives it, a thought and a summary with their words, a tool call, folded or closed too, with its title, places, output
+  and the lines of its changes, the plan with its steps. What a host's `ChatRenderers` draws that the entry's data does not say is
+  copied only where drawn. The working row is never copied.
+- **Inside a selection of the app's** (a `SelectionArea`, a part of caney's shell) the transcript is part of that one. Under
+  `SelectionContainer.disabled` nothing in it can be selected: for a selection of its own, keep the app's areas beside it, not around it.
 
 - `entries` are `ChatEntryData` (`role`, `text`, `at`, `tool`, `compaction`): `ChatEntry` for plain ones (optionally `key:` and `version:`), `ModelEntry(ChatMessage)` for
   `coqui_acp_chat`'s, or implement the interface, and `VersionedEntry` (`key`, `version`) to say which entry it is and which state it is in. `terminals` is what commands printed, by terminal id. `plan` is drawn last as a
@@ -266,7 +275,7 @@ without the diff signs or line numbers.
 ## Also exported
 
 `ToolCard`, `ToolEntry`, `ToolBlockView`, `CodeBox`, `TerminalBlock`, `TranscriptEntry`, `AgentMarkdown` (below), `CopyButton`, `Thought`, `CompactionView`, `MessageBox`, `FoldLine`, `SummaryText`,
-`ToolBurst`, `TurnWork`, `PlanChecklist`, `conversationText(entries)`, `plainMarkdown(text)` (caney's: a block to a line, a table's cells by tab),
+`ToolBurst`, `TurnWork`, `PlanChecklist`, `conversationText(entries, {agentName, terminals})` (the text Select all copies of a verbose transcript, less the plan), `plainMarkdown(text)` (caney's: a block to a line, a table's cells by tab),
 `shortLine(value)`.
 
 ## AgentMarkdown
@@ -297,7 +306,7 @@ caney's `MarkdownView` in the look in use (`code` is a code block's ground, `rai
   A `MarkdownWords` is compared by its `pattern` and `address` as objects, so two made alike are not equal. Others are drawn at once, though the text is the same.
 - A text that grows, in the same place of the tree, keeps its blocks: a piece builds the last one. What a piece costs still rises slowly with the length, as all of the message is laid out.
 - Its text is `RichText`, not `Text`: a test finds it with `find.text(..., findRichText: true)`.
-- It is no selection of its own: put it below a `SelectionArea`, as `ChatTranscript` does. A paragraph, an item and a table's row are copied on lines of their own, a tab between cells, without list markers.
+- Inside a selection (`ChatTranscript`'s, an app's) it is part of that one; outside any it can be selected by itself. A paragraph, an item and a table's row are copied on lines of their own, a tab between cells, without list markers.
 
 ## Gotchas
 

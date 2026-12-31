@@ -317,10 +317,28 @@ void main() {
     expect(find.byTooltip('Jump to latest'), findsNothing);
   });
 
-  test('conversationText gives each entry by what it shows', () {
+  test('conversationText gives each entry by what it shows, with who said each message', () {
     expect(
-      conversationText(worked()),
-      'Fix addNumbers\n\nThinking\n\nEdit calc.js\n\nnode -e addNumbers(2,3)\n\nI fixed addNumbers in src/calc.js.',
+      conversationText(worked(), agentName: 'Claude'),
+      'You\nFix addNumbers\n\nThinking\nIt subtracts\n\nEdit calc.js\nsrc/calc.js:2\nsrc/calc.js\na - b\na + b\n\n'
+      'node -e addNumbers(2,3)\n\nClaude\nI fixed addNumbers in src/calc.js.',
+    );
+  });
+
+  test('conversationText gives a command, its output and exit, a change\'s lines near it and a summary', () {
+    final terminals = {
+      't1': TerminalView(limits)..apply({'sessionUpdate': 'terminal_update', 'command': 'make', 'output': {'data': 'Ym9vbQo='}, 'exitStatus': {'exitCode': 2}}, limits),
+    };
+    final old = [for (var i = 0; i < 20; i++) 'line $i', ''].join('\n');
+    final entries = [
+      toolEntry(tool('a', kind: 'execute', title: 'Build', content: [{'type': 'terminal', 'terminalId': 't1'}]), 0),
+      toolEntry(tool('b', kind: 'edit', title: 'Edit f', content: [diff('f', old, old.replaceFirst('line 10\n', 'ten\n'))]), 1),
+      ChatEntry(MessageRole.compaction, '', at: t0, compaction: Compaction('c', limits)..apply({'status': 'completed', 'summary': [{'type': 'text', 'text': 'kept this'}]}, limits)),
+    ];
+    expect(
+      conversationText(entries, terminals: terminals),
+      'Build\n\$ make\nboom\nexit 2\n\nEdit f\nf\nline 7\nline 8\nline 9\nline 10\nten\nline 11\nline 12\nline 13\n\n'
+      'Context compacted\nkept this',
     );
   });
 
@@ -344,21 +362,6 @@ void main() {
     await tester.pumpWidget(transcript([...entries, agent('more text', 42)], key: key, working: true));
     await tester.pump();
     expect(key.currentState!.following, isFalse);
-  });
-
-  testWidgets('Select all then copy gives the whole conversation, built or not', (tester) async {
-    final entries = [for (var i = 0; i < 60; i++) agent('line $i', i)];
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
-      return null;
-    });
-    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    final key = GlobalKey<ChatTranscriptState>();
-    await tester.pumpWidget(transcript(entries, key: key));
-    await key.currentState!.selection!.copyAll();
-    expect(copied, contains('line 0'));
-    expect(copied, contains('line 59'));
   });
 
   group('dragging over the conversation copies what it covers', () {
@@ -403,7 +406,7 @@ void main() {
       ];
       expect(
         await dragCopy(tester, entries, 'Question', 'The end'),
-        'Question\n\nFirst paragraph.\nSecond paragraph.\ncode a\ncode b\nitem one\nitem two\nstep\n\nThe end',
+        'You\nQuestion\n\nAgent\nFirst paragraph.\nSecond paragraph.\ncode a\ncode b\nitem one\nitem two\nstep\n\nAgent\nThe end',
       );
     });
 
@@ -415,10 +418,24 @@ void main() {
         agent('Done', 3),
       ];
       final text = await dragCopy(tester, entries, 'Run it', 'Done');
-      expect(text, startsWith('Run it\n\ncargo test\nOUT 1\nOUT 2\n\nEdit a.js\na.js\n'));
-      expect(text, contains('x\ny'));
-      expect(text, endsWith('\n\nDone'));
+      expect(text, 'You\nRun it\n\ncargo test\nOUT 1\nOUT 2\n\nEdit a.js\na.js\nx\ny\n\nAgent\nDone');
       expect(tester.takeException(), isNull, reason: 'a drag across a change does not trip the nested scrollables');
+    });
+
+    testWidgets('a card drawn at the start of the range copies what one in the middle of it does', (tester) async {
+      final entries = [
+        toolEntry(tool('t', kind: 'execute', title: 'cargo test', status: 'failed', content: [{'type': 'content', 'content': {'type': 'text', 'text': 'OUT 1\nOUT 2'}}]), 1),
+        agent('Done', 3),
+      ];
+      expect(await dragCopy(tester, entries, 'cargo test', 'Done'), 'cargo test\nOUT 1\nOUT 2\n\nAgent\nDone');
+    });
+
+    testWidgets('and so does a change', (tester) async {
+      final entries = [
+        toolEntry(tool('u', kind: 'edit', title: 'Edit a.js', status: 'failed', content: [diff('a.js', 'x\n', 'y\n')]), 2),
+        agent('Done', 3),
+      ];
+      expect(await dragCopy(tester, entries, 'Edit a.js', 'Done'), 'Edit a.js\na.js\nx\ny\n\nAgent\nDone');
     });
 
     testWidgets('part of one code block is copied alone', (tester) async {
@@ -443,13 +460,18 @@ void main() {
         plan: const [PlanEntry('write the test', PlanStatus.pending)],
       )));
       await tester.pumpAndSettle();
-      tester.state<SelectableRegionState>(find.byType(SelectableRegion)).selectAll(SelectionChangedCause.toolbar);
+      await tester.tap(find.text('Q one'), kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pump();
-      Actions.invoke(tester.element(find.descendant(of: find.byType(SelectableRegion), matching: find.byType(Text)).first), CopySelectionTextIntent.copy);
-      await tester.pump();
-      for (final part in ['Q one', 'Thinking', 'cargo test', 'OUTPUT', 'Edit a.js', 'x\ny', 'bold answer', 'write the test']) {
-        expect(copied, contains(part));
-      }
+      expect(
+        copied,
+        'You\nQ one\n\nThinking\npondering\n\ncargo test\nOUTPUT\n\nEdit a.js\na.js\nx\ny\n\nAgent\nbold answer\n\n'
+        'Plan: 0 of 1\nwrite the test',
+      );
     });
   });
 }

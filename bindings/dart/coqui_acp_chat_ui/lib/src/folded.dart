@@ -1,3 +1,4 @@
+import 'package:caney/shell.dart' show CopiedBlock;
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -181,7 +182,7 @@ class _TurnWorkState extends State<TurnWork> {
   Widget build(BuildContext context) {
     final TurnWork(:items, :duration, :turn, :running) = widget;
     final inside = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (final item in items) TranscriptItemView(item: item),
+      for (final item in items) CopiedBlock(child: TranscriptItemView(item: item)),
     ]);
     final own = running ? null : ChatScope.renderersOf(context).work;
     if (own != null) return own(context, duration, _summary, inside);

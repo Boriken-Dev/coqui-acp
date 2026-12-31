@@ -45,7 +45,7 @@ void main() {
       ('a nested list', '- one\n  - two\n    - three\n- four', 'one\ntwo\nthree\nfour'),
       ('a quote of two paragraphs', '> one\n>\n> two', 'one\ntwo'),
       ('a table, a row to a line and a tab between its cells', '| a | b |\n|---|---|\n| c | d |', 'a\tb\nc\td'),
-      ('code as it is', '```\n  a\n\tb\n\nc\n```', '  a\n\tb\n\nc'),
+      ('code as it is', '```\na\n\tb\n\n  c\n```', 'a\n\tb\n\n  c'),
       ('code in a list', '- one\n\n  ```\n  a\n    b\n  ```\n\n- two', 'one\na\n  b\ntwo'),
       ('words, code and a link of one paragraph on its line', '- a **b** `c` [d](https://example.org/x) e\n- f', 'a b c d e\nf'),
     ]) {
@@ -54,10 +54,10 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         await tester.pumpWidget(host(ChatTranscript(entries: [user('START', 0), agent(text, 1), user('END', 2)])));
-        await tester.pump();
+        await tester.pumpAndSettle();
         await drag(tester, 'START', 'END');
         await copy(tester);
-        expect(copied, 'START\n\n$expected\n\nEND');
+        expect(copied, 'You\nSTART\n\nAgent\n$expected\n\nYou\nEND');
       });
     }
 
@@ -69,11 +69,19 @@ void main() {
         entries: [agent('First\n\n- one\n- two', 0), agent('> three\n>\n> four\n\nLast', 1)],
         density: ChatDensity.verbose,
       )));
-      await tester.pump();
+      await tester.pumpAndSettle();
       await drag(tester, 'First', 'Last');
       await copy(tester);
-      expect(copied, 'First\none\ntwo\n\nthree\nfour\nLast');
+      expect(copied, 'Agent\nFirst\none\ntwo\n\nAgent\nthree\nfour\nLast');
     });
+  });
+
+  testWidgets('a selection within one message copies indented code as it is', (tester) async {
+    await tester.pumpWidget(host(ChatTranscript(entries: [agent('```\n  a\n\tb\n```\n\nafter', 0)])));
+    await tester.pumpAndSettle();
+    await drag(tester, '  a', 'after');
+    await copy(tester);
+    expect(copied, '  a\n\tb\nafter');
   });
 
   for (final (name, middle, more) in [

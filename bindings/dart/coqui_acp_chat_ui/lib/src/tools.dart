@@ -1,10 +1,10 @@
 import 'package:caney/diff.dart';
+import 'package:caney/shell.dart' show CopiedBlock;
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'look.dart';
 import 'renderers.dart';
-import 'selection.dart';
 
 IconData toolIcon(String? kind) => switch (kind) {
   'read' => Icons.description_outlined,
@@ -68,7 +68,7 @@ class ToolCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(look.radius / 1.5),
       ),
       clipBehavior: Clip.antiAlias,
-      child: SelectionBlock(child: !hasDetail
+      child: CopiedBlock(child: !hasDetail
           ? Padding(padding: EdgeInsets.all(look.padding), child: header)
           : Theme(
               data: Theme.of(context).copyWith(dividerColor: Colors.transparent),

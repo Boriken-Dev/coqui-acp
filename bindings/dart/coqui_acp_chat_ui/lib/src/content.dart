@@ -4,10 +4,10 @@ import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'copied.dart';
 import 'entry.dart';
 import 'look.dart';
 import 'renderers.dart';
-import 'selection.dart';
 import 'tools.dart';
 
 /// Markdown from an agent, which is untrusted, drawn by caney's [MarkdownView] in the look in use: nothing in it is fetched, HTML is
@@ -85,23 +85,20 @@ class AgentMarkdown extends StatelessWidget {
     );
     return Theme(
       data: theme.copyWith(extensions: [...theme.extensions.values, tokens]),
-      // The conversation's own selection takes this text in, so it is not a selection of its own.
-      child: SelectionBlock(
-        child: MarkdownView(
-          text,
-          onLink: onTapLink,
-          followsAlso: followsAlso,
-          onFile: onFile,
-          onNetworkFile: onNetworkFile,
-          opensLinks: opensLinks,
-          picture: picture,
-          code: code,
-          words: words,
-          lineBreaks: softLineBreak,
-          style: MarkdownStyle(
-            body: TextStyle(fontSize: look.bodySize, height: 1.45),
-            code: TextStyle(fontFamily: look.codeFont, fontSize: look.bodySize - 1, height: 1.35),
-          ),
+      child: MarkdownView(
+        text,
+        onLink: onTapLink,
+        followsAlso: followsAlso,
+        onFile: onFile,
+        onNetworkFile: onNetworkFile,
+        opensLinks: opensLinks,
+        picture: picture,
+        code: code,
+        words: words,
+        lineBreaks: softLineBreak,
+        style: MarkdownStyle(
+          body: TextStyle(fontSize: look.bodySize, height: 1.45),
+          code: TextStyle(fontFamily: look.codeFont, fontSize: look.bodySize - 1, height: 1.35),
         ),
       ),
     );
@@ -254,12 +251,7 @@ class CompactionView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = context.chatLook;
-    final said = switch (compaction.status) {
-      CompactionStatus.running => 'Compacting the context…',
-      CompactionStatus.done => 'Context compacted',
-      CompactionStatus.failed => 'Compacting the context failed${compaction.error == null ? '' : ': ${compaction.error}'}',
-      CompactionStatus.cancelled => 'Compacting the context was stopped',
-    };
+    final said = compactionLabel(compaction);
     final icon = Icon(Icons.compress, size: 18, color: look.muted);
     final title = Text(said, style: TextStyle(color: look.muted, fontSize: look.bodySize - 2));
     if (compaction.summary.isEmpty) {
@@ -285,16 +277,3 @@ class CompactionView extends StatelessWidget {
     );
   }
 }
-
-/// A conversation's text in reading order, as copying all of it gives it: each message, notice and tool by what it shows,
-/// and a folded thought or summary by its heading.
-String conversationText(Iterable<ChatEntryData> entries) => [
-  for (final entry in entries)
-    switch (entry.role) {
-      MessageRole.agent => plainMarkdown(entry.text),
-      MessageRole.user || MessageRole.notice => entry.text,
-      MessageRole.thought => 'Thinking',
-      MessageRole.tool => entry.tool?.title ?? '',
-      MessageRole.compaction => 'Context compacted',
-    },
-].where((text) => text.isNotEmpty).join('\n\n');
