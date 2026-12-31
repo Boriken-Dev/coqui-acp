@@ -15,10 +15,11 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use coqui_acp_api::reader::{self, ureq};
 use coqui_acp_api::usage::{Coverage, Refill, Source, Status, Unit};
 use coqui_acp_harness::antigravity::{
     AcpModel, AgyLogin, Cause, ClientSource, KEYRING_SERVICE, KEYRING_USER, Keyring, LoginError,
-    LoginReading, LoginSettings, OAuthClient, SignedIn, Step, USER_AGENT,
+    LoginReading, LoginSettings, OAuthClient, RATE_LIMITED_WAIT, SignedIn, Step, USER_AGENT,
 };
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -185,10 +186,15 @@ impl Google {
                 };
                 recording.lock().unwrap().push(request.clone());
                 let (status, body) = handle(&request);
+                // An answer's `retryAfter` is sent as the header of that name.
+                let header = body
+                    .get("retryAfter")
+                    .map(|seconds| format!("Retry-After: {seconds}\r\n"))
+                    .unwrap_or_default();
                 let body = body.to_string();
                 let _ = write!(
                     stream,
-                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                    "HTTP/1.1 {status} X\r\n{header}Content-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
                     body.len()
                 );
                 let _ = stream.flush();
@@ -565,6 +571,46 @@ fn the_request_names_agys_command_line_or_the_service_leaves_groups_out() {
     );
 }
 
+/// A host's client that keeps the status, redirect and timeout settings a reader asks for and nothing else of them, as one
+/// that builds its own configuration to add a middleware does.
+fn bare_client(config: ureq::config::Config) -> Result<ureq::Agent, String> {
+    let config = ureq::config::Config::builder()
+        .http_status_as_error(config.http_status_as_error())
+        .max_redirects(config.max_redirects())
+        .max_redirects_will_error(config.max_redirects_will_error())
+        .timeout_global(config.timeouts().global)
+        .proxy(None)
+        .build();
+    Ok(ureq::Agent::new_with_config(config))
+}
+
+#[test]
+fn a_hosts_own_client_still_names_agys_command_line_on_every_request() {
+    // Installed for the whole process: every other test here reads through it or the default, and works with both.
+    let _ = reader::install_agent(bare_client);
+    let home = Home::new("host-client");
+    home.login(STORED_ACCESS, now() - 60);
+    let google = Google::with_summary(REFRESHED, models());
+    let client = OAuthClient::new(client_id("2222222222222", 'b'), client_secret('X'));
+    let mut reader = AgyLogin::new(google.settings(&home).client(ClientSource::Given(client)));
+
+    let read = signed_in(reader.read(&[]).unwrap());
+
+    let groups: std::collections::BTreeSet<_> = read
+        .usage
+        .unwrap()
+        .into_iter()
+        .filter_map(|bucket| bucket.group)
+        .collect();
+    assert_eq!(groups.len(), 3, "{groups:?}");
+    let seen = google.seen();
+    assert!(seen.iter().any(|request| request.path == "/token"));
+    assert!(seen.iter().any(|request| request.path == "/userinfo"));
+    for request in seen {
+        assert_eq!(request.user_agent, USER_AGENT, "{}", request.path);
+    }
+}
+
 #[test]
 fn an_expired_token_is_refreshed_in_memory_and_the_login_is_left_as_it_was() {
     let home = Home::new("expired");
@@ -663,14 +709,118 @@ fn a_service_error_names_the_step_and_keeps_the_account() {
     let read = signed_in(reader.read(&[]).unwrap());
     let error = read.usage.clone().unwrap_err();
     assert_eq!(
-        error,
-        LoginError::new(Step::FetchAvailableModels, Cause::Status(503))
+        (error.step, error.cause),
+        (Step::FetchAvailableModels, Cause::Status(503))
     );
+    assert_eq!(
+        error.earlier.as_deref(),
+        Some(&LoginError::new(Step::QuotaSummary, Cause::Status(404)))
+    );
+    assert_eq!(error.wait(), None);
     assert_eq!(read.account.plan.as_deref(), Some("Google AI Pro"));
     let said = format!("{error} {error:?} {read:?}");
     assert!(said.contains("fetchAvailableModels"), "{said}");
     for secret in [EMAIL, STORED_ACCESS, REFRESH, "A Person"] {
         assert!(!said.contains(secret), "{said}");
+    }
+}
+
+#[test]
+fn a_refused_quota_says_what_the_service_said_of_each_call() {
+    let home = Home::new("refused");
+    home.login(STORED_ACCESS, now() + 3_600);
+    let google = Google::start(|request| match request.path.as_str() {
+        "/v1internal:retrieveUserQuotaSummary" => (
+            403,
+            json!({"error": {"code": 403, "status": "PERMISSION_DENIED", "message": format!(
+                "No license for {EMAIL} at https://example.test/license?account=1#top\n(token ya29.abc, key={}).",
+                "k9".repeat(20)
+            )}}),
+        ),
+        "/v1internal:fetchAvailableModels" => (
+            403,
+            json!({"error": {"code": 403, "status": "PERMISSION_DENIED",
+                "message": "The caller does not have permission on daily-cloudcode-pa.googleapis.com"}}),
+        ),
+        _ => answer(request, STORED_ACCESS, &Value::Null),
+    });
+    let mut reader = AgyLogin::new(google.settings(&home));
+
+    let error = signed_in(reader.read(&[]).unwrap()).usage.unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "Antigravity's account: fetchAvailableModels failed: status 403 (PERMISSION_DENIED: The caller does not have \
+         permission on daily-cloudcode-pa.googleapis.com); retrieveUserQuotaSummary failed: status 403 \
+         (PERMISSION_DENIED: No license for [email] at https://example.test/license (token [token] [token])"
+    );
+}
+
+#[test]
+fn a_service_asked_too_often_is_left_alone_for_as_long_as_it_says() {
+    let home = Home::new("often");
+    home.login(STORED_ACCESS, now() + 3_600);
+    for (retry_after, wait) in [(Some(120), 120), (None, RATE_LIMITED_WAIT)] {
+        let google = Google::start(move |request| {
+            if request.path != "/v1internal:retrieveUserQuotaSummary" {
+                return answer(request, STORED_ACCESS, &models());
+            }
+            let mut body = json!({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED"}});
+            if let Some(seconds) = retry_after {
+                body["retryAfter"] = json!(seconds);
+            }
+            (429, body)
+        });
+        let mut reader = AgyLogin::new(google.settings(&home));
+
+        let error = signed_in(reader.read(&acp_models()).unwrap())
+            .usage
+            .unwrap_err();
+        assert_eq!(
+            (error.step, error.wait()),
+            (Step::QuotaSummary, Some(wait)),
+            "{error}"
+        );
+        assert!(
+            !google
+                .paths()
+                .contains(&"/v1internal:fetchAvailableModels".to_owned()),
+            "a service asked too often is not asked something else instead"
+        );
+
+        let asked = google.seen().len();
+        let read = signed_in(reader.read(&acp_models()).unwrap());
+        let held = read.usage.unwrap_err();
+        assert_eq!(read.account.plan.as_deref(), Some("Stored Plan"));
+        assert_eq!(google.seen().len(), asked, "held, so nothing is asked");
+        let left = held.wait().unwrap();
+        assert!(left > 0 && left <= wait, "{held}");
+        assert!(
+            held.to_string()
+                .ends_with(&format!("; not asked again for {left} s")),
+            "{held}"
+        );
+    }
+
+    // A wait of no time holds nothing back.
+    let google = Google::start(|request| {
+        if request.path == "/v1internal:loadCodeAssist" {
+            (429, json!({"retryAfter": 0}))
+        } else {
+            answer(request, STORED_ACCESS, &Value::Null)
+        }
+    });
+    let mut reader = AgyLogin::new(google.settings(&home));
+    for times in 1..=2 {
+        signed_in(reader.read(&acp_models()).unwrap())
+            .usage
+            .unwrap_err();
+        let asked = google
+            .paths()
+            .iter()
+            .filter(|path| *path == "/v1internal:loadCodeAssist")
+            .count();
+        assert_eq!(asked, times);
     }
 }
 

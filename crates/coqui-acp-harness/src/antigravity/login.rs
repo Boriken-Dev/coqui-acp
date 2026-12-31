@@ -54,6 +54,9 @@ pub const GCP_SERVICE: &str = "https://cloudcode-pa.googleapis.com";
 /// name itself `antigravity/cli/<version>` is given only the groups agy's older clients know.
 pub const USER_AGENT: &str = "antigravity/cli/1.5.15";
 
+/// How long to wait before asking a service that said it is asked too often and gave no time, in seconds.
+pub const RATE_LIMITED_WAIT: u64 = 300;
+
 /// An access token this close to its expiry counts as expired, as Go's `oauth2` package counts it.
 const EXPIRY_MARGIN: i64 = 10;
 
@@ -362,31 +365,118 @@ impl fmt::Display for Cause {
     }
 }
 
+/// What the service said of a refusal, as its own `error.status` and `error.message`. Neither holds a token or an address's
+/// query: see [`clean`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Refusal {
+    /// The service's `error.status`, such as `PERMISSION_DENIED`.
+    pub status: Option<String>,
+    /// The service's `error.message`.
+    pub message: Option<String>,
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match (&self.status, &self.message) {
+            (Some(status), Some(message)) => write!(f, "{status}: {message}"),
+            (Some(text), None) | (None, Some(text)) => f.write_str(text),
+            (None, None) => Ok(()),
+        }
+    }
+}
+
 /// A failed step and why.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct LoginError {
     /// The step.
     pub step: Step,
     /// Why.
     pub cause: Cause,
+    /// What the service said, when it said it.
+    pub refusal: Option<Refusal>,
+    /// How many seconds the service's `Retry-After` asks to wait; in a reading that was held back without asking, the
+    /// seconds left.
+    pub retry_after: Option<u64>,
+    /// The step that failed before this one was tried in its place, and why.
+    pub earlier: Option<Box<Self>>,
 }
 
 impl LoginError {
     /// `step` failed for `cause`.
     #[must_use]
     pub const fn new(step: Step, cause: Cause) -> Self {
-        Self { step, cause }
+        Self {
+            step,
+            cause,
+            refusal: None,
+            retry_after: None,
+            earlier: None,
+        }
+    }
+
+    /// This error, after `earlier` failed and this step was tried in its place.
+    fn after(mut self, earlier: Self) -> Self {
+        self.earlier = Some(Box::new(earlier));
+        self
+    }
+
+    /// Whether the service says it is asked too often (a 429, or `RESOURCE_EXHAUSTED`) in this step or the one before it.
+    #[must_use]
+    pub fn is_rate_limited(&self) -> bool {
+        self.cause == Cause::Status(429)
+            || self
+                .refusal
+                .as_ref()
+                .is_some_and(|refusal| refusal.status.as_deref() == Some("RESOURCE_EXHAUSTED"))
+            || self.earlier.as_deref().is_some_and(Self::is_rate_limited)
+    }
+
+    /// How long to wait before asking again, in seconds, for a service that says it is asked too often: its `Retry-After`,
+    /// else [`RATE_LIMITED_WAIT`].
+    #[must_use]
+    pub fn wait(&self) -> Option<u64> {
+        if !self.is_rate_limited() {
+            return None;
+        }
+        Some(
+            self.retry_after
+                .or_else(|| {
+                    self.earlier
+                        .as_deref()
+                        .and_then(|earlier| earlier.retry_after)
+                })
+                .unwrap_or(RATE_LIMITED_WAIT),
+        )
+    }
+
+    fn reason(&self) -> String {
+        let mut text = alloc::format!("{} failed: {}", self.step, self.cause);
+        if let Some(refusal) = &self.refusal {
+            let said = refusal.to_string();
+            if !said.is_empty() {
+                text.push_str(" (");
+                text.push_str(&said);
+                text.push(')');
+            }
+        }
+        text
     }
 }
 
 impl fmt::Display for LoginError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "Antigravity's account: {} failed: {}",
-            self.step, self.cause
-        )
+        write!(f, "Antigravity's account: {}", self.reason())?;
+        let mut next = self.earlier.as_deref();
+        while let Some(earlier) = next {
+            write!(f, "; {}", earlier.reason())?;
+            next = earlier.earlier.as_deref();
+        }
+        if let Some(seconds) = self.wait() {
+            write!(f, "; not asked again for {seconds} s")?;
+        }
+        Ok(())
     }
 }
 
@@ -412,6 +502,13 @@ pub struct SignedIn {
     pub usage: Result<Vec<Bucket>, LoginError>,
 }
 
+/// A reading the service answered as asked too often, which the same login is answered with until `until` (Unix seconds).
+struct Held {
+    from: Option<Secret>,
+    until: i64,
+    error: LoginError,
+}
+
 /// A token refreshed in this process, for the stored refresh token it came from.
 struct Refreshed {
     from: Secret,
@@ -426,7 +523,8 @@ struct ProgramClients {
 }
 
 /// Reads Antigravity's account and quota from its stored login. One reader keeps what it learns between readings: a refreshed
-/// access token (in memory only), the OAuth client that refreshed it, and each bucket's window length.
+/// access token (in memory only), the OAuth client that refreshed it, each bucket's window length, and how long a service
+/// that said it is asked too often is left alone.
 pub struct AgyLogin {
     settings: LoginSettings,
     refreshed: Option<Refreshed>,
@@ -436,6 +534,7 @@ pub struct AgyLogin {
     unmatched: u64,
     /// The models the service listed when no session gave any, and when (Unix seconds).
     listed: Option<(i64, Vec<AcpModel>)>,
+    held: Option<Held>,
 }
 
 impl fmt::Debug for AgyLogin {
@@ -501,6 +600,7 @@ impl AgyLogin {
             windows: status::Windows::default(),
             unmatched: 0,
             listed: None,
+            held: None,
         }
     }
 
@@ -527,8 +627,36 @@ impl AgyLogin {
             name: None,
             plan: login.tier_name.clone(),
         };
-        let usage = self.usage(&login, &mut account, models, crate::acp::now());
+        let usage = self.usage_unless_held(&login, &mut account, models, crate::acp::now());
         Ok(LoginReading::SignedIn(SignedIn { account, usage }))
+    }
+
+    /// The quota, or with no request the failure of an earlier reading of this login, while its wait runs.
+    fn usage_unless_held(
+        &mut self,
+        login: &stored::Login,
+        account: &mut AgyAccount,
+        models: &[AcpModel],
+        now: i64,
+    ) -> Result<Vec<Bucket>, LoginError> {
+        if let Some(held) = &self.held
+            && held.from == login.refresh
+            && let Ok(left @ 1..) = u64::try_from(held.until.saturating_sub(now))
+        {
+            let mut error = held.error.clone();
+            error.retry_after = Some(left);
+            return Err(error);
+        }
+        let usage = self.usage(login, account, models, now);
+        self.held = usage.as_ref().err().and_then(|error| {
+            let wait = i64::try_from(error.wait()?).unwrap_or(i64::MAX);
+            Some(Held {
+                from: login.refresh.clone(),
+                until: now.saturating_add(wait),
+                error: error.clone(),
+            })
+        });
+        usage
     }
 
     fn agent(&self) -> Result<ureq::Agent, LoginError> {
@@ -537,12 +665,9 @@ impl AgyLogin {
             .max_redirects(0)
             .max_redirects_will_error(false)
             .timeout_global(Some(self.settings.timeout))
-            .user_agent(self.settings.user_agent.as_str())
             .build();
-        coqui_acp_api::reader::agent(config).map_err(|_| LoginError {
-            step: Step::Refresh,
-            cause: Cause::Io(io::ErrorKind::Other),
-        })
+        coqui_acp_api::reader::agent(config)
+            .map_err(|_| LoginError::new(Step::Refresh, Cause::Io(io::ErrorKind::Other)))
     }
 
     fn usage(
@@ -566,11 +691,12 @@ impl AgyLogin {
             }
         };
 
+        let named = self.settings.user_agent.clone();
         if account.email.is_none() || account.name.is_none() {
             let url = self.settings.userinfo_url.clone();
             let limit = self.settings.body;
             let read = authorized(self, &|agent, token| {
-                get(agent, &url, token, limit, Step::UserInfo)
+                get(agent, &url, &named, token, limit, Step::UserInfo)
             })
             .and_then(|body| {
                 serde_json::from_slice::<UserInfo>(&body)
@@ -596,7 +722,15 @@ impl AgyLogin {
         }
         let url = endpoint(&base, "loadCodeAssist");
         let body = authorized(self, &|agent, token| {
-            post(agent, &url, token, &request, limit, Step::LoadCodeAssist)
+            post(
+                agent,
+                &url,
+                &named,
+                token,
+                &request,
+                limit,
+                Step::LoadCodeAssist,
+            )
         })?;
         let assist: Assist = serde_json::from_slice(&body)
             .map_err(|_| LoginError::new(Step::LoadCodeAssist, Cause::Malformed))?;
@@ -629,6 +763,7 @@ impl AgyLogin {
                         post(
                             agent,
                             &url,
+                            &named,
                             token,
                             &request,
                             limit,
@@ -653,28 +788,42 @@ impl AgyLogin {
         // do not answer it are read through each model's quota instead.
         let url = endpoint(&base, "retrieveUserQuotaSummary");
         let summary = authorized(self, &|agent, token| {
-            post(agent, &url, token, &request, limit, Step::QuotaSummary)
+            post(
+                agent,
+                &url,
+                &named,
+                token,
+                &request,
+                limit,
+                Step::QuotaSummary,
+            )
+        })
+        .and_then(|body| {
+            status::summary_buckets(&body, models, now)
+                .ok_or_else(|| LoginError::new(Step::QuotaSummary, Cause::Malformed))
         });
-        if let Ok(body) = summary
-            && let Some(made) = status::summary_buckets(&body, models, now)
-        {
-            return Ok(made);
-        }
+        let before = match summary {
+            Ok(made) => return Ok(made),
+            // A service asked too often is not asked something else instead.
+            Err(error) if error.is_rate_limited() => return Err(error),
+            Err(error) => error,
+        };
         let url = endpoint(&base, "fetchAvailableModels");
         let body = authorized(self, &|agent, token| {
             post(
                 agent,
                 &url,
+                &named,
                 token,
                 &request,
                 limit,
                 Step::FetchAvailableModels,
             )
+        })
+        .map_err(|error| error.after(before.clone()))?;
+        let read = status::parse_available(&body).ok_or_else(|| {
+            LoginError::new(Step::FetchAvailableModels, Cause::Malformed).after(before)
         })?;
-        let read = status::parse_available(&body).ok_or(LoginError::new(
-            Step::FetchAvailableModels,
-            Cause::Malformed,
-        ))?;
         Ok(status::buckets(
             &read,
             models,
@@ -751,6 +900,7 @@ impl AgyLogin {
         for client in clients {
             let response = agent
                 .post(&self.settings.token_url)
+                .header("User-Agent", self.settings.user_agent.as_str())
                 .header("Accept", "application/json")
                 .send_form([
                     ("grant_type", "refresh_token"),
@@ -825,9 +975,12 @@ fn endpoint(base: &str, method: &str) -> String {
     alloc::format!("{}/v1internal:{method}", base.trim_end_matches('/'))
 }
 
+// `User-Agent` is set on each request, not on the client: a host's own client (`reader::install_agent`) need not carry
+// the configuration's, and the service refuses a caller that does not name itself agy's command line.
 fn post(
     agent: &ureq::Agent,
     url: &str,
+    named: &str,
     token: &str,
     body: &Value,
     limit: usize,
@@ -836,6 +989,7 @@ fn post(
     let text = body.to_string();
     let mut response = agent
         .post(url)
+        .header("User-Agent", named)
         .header("Authorization", alloc::format!("Bearer {token}"))
         .header("Content-Type", "application/json")
         .header("Accept", "application/json")
@@ -847,12 +1001,14 @@ fn post(
 fn get(
     agent: &ureq::Agent,
     url: &str,
+    named: &str,
     token: &str,
     limit: usize,
     step: Step,
 ) -> Result<Vec<u8>, LoginError> {
     let mut response = agent
         .get(url)
+        .header("User-Agent", named)
         .header("Authorization", alloc::format!("Bearer {token}"))
         .header("Accept", "application/json")
         .call()
@@ -867,9 +1023,77 @@ fn answered(
 ) -> Result<Vec<u8>, LoginError> {
     let code = response.status().as_u16();
     if code != 200 {
-        return Err(LoginError::new(step, Cause::Status(code)));
+        let mut error = LoginError::new(step, Cause::Status(code));
+        error.retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.trim().parse().ok());
+        error.refusal = read_body(response, limit, step)
+            .ok()
+            .and_then(|body| refusal(&body));
+        return Err(error);
     }
     read_body(response, limit, step)
+}
+
+/// The service's error answer: `{"error": {"code", "message", "status"}}`.
+#[derive(Deserialize)]
+struct ErrorAnswer {
+    error: Option<ErrorBody>,
+}
+
+#[derive(Deserialize)]
+struct ErrorBody {
+    status: Option<String>,
+    message: Option<String>,
+}
+
+/// The `error.status` and `error.message` of an answer's body, cleaned, or none when it holds neither.
+fn refusal(body: &[u8]) -> Option<Refusal> {
+    let body = serde_json::from_slice::<ErrorAnswer>(body).ok()?.error?;
+    let refusal = Refusal {
+        status: body
+            .status
+            .map(|text| clean(&text, 40))
+            .filter(|text| !text.is_empty()),
+        message: body
+            .message
+            .map(|text| clean(&text, 300))
+            .filter(|text| !text.is_empty()),
+    };
+    (refusal.status.is_some() || refusal.message.is_some()).then_some(refusal)
+}
+
+/// `text` on one line, at most `limit` characters, with no query or fragment on an address, no email address and no word
+/// that holds what looks like a token: a Google access token (`ya29.`), a refresh token (`1//`) or a run of 32 or more
+/// token characters with a digit among them.
+fn clean(text: &str, limit: usize) -> String {
+    let words: Vec<String> = text
+        .split_whitespace()
+        .map(|word| {
+            if word.contains("://") {
+                let end = word.find(['?', '#']).unwrap_or(word.len());
+                return word[..end].to_string();
+            }
+            if word.contains('@') {
+                return "[email]".to_string();
+            }
+            let token_like = word
+                .split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/')))
+                .any(|run| {
+                    run.starts_with("ya29.")
+                        || run.starts_with("1//")
+                        || (run.len() >= 32 && run.bytes().any(|byte| byte.is_ascii_digit()))
+                });
+            if token_like {
+                "[token]".to_string()
+            } else {
+                word.to_string()
+            }
+        })
+        .collect();
+    words.join(" ").chars().take(limit).collect()
 }
 
 fn read_body(

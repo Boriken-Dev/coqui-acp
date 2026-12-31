@@ -157,6 +157,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `coqui-acp-harness`: Antigravity's quota is read again under a host that gives the readers its own HTTP client. The
+  `User-Agent` is set on each request, not left to the client's configuration; a client that did not carry it went out as
+  the HTTP library's own, which the service answers 403.
+- `coqui-acp-harness`: a failed reading of Antigravity's quota says what failed and why. `LoginError` carries the
+  service's `error.status` and `error.message` (`refusal`), the `Retry-After` of a 429 (`retry_after`) and, where
+  `fetchAvailableModels` was tried because the quota summary failed, the summary's failure too (`earlier`); it is no
+  longer `Copy`. A service that says it is asked too often is not asked again until it may be.
 - `bindings/dart/coqui_acp_chat_ui`: a permission card draws every change of a request, each with its path, where it drew the
   first as if it were all; a file the agent only names, with no patch and no texts, is shown by its path.
 - `bindings/dart/coqui_acp_chat_ui`: the changes pane keeps the lines of a patch whose file has a path longer than
