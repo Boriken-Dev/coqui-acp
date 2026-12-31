@@ -1770,6 +1770,52 @@ fn a_subagents_own_tool_call_is_marked_as_the_childs_and_progress_names_the_call
     assert_eq!(progress, 1);
 }
 
+/// Recorded from Claude Code 2.1.358, its keys kept and its values made up.
+#[test]
+fn a_recorded_subagents_question_says_which_child_asks_and_is_answered_to_it() {
+    use coqui_acp_claude::harness::event::ChildRef;
+    let (mut parser, written) = parser();
+    let request = recorded_in("2.1.358", "subagent_question")
+        .iter()
+        .flat_map(|line| parser.line(line))
+        .find_map(|event| match event {
+            Event::Permission(request) => Some(request),
+            _ => None,
+        })
+        .expect("the subagent's question");
+    // The child is the `Agent` call's, as its reports name it, not the `agent_id` the question carries.
+    assert_eq!(
+        request.child.as_deref(),
+        Some(&ChildRef::new("toolu-1", Some("toolu-1".into())))
+    );
+    request
+        .responder
+        .answer(Outcome::Selected("allow".into()))
+        .unwrap();
+    let answer = written.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(answer["response"]["request_id"], "request-3");
+    assert_eq!(answer["response"]["response"]["behavior"], "allow");
+}
+
+#[test]
+fn a_question_of_an_agent_no_task_named_stays_the_sessions_own() {
+    let mut lines = recorded_in("2.1.358", "subagent_question");
+    for line in &mut lines {
+        if line["type"] == "control_request" {
+            line["request"]["agent_id"] = json!("agent-9");
+        }
+    }
+    let events = events_of(&lines);
+    let request = events
+        .iter()
+        .find_map(|event| match event {
+            Event::Permission(request) => Some(request),
+            _ => None,
+        })
+        .expect("never dropped");
+    assert_eq!(request.child, None);
+}
+
 #[test]
 fn a_background_agent_launch_is_not_a_completion() {
     let mut lines = recorded_in("2.1.311", "subagents");

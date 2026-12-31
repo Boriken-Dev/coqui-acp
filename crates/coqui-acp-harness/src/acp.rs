@@ -150,7 +150,8 @@ pub fn directory_admitted(
 /// [`LimitHit`](coqui_acp_api::LimitHit) as JSON.
 pub use coqui_acp_api::LIMIT_META_KEY;
 
-/// The `_meta` key of a `session/update` that belongs to a child agent (a subagent) or reports one:
+/// The `_meta` key of a `session/update` that belongs to a child agent (a subagent) or reports one, and of a
+/// `session/request_permission` a child asks:
 /// `{id, parentToolCallId}`, and on a report of the child itself also `title`, `task`, `state` (`starting`, `working`,
 /// `completed`, `failed` or `cancelled`), `result`, `model` and `usage` (`totalTokens`, `toolUses`, `durationMs`),
 /// each only when known. A client that does not know the key shows the update as the parent's.

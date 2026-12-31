@@ -254,7 +254,7 @@ pub fn read_diagnostics(reader: impl Read, max_line: u64, tail: &Mutex<Tail>)   
 | `ToolChunk { id, content: ToolContent }` | content added to a tool call |
 | `Terminal(Terminal)` | a terminal of the agent's own: `id`, `command`, `output` to add, `exit: Option<Option<i32>>` once it ended |
 | `Plan(Vec<PlanEntry>)` | the plan, whole |
-| `Permission(PermissionRequest)` | a call that needs leave |
+| `Permission(PermissionRequest)` | a call that needs leave. With `child` set (`ChildRef`: the `id` and `parent_tool_call` of the child's `Child` reports) a child agent asks it, and the client's `session/request_permission` carries `_meta[CHILD_META_KEY] = {id, parentToolCallId}`; `None` is the session's own question |
 | `Usage(Usage)` | tokens (`input`, `output`, `cache_read`, `cache_write`, `cumulative`), `cost_usd`, `context_used`, `context_size`, `elsewhere`, `spend: Option<Spend>` (the session's running totals; the connection fills the session id), `turn: Option<TurnTokens>` (the running turn's own counts in all its requests: `input`, `output`, `cache_read`, `cache_write`, `reasoning`; the turn's answer reports these as its `usage`, with `thoughtTokens` when `reasoning` is set, in place of the last report's) |
 | `TurnMeta(BTreeMap<String, Value>)` | facts about the running turn for the `_meta` of its answer, each under the key a host reads it by (`model`, or a namespaced key such as `codex:error_info`); a later value of a key replaces an earlier one and the turn's end clears them |
 | `Buckets(Vec<Bucket>)` | the account's usage allowances (`coqui_acp_api::usage::Bucket`): one replaces the earlier of its id and keeps what it leaves unknown; `observed_at` 0 is stamped when the connection hears it |
@@ -277,7 +277,10 @@ pub fn read_diagnostics(reader: impl Read, max_line: u64, tail: &Mutex<Tail>)   
 
 ```rust
 pub struct PermissionRequest { pub tool: ToolCall, pub title: String, pub description: Option<String>,
-    pub options: Vec<PermissionOption>, pub responder: Responder, pub details: Map<String, Value> }
+    pub options: Vec<PermissionOption>, pub responder: Responder, pub details: Map<String, Value>,
+                               pub child: Option<Box<ChildRef>> }
+pub fn PermissionRequest::child(self, child: ChildRef) -> PermissionRequest
+pub struct ChildRef { pub id: String, pub parent_tool_call: Option<String> }   // #[non_exhaustive], ChildRef::new(id, parent_tool_call)
 pub fn PermissionRequest::new(tool, title, description, options, responder) -> PermissionRequest
 pub fn details(self, details: Map<String, Value>) -> Self
 pub struct PermissionOption { pub id: String, pub name: String, pub kind: OptionKind }
@@ -314,7 +317,7 @@ pub fn directory_admitted(path: &Path, roots: &[PathBuf], network_paths: bool) -
 pub struct EventSink;  pub fn send(&self, event: Event) -> bool     // Clone; waits while the queue is full; false once the session is gone
 pub type NoticeHook = Arc<dyn Fn(NoticeKind, &str) + Send + Sync>;   // NoticeKind: Exited (how it ended, never what it last wrote) | Notice | Fault; one line, no client text
 pub use coqui_acp_api::LIMIT_META_KEY;     // "dev.boriken.coqui.acp/limit", a `LimitHit` as JSON
-pub const CHILD_META_KEY: &str;            // "dev.boriken.coqui.acp/child": {id, parentToolCallId} on a child's own update; a report adds title, task, state (starting|working|completed|failed|cancelled), result, model, usage {totalTokens, toolUses, durationMs}, each only when known
+pub const CHILD_META_KEY: &str;            // "dev.boriken.coqui.acp/child": {id, parentToolCallId} on a child's own update and on a permission request a child asks; a report adds title, task, state (starting|working|completed|failed|cancelled), result, model, usage {totalTokens, toolUses, durationMs}, each only when known
 pub fn updates_of(events: &[Event], version: u8) -> Vec<serde_json::Value>;   // the session/update payloads a connection would send for these events, in order; for tests
 pub const PLAN_ID: &str = "plan";
 ```

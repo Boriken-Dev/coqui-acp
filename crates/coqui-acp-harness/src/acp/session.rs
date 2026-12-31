@@ -15,7 +15,7 @@ use super::connection::{INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, Shared}
 use super::shape::{self, Shapes};
 use coqui_acp_api::NoticeKind;
 
-use super::{Conversation, HarnessError, Settings};
+use super::{CHILD_META_KEY, Conversation, HarnessError, Settings};
 use crate::event::{
     Content, Event, Outcome, PermissionRequest, Severity, Stop, ToolCall, TurnEnd, Usage,
 };
@@ -666,7 +666,7 @@ impl Session {
             .map(|option| json!({"optionId": option.id, "name": option.name, "kind": option.kind.as_str()}))
             .collect();
         let call = tool_call(&request.tool, version);
-        let params = if version >= 2 {
+        let mut params = if version >= 2 {
             let mut params = json!({"sessionId": self.id(), "title": request.title,
                 "subject": {"type": "tool_call", "toolCall": call}, "options": options});
             if let Some(description) = &request.description {
@@ -676,6 +676,10 @@ impl Session {
         } else {
             json!({"sessionId": self.id(), "toolCall": version_1_question(call, &request), "options": options})
         };
+        if let Some(child) = &request.child {
+            let mark = shape::child_mark(&child.id, child.parent_tool_call.as_deref());
+            params["_meta"] = json!({ CHILD_META_KEY: mark });
+        }
         let (number, answered) = shared.begin_request("session/request_permission", params);
         {
             let mut state = self.state();

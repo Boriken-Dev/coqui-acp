@@ -317,6 +317,10 @@ final class AcpPermissionRequest {
   /// Completes if the agent takes the request back (`$/cancel_request`) before it is answered. The client has then answered it
   /// cancelled, and nothing the decider says afterwards is sent. Null on a request no client made.
   final Future<void>? withdrawn;
+
+  /// The request's own `_meta`, as the agent sent it: what it or a host between says of the request, such as which of its
+  /// children asks. Null when it sent none.
+  final Map<String, dynamic>? meta;
   const AcpPermissionRequest({
     required this.sessionId,
     required this.toolCallId,
@@ -327,6 +331,7 @@ final class AcpPermissionRequest {
     this.description,
     this.options = const [],
     this.withdrawn,
+    this.meta,
   });
 }
 
@@ -928,6 +933,9 @@ final class AcpClient {
                 : null,
             options: options,
             withdrawn: waiting.takenBack.future,
+            meta: params['_meta'] is Map
+                ? Map<String, dynamic>.from(params['_meta'] as Map)
+                : null,
           ),
         );
       } catch (error) {

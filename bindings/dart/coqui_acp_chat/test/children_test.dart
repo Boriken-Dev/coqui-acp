@@ -4,6 +4,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:coqui_acp/coqui_acp.dart';
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:test/test.dart';
 
@@ -59,6 +60,41 @@ List<Map<String, Object?>> twoConcurrent() => [
 ];
 
 void main() {
+  test(
+    'a question a child asks names it, keeps its call out of the parent\'s lines, and is answered to it',
+    () async {
+      AcpPermissionRequest asking(String call, String child) =>
+          AcpPermissionRequest(
+            sessionId: 's1',
+            toolCallId: call,
+            title: 'Run mkdir made',
+            toolCall: {'toolCallId': call, 'title': 'mkdir made'},
+            options: const [allowOnce, rejectOnce],
+            meta: {
+              childMetaKey: {'id': child},
+            },
+          );
+      final session = fresh();
+      twoConcurrent().forEach((update) => feed(session, update));
+      bool shows(String call) => session.messages.any((m) => m.tool?.id == call);
+
+      final answered = session.askPermission(asking('t8', 'call-b'));
+      await pumpEventQueue();
+      expect(session.pendingPermissions.single.child?.title, 'Beta count');
+      expect(shows('t8'), isFalse);
+      expect(session.choosePermission(allowOnce), isTrue);
+      expect(await answered, isA<AcpSelect>());
+
+      // One no report named is the agent's own question.
+      final unknown = session.askPermission(asking('t9', 'call-z'));
+      await pumpEventQueue();
+      expect(session.pendingPermissions.single.child, isNull);
+      expect(shows('t9'), isTrue);
+      expect(session.choosePermission(rejectOnce), isTrue);
+      await unknown;
+    },
+  );
+
   test(
     'two concurrent children are two named children, each with its own state',
     () {

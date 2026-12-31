@@ -11,9 +11,9 @@ use std::io;
 
 use coqui_acp_api::usage::LimitHit;
 use coqui_acp_harness::event::{
-    Child, ChildState, ChildUsage, Command, Content, Event, OptionKind, Outcome, PermissionOption,
-    PermissionRequest, PlanEntry, PlanStatus, Responder, Severity, Stop, Terminal, ToolCall,
-    ToolContent, ToolStatus, TurnEnd,
+    Child, ChildRef, ChildState, ChildUsage, Command, Content, Event, OptionKind, Outcome,
+    PermissionOption, PermissionRequest, PlanEntry, PlanStatus, Responder, Severity, Stop,
+    Terminal, ToolCall, ToolContent, ToolStatus, TurnEnd,
 };
 use serde_json::{Map, Value, json};
 
@@ -443,6 +443,13 @@ impl Parser {
             .unwrap_or("a tool")
             .to_string();
         let input = request.get("input").cloned().unwrap_or_else(|| json!({}));
+        // A subagent's question names it by the id of its background task, whose `task_*` lines named the call that
+        // started it: that call is the child's id in its reports. One no line named stays the session's own question.
+        let child = request
+            .get("agent_id")
+            .and_then(Value::as_str)
+            .and_then(|agent| self.child_tasks.get(agent))
+            .map(|call| ChildRef::new(call.as_str(), Some(call.clone())));
         let tool_id = request
             .get("tool_use_id")
             .and_then(Value::as_str)
@@ -552,9 +559,10 @@ impl Parser {
             }
             written
         });
-        Some(Event::Permission(
-            PermissionRequest::new(tool, title, description, options, responder).details(details),
-        ))
+        let mut request =
+            PermissionRequest::new(tool, title, description, options, responder).details(details);
+        request.child = child.map(Box::new);
+        Some(Event::Permission(request))
     }
 
     fn system(&mut self, value: &Value) -> Vec<Event> {

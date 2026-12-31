@@ -12,8 +12,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use coqui_acp_harness::event::{
-    Event, OptionKind, Outcome, PermissionOption, PermissionRequest, Responder, Stop, ToolCall,
-    TurnEnd,
+    ChildRef, Event, OptionKind, Outcome, PermissionOption, PermissionRequest, Responder, Stop,
+    ToolCall, TurnEnd,
 };
 use coqui_acp_harness::{
     AgentInfo, ConfigOption, Conversation, EventSink, Harness, HarnessError, OpenRequest, Settings,
@@ -27,6 +27,8 @@ enum Mode {
     Slow,
     /// A turn asks one permission and ends once it is answered.
     Asks,
+    /// A turn's child asks one permission, and the turn ends once it is answered.
+    ChildAsks,
     /// A turn sends as many chunks as it can.
     Floods,
     /// A turn never ends.
@@ -233,6 +235,28 @@ impl Conversation for FakeConversation {
                 let _ = outcome.recv();
                 sink.send(Event::TurnEnd(TurnEnd::stopped(Stop::EndTurn)));
             }
+            Mode::ChildAsks => {
+                let (answered, outcome) = mpsc::channel();
+                let responder = Responder::new(move |chosen| {
+                    let _ = answered.send(chosen);
+                    Ok(())
+                });
+                sink.send(Event::Permission(
+                    PermissionRequest::new(
+                        ToolCall::new("t1"),
+                        "Edit",
+                        None,
+                        vec![PermissionOption::new("yes", "Allow", OptionKind::AllowOnce)],
+                        responder,
+                    )
+                    .child(ChildRef::new("c1", Some("call-1".into()))),
+                ));
+                let chosen = outcome
+                    .recv()
+                    .map_or_else(|_| "dropped".to_string(), |chosen| format!("{chosen:?}"));
+                fake.log.lock().unwrap().push(format!("answered {chosen}"));
+                sink.send(Event::TurnEnd(TurnEnd::stopped(Stop::EndTurn)));
+            }
             Mode::AsksFive => {
                 let (answered, outcomes) = mpsc::channel();
                 for number in 0..5 {
@@ -387,6 +411,37 @@ fn idle(message: &Value) -> bool {
     message["method"] == "session/update"
         && message["params"]["update"]["sessionUpdate"] == "state_update"
         && message["params"]["update"]["state"] == "idle"
+}
+
+#[test]
+fn a_childs_question_carries_the_childs_mark_and_its_answer_reaches_it() {
+    for version in [1, 2] {
+        let fake = Fake::new(Mode::ChildAsks);
+        let log = Arc::clone(&fake.log);
+        let mut client = Client::serve(fake, Settings::new());
+        let session = client.open(version);
+        client.request(
+            "session/prompt",
+            json!({"sessionId": session, "prompt": [{"type": "text", "text": "go"}]}),
+        );
+        let asked = client.until(|message| message["method"] == "session/request_permission");
+        assert_eq!(
+            asked["params"]["_meta"][coqui_acp_harness::acp::CHILD_META_KEY],
+            json!({"id": "c1", "parentToolCallId": "call-1"}),
+            "version {version}: {asked}"
+        );
+        client.send(json!({"id": asked["id"], "result": {"outcome": {"outcome": "selected", "optionId": "yes"}}}));
+        let until = Instant::now() + Duration::from_secs(20);
+        while !log
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|entry| entry == "answered Selected(\"yes\")")
+        {
+            assert!(Instant::now() < until, "version {version}: no answer");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
 }
 
 #[test]

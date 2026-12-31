@@ -9,6 +9,8 @@ import 'package:test/test.dart';
 Future<String> _answered(
   AcpDecision decision, {
   List<String> kinds = const ['allow_once', 'reject_once'],
+  Object? requestMeta,
+  void Function(AcpPermissionRequest request)? asked,
 }) async {
   final toClient = StreamController<String>();
   final answer = Completer<String>();
@@ -30,7 +32,10 @@ Future<String> _answered(
   final client = AcpClient(
     incoming: toClient.stream,
     send: send,
-    decider: (_) async => decision,
+    decider: (request) async {
+      asked?.call(request);
+      return decision;
+    },
   );
   await client.initialize();
   await client.openSession(cwd: '/w');
@@ -45,6 +50,7 @@ Future<String> _answered(
         'options': [
           for (final kind in kinds) {'optionId': kind, 'kind': kind},
         ],
+        '_meta': ?requestMeta,
       },
     }),
   );
@@ -64,6 +70,16 @@ void main() {
     'example.org/how': {'by': 'person'},
   };
   const sent = '"_meta":{"example.org/how":{"by":"person"}}';
+
+  test('the decider is given the request\'s own meta', () async {
+    Map<String, dynamic>? heard;
+    await _answered(
+      const AcpCancel(),
+      requestMeta: meta,
+      asked: (request) => heard = request.meta,
+    );
+    expect(heard, meta);
+  });
 
   test('without meta the response is its outcome alone', () async {
     expect(

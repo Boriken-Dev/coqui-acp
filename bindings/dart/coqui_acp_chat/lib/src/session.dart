@@ -183,6 +183,7 @@ final class PermissionQuestion {
     this.bypassPassed = false,
     this.forPerson = false,
     this.toolCallId,
+    this.child,
     this.hostData,
     required this.askedAt,
   });
@@ -197,6 +198,10 @@ final class PermissionQuestion {
 
   /// The tool call this asks about, whose line in the conversation is marked stopped when the request can no longer be answered.
   final String? toolCallId;
+
+  /// The child agent (subagent) that asks, when the request names one this conversation has heard of; null for the agent's
+  /// own, and for one it names that no report did.
+  final ChatChild? child;
 
   /// What it would run or touch, when the agent said.
   final String? detail;
@@ -1582,10 +1587,13 @@ class ChatSession extends ChatNotifier {
         shortText(request.kind, limits) ??
         'A tool';
     final forPerson = _isForPerson(request) || review.forPerson;
+    final child = _childAsking(request);
+    // A child's tool call is not one of the agent's own: it is in the child's updates, when the agent reports them.
+    final ownCall = review.ownCall && child == null;
     if (_bypass && !forPerson) {
       final allow = bypassAnswer(request.options, onceOnly: bypassOnceOnly);
       if (allow != null) {
-        if (request.toolCall != null && review.ownCall) {
+        if (request.toolCall != null && ownCall) {
           _applyTool(request.toolCall!);
         }
         _note(
@@ -1609,7 +1617,7 @@ class ChatSession extends ChatNotifier {
       );
     }
     // ACP has the tool call applied before the prompt shows, so the conversation shows what is being asked about.
-    if (request.toolCall != null && review.ownCall) {
+    if (request.toolCall != null && ownCall) {
       _applyTool(request.toolCall!);
     }
     final decided = forPerson ? null : policy?.answer(request, review);
@@ -1635,6 +1643,7 @@ class ChatSession extends ChatNotifier {
       bypassPassed: _bypass,
       forPerson: forPerson,
       toolCallId: idText(request.toolCall?['toolCallId'], limits),
+      child: child,
       hostData: review.hostData,
       askedAt: _now(),
     );
@@ -1646,6 +1655,13 @@ class ChatSession extends ChatNotifier {
     _trim();
     notifyListeners();
     return question._answer.future;
+  }
+
+  /// The child [request] names as the one that asks, when this conversation knows it.
+  ChatChild? _childAsking(AcpPermissionRequest request) {
+    final mark = childMarkOf({'_meta': request.meta});
+    final id = mark == null ? null : idText(mark['id'], limits);
+    return id == null ? null : _childRegistry[id];
   }
 
   /// Whether a request is a question or a plan for the person, whatever mode: Bypass leaves it to them.

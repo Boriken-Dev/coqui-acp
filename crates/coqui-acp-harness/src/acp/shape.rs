@@ -177,11 +177,7 @@ impl Shapes {
             } => {
                 let mut updates = self.updates(event);
                 for update in &mut updates {
-                    let mut mark = Map::new();
-                    mark.insert("id".into(), json!(child));
-                    if let Some(parent) = parent_tool_call {
-                        mark.insert("parentToolCallId".into(), json!(parent));
-                    }
+                    let mark = child_mark(child, parent_tool_call.as_deref());
                     if let Some(meta) = update.as_object_mut().map(|update| {
                         update
                             .entry("_meta")
@@ -548,13 +544,19 @@ pub(crate) fn turn_usage(usage: &Usage) -> Value {
     counts
 }
 
-/// The update that reports a child agent: a change to the parent's tool call that carries only the child's `_meta`.
-fn child_update(child: &Child) -> Value {
+/// What the `_meta` of a child's own says: which child, and the parent's tool call that started it when known.
+pub(super) fn child_mark(id: &str, parent_tool_call: Option<&str>) -> Map<String, Value> {
     let mut mark = Map::new();
-    mark.insert("id".into(), json!(child.id));
-    if let Some(parent) = &child.parent_tool_call {
+    mark.insert("id".into(), json!(id));
+    if let Some(parent) = parent_tool_call {
         mark.insert("parentToolCallId".into(), json!(parent));
     }
+    mark
+}
+
+/// The update that reports a child agent: a change to the parent's tool call that carries only the child's `_meta`.
+fn child_update(child: &Child) -> Value {
+    let mut mark = child_mark(&child.id, child.parent_tool_call.as_deref());
     for (key, value) in [
         ("title", &child.title),
         ("task", &child.task),

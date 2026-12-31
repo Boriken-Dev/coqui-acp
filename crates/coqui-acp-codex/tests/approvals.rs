@@ -9,7 +9,7 @@ mod support;
 
 use coqui_acp_codex::Parser;
 use coqui_acp_codex::harness::event::{
-    Event, OptionKind, Outcome, PermissionRequest, Stop, TurnEnd,
+    ChildRef, Event, OptionKind, Outcome, PermissionRequest, Stop, TurnEnd,
 };
 use coqui_acp_codex::parse::{ALLOW_ONCE, ALLOW_RULE, ALLOW_SESSION, REJECT};
 use serde_json::{Value, json};
@@ -355,6 +355,50 @@ fn another_threads_question_says_so() {
         "{}",
         request.title
     );
+}
+
+// Not recorded: the account had no room for a turn. The lines follow `CollabAgentToolCallThreadItem` and
+// `CommandExecutionRequestApprovalParams` of the app server's own schema (Codex 0.166.0,
+// `codex app-server generate-json-schema`), where the thread is all that says who asks.
+#[test]
+fn a_subagents_question_says_which_child_asks_and_is_answered_to_it() {
+    let (mut parser, written) = parser();
+    parser.set_thread("thread-main");
+    let mut lines = include_str!("fixtures/codex-0.166.0/subagent_question.not_recorded.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap());
+    parser.line(&lines.next().unwrap());
+    let request = question(&mut parser, &lines.next().unwrap());
+    assert_eq!(
+        request.child.as_deref(),
+        Some(&ChildRef::new("thread-child", Some("call-1".into())))
+    );
+    request
+        .responder
+        .answer(Outcome::Selected(ALLOW_ONCE.into()))
+        .unwrap();
+    assert_eq!(written.lock().unwrap().last().unwrap()["id"], 7);
+    assert_eq!(decision(&written), "accept");
+}
+
+#[test]
+fn a_child_named_by_its_activity_asks_as_itself_and_an_unknown_thread_as_the_session() {
+    let (mut parser, _) = parser();
+    parser.set_thread("t1");
+    parser.line(&json!({"method": "item/completed", "params": {"threadId": "t1", "item": {
+        "type": "subAgentActivity", "id": "act-1", "agentThreadId": "t2", "agentPath": "root/reviewer",
+        "kind": "started"}}}));
+    let known = question(&mut parser, &command(&json!({"threadId": "t2"})));
+    assert_eq!(known.child.as_deref(), Some(&ChildRef::new("t2", None)));
+    let unknown = question(&mut parser, &command(&json!({"threadId": "t3"})));
+    assert_eq!(unknown.child, None);
+    assert!(
+        unknown.title.contains("another thread"),
+        "{}",
+        unknown.title
+    );
+    let own = question(&mut parser, &command(&json!({"threadId": "t1"})));
+    assert_eq!(own.child, None);
 }
 
 fn file_change(id: &str, changes: &Value) -> Value {

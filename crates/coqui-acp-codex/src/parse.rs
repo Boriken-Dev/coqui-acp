@@ -1,5 +1,6 @@
 //! Codex's app-server messages as events.
 
+use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -10,7 +11,7 @@ use std::io;
 
 use coqui_acp_api::usage::{Bucket, LimitHit};
 use coqui_acp_harness::event::{
-    Content, Diff, Event, FileChange, Location, OptionKind, Outcome, PermissionOption,
+    ChildRef, Content, Diff, Event, FileChange, Location, OptionKind, Outcome, PermissionOption,
     PermissionRequest, PlanEntry, PlanStatus, Responder, Severity, Stop, Terminal, ToolCall,
     ToolContent, ToolKind, ToolStatus, TurnEnd,
 };
@@ -101,6 +102,9 @@ pub struct Parser {
     thread: Option<String>,
     /// Calls of MCP tools started and not finished, oldest first.
     mcp_running: VecDeque<McpCall>,
+    /// This session's children as their reports named them, by thread, with the call that started each when one said:
+    /// a question from one of these threads is that child's.
+    children: BTreeMap<String, Option<String>>,
     /// The file changes started and not finished, as last told, for their approvals.
     edits: BTreeMap<String, ToolCall>,
     /// Whether the next turn to start was given up on before it started.
@@ -159,6 +163,7 @@ impl Parser {
             limits: ParserLimits::new(),
             thread: None,
             mcp_running: VecDeque::new(),
+            children: BTreeMap::new(),
             edits: BTreeMap::new(),
             abandon_next: false,
             abandoned_request: None,
@@ -291,6 +296,35 @@ impl Parser {
             self.order.push_back(id.to_string());
         }
         self.items.insert(id.to_string(), kind.to_string());
+    }
+
+    /// Keeps which threads `events` report as children, and which call started each, the first that says so.
+    fn keep_children(&mut self, events: &[Event]) {
+        for event in events {
+            let Event::Child(child) = event else {
+                continue;
+            };
+            if self.max_tools == 0 {
+                return;
+            }
+            if self.children.len() >= self.max_tools && !self.children.contains_key(&child.id) {
+                self.children.pop_first();
+            }
+            let call = self.children.entry(child.id.clone()).or_default();
+            if call.is_none() {
+                call.clone_from(&child.parent_tool_call);
+            }
+        }
+    }
+
+    /// The child whose thread `params` name, when it is not this session's own and a report named it.
+    fn asking_child(&self, params: &Value) -> Option<ChildRef> {
+        if !self.other_thread(params) {
+            return None;
+        }
+        let thread = text(params, "/threadId").or_else(|| text(params, "/conversationId"))?;
+        let call = self.children.get(thread)?;
+        Some(ChildRef::new(thread, call.clone()))
     }
 
     fn streamed(&mut self, id: &str) {
@@ -838,15 +872,21 @@ impl Parser {
                 }
                 vec![Event::Tool(call)]
             }
-            "collabAgentToolCall" => crate::children::collab(
-                item,
-                &id,
-                done,
-                self.limits.max_title_bytes,
-                self.limits.max_told_bytes,
-            ),
+            "collabAgentToolCall" => {
+                let events = crate::children::collab(
+                    item,
+                    &id,
+                    done,
+                    self.limits.max_title_bytes,
+                    self.limits.max_told_bytes,
+                );
+                self.keep_children(&events);
+                events
+            }
             "subAgentActivity" if done => {
-                crate::children::activity(item, self.limits.max_title_bytes)
+                let events = crate::children::activity(item, self.limits.max_title_bytes);
+                self.keep_children(&events);
+                events
             }
             "contextCompaction" if done => vec![Event::Compaction { id, summary: None }],
             _ => Vec::new(),
@@ -980,10 +1020,10 @@ impl Parser {
             };
             writer(&json!({"id": id, "result": result}))
         });
-        vec![Event::Permission(
-            PermissionRequest::new(tool, question, description, options, responder)
-                .details(details),
-        )]
+        let mut request = PermissionRequest::new(tool, question, description, options, responder)
+            .details(details);
+        request.child = self.asking_child(params).map(Box::new);
+        vec![Event::Permission(request)]
     }
 
     fn command_approval(&self, method: &str, id: &Value, params: &Value) -> Vec<Event> {

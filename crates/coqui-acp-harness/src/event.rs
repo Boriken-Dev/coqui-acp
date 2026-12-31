@@ -603,9 +603,39 @@ pub struct PermissionRequest {
     pub responder: Responder,
     /// The harness's own fields of the request, for a host that decides by them; no client sees them.
     pub details: serde_json::Map<String, Value>,
+    /// The child agent that asks, when the harness says it is one; `None` is the session's own question.
+    pub child: Option<Box<ChildRef>>,
+}
+
+/// A child agent named by another report, by the ids its [`Child`] reports carry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ChildRef {
+    /// The child's id.
+    pub id: String,
+    /// The tool call of the parent that started it, when known.
+    pub parent_tool_call: Option<String>,
+}
+
+impl ChildRef {
+    /// The child `id`, started by the parent's tool call `parent_tool_call`.
+    #[must_use]
+    pub fn new(id: impl Into<String>, parent_tool_call: Option<String>) -> Self {
+        Self {
+            id: id.into(),
+            parent_tool_call,
+        }
+    }
 }
 
 impl PermissionRequest {
+    /// The same, asked by a child agent.
+    #[must_use]
+    pub fn child(mut self, child: ChildRef) -> Self {
+        self.child = Some(Box::new(child));
+        self
+    }
+
     /// The same with the harness's own fields.
     #[must_use]
     pub fn details(mut self, details: serde_json::Map<String, Value>) -> Self {
@@ -629,6 +659,7 @@ impl PermissionRequest {
             options,
             responder,
             details: serde_json::Map::new(),
+            child: None,
         }
     }
 }
