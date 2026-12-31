@@ -219,6 +219,14 @@ fn model_and_effort_are_config_options_changed_between_turns() {
         .map(|value| value["value"].clone())
         .collect();
     assert!(models.contains(&json!("haiku")));
+    let known = options[0]["options"].as_array().unwrap();
+    assert!(
+        known.iter().any(|choice| {
+            choice["value"] == "haiku"
+                && choice["_meta"][coqui_acp_api::RESOLVED_MODEL_META_KEY].is_string()
+        }),
+        "{known:?}"
+    );
     assert_eq!(options[1]["category"], "thought_level");
     let changed = peer.request(
         "session/set_config_option",

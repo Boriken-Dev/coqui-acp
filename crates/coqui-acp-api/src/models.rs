@@ -15,6 +15,9 @@ use crate::environment::Environment;
 use crate::requirement::Requirement;
 use crate::usage::UsageSupport;
 
+/// Metadata on a model option value giving the model id that its alias resolves to.
+pub const RESOLVED_MODEL_META_KEY: &str = "dev.boriken.coqui.acp/resolved_model";
+
 /// What a harness's `initialize` will advertise, known before anything starts. `initialize`'s own
 /// answer governs; this is what a host shows before it has one.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, Default, PartialEq, Eq)]

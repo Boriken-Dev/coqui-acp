@@ -623,8 +623,12 @@ pub(crate) fn config_options(options: &[ConfigOption], version: u8) -> Value {
                         if let Some(description) = &choice.description {
                             entry["description"] = json!(description);
                         }
+                        let mut meta = choice.meta.clone();
                         if !choice.selectable {
-                            entry["_meta"] = json!({ SELECTABLE_META_KEY: false });
+                            meta.insert(SELECTABLE_META_KEY.into(), Value::Bool(false));
+                        }
+                        if !meta.is_empty() {
+                            entry["_meta"] = Value::Object(meta);
                         }
                         entry
                     })

@@ -36,6 +36,8 @@ pub struct OptionValue {
     pub name: String,
     /// More for people.
     pub description: Option<String>,
+    /// Extension data sent in the choice's `_meta`.
+    pub meta: Map<String, Value>,
 }
 
 impl OptionValue {
@@ -46,6 +48,7 @@ impl OptionValue {
             id: id.into(),
             name: name.into(),
             description: None,
+            meta: Map::new(),
         }
     }
 
@@ -250,6 +253,9 @@ pub(super) fn config_options(options: &[StartOption], choices: &Choices) -> Valu
                     entry.insert("value".to_string(), json!(value.id));
                     entry.insert("name".to_string(), json!(value.name));
                     described(&mut entry, value.description.as_ref());
+                    if !value.meta.is_empty() {
+                        entry.insert("_meta".to_string(), Value::Object(value.meta.clone()));
+                    }
                     Value::Object(entry)
                 })
                 .collect::<Vec<_>>();
@@ -282,6 +288,9 @@ pub(super) fn modes(options: &[StartOption], choices: &Choices) -> Option<Value>
             entry.insert("id".to_string(), json!(value.id));
             entry.insert("name".to_string(), json!(value.name));
             described(&mut entry, value.description.as_ref());
+            if !value.meta.is_empty() {
+                entry.insert("_meta".to_string(), Value::Object(value.meta.clone()));
+            }
             Value::Object(entry)
         })
         .collect::<Vec<_>>();

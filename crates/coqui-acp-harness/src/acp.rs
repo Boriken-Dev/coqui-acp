@@ -466,6 +466,8 @@ pub struct OptionValue {
     /// Whether it can be chosen: false for a value listed only because it is the one in use, which
     /// `session/set_config_option` refuses. It is told as `_meta[SELECTABLE_META_KEY] = false`.
     pub selectable: bool,
+    /// Extension data sent in the choice's `_meta`.
+    pub meta: Map<String, Value>,
 }
 
 impl OptionValue {
@@ -481,6 +483,7 @@ impl OptionValue {
             name: name.into(),
             description,
             selectable: true,
+            meta: Map::new(),
         }
     }
 

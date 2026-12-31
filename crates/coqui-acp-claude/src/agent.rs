@@ -491,7 +491,15 @@ impl State {
             .models
             .iter()
             .map(|known| {
-                OptionValue::new(known.id.clone(), known.label(), known.description.clone())
+                let mut choice =
+                    OptionValue::new(known.id.clone(), known.label(), known.description.clone());
+                if let Some(resolved) = &known.resolved {
+                    choice.meta.insert(
+                        coqui_acp_api::RESOLVED_MODEL_META_KEY.into(),
+                        resolved.clone().into(),
+                    );
+                }
+                choice
             })
             .collect();
         if !models.iter().any(|value| value.id == model) {
