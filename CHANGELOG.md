@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `coqui-acp-api`: `infer_limit` reads a reset written as `regain access on 2026-12-01 at 00:00 UTC`, and `coqui-acp-claude`
+  takes it as the reset of an API key refused at its spending limit.
 - `coqui-acp-harness`: a Grok turn's result states its tokens and cost as the standard `usage`, read from Grok's own `_meta`. `StdioDef` has a new field, `turn_usage` (`TurnUsage`), which a harness defined outside the
   crate sets to `None`.
 - `coqui-acp-harness`: a Grok account reports its plan's usage and lists its models without a session, asked of `grok agent stdio`. `StdioDef` has a new field, `reads` (`AccountReads`), which a harness defined

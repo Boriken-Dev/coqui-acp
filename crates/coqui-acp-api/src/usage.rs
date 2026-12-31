@@ -778,7 +778,7 @@ const MAX_EVIDENCE_BYTES: usize = 120;
 /// The hit is [`Source::Inferred`] and names the bucket `inferred`. Its `text` is the matched
 /// phrase as given, at most 120 bytes, never the turn's text. Only what the text states is read:
 /// - `resets_at`: a UTC time written as `reset at: 2026-11-10T12:00:00Z` (also `resets at`,
-///   `reset_at`);
+///   `reset_at`), or as `regain access on 2026-12-01 at 00:00 UTC`;
 /// - `retry_after`: a length written after `retry after`, `retry in`, `try again in`, `reset in`
 ///   or `reset after` (and their plurals), as `2h30m`, `90 seconds` or `1 hour and 5 minutes`; a
 ///   bare number is seconds only after `retry-after:`. A length with a fraction, no unit, or units
@@ -972,7 +972,7 @@ fn stated_length(hay: &[u8]) -> Option<Duration> {
 
 /// The UTC time the earliest reset-at marker states, as Unix seconds.
 fn stated_time(hay: &[u8]) -> Option<i64> {
-    const MARKERS: [&str; 3] = ["reset at", "resets at", "reset_at"];
+    const MARKERS: [&str; 4] = ["reset at", "resets at", "reset_at", "regain access on"];
     let after = MARKERS
         .iter()
         .filter_map(|marker| find_after(hay, marker))
@@ -983,7 +983,8 @@ fn stated_time(hay: &[u8]) -> Option<i64> {
     utc_time_at(hay, at)
 }
 
-/// `YYYY-MM-DDTHH:MM:SS` (a space for the `T`) with an optional fraction and a `Z` or `+00:00`.
+/// `YYYY-MM-DDTHH:MM:SS` (a space or ` at ` for the `T`, the seconds optional) with an optional
+/// fraction and a `Z`, `+00:00` or ` UTC`.
 fn utc_time_at(hay: &[u8], at: usize) -> Option<i64> {
     let digits = |from: usize, count: usize| -> Option<i64> {
         let part = hay.get(from..from + count)?;
@@ -993,22 +994,30 @@ fn utc_time_at(hay: &[u8], at: usize) -> Option<i64> {
         })
     };
     let at_is = |from: usize, byte: u8| hay.get(from) == Some(&byte);
+    let reads = |from: usize, words: &[u8]| {
+        hay.get(from..from + words.len())
+            .is_some_and(|part| part.eq_ignore_ascii_case(words))
+    };
     let (year, month, day) = (digits(at, 4)?, digits(at + 5, 2)?, digits(at + 8, 2)?);
-    let (hour, minute, second) = (
-        digits(at + 11, 2)?,
-        digits(at + 14, 2)?,
-        digits(at + 17, 2)?,
-    );
+    let clock = if reads(at + 10, b" at ") {
+        at + 14
+    } else {
+        at + 11
+    };
+    let (hour, minute) = (digits(clock, 2)?, digits(clock + 3, 2)?);
     let shaped = at_is(at + 4, b'-')
         && at_is(at + 7, b'-')
-        && at_is(at + 13, b':')
-        && at_is(at + 16, b':')
+        && at_is(clock + 2, b':')
         && (at_is(at + 10, b'T') || at_is(at + 10, b' '));
-    let mut end = at + 19;
-    if at_is(end, b'.') {
-        end = skip(hay, end + 1, |byte| byte.is_ascii_digit());
+    let (mut end, mut second) = (clock + 5, 0);
+    if at_is(end, b':') {
+        second = digits(end + 1, 2)?;
+        end += 3;
+        if at_is(end, b'.') {
+            end = skip(hay, end + 1, |byte| byte.is_ascii_digit());
+        }
     }
-    let utc = at_is(end, b'Z') || hay.get(end..end + 6).is_some_and(|zone| zone == b"+00:00");
+    let utc = at_is(end, b'Z') || reads(end, b"+00:00") || reads(end, b" UTC");
     let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     let month_days = match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,

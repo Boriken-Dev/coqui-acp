@@ -166,6 +166,15 @@ fn a_stated_utc_time_is_the_reset() {
             "rate limit. reset_at=\"2024-02-29T23:59:59Z\"",
             Some(1_709_251_199),
         ),
+        (
+            "quota. You will regain access on 2025-07-01 at 00:00 UTC.",
+            Some(1_751_328_000),
+        ),
+        (
+            "quota. You will regain access on 2025-07-01 at 00:00.",
+            None,
+        ),
+        ("quota. You will regain access on 1 July", None),
         ("rate limit. reset at: 2026-11-10T12:00:00", None),
         ("rate limit. reset at: 2026-11-10T12:00:00+05:00", None),
         ("rate limit. reset at: 2026-02-30T12:00:00Z", None),

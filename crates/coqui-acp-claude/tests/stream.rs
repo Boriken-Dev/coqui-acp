@@ -453,6 +453,10 @@ fn a_host_reading_raw_lines_gets_the_limit_with_its_kind_and_continuable_from_li
     let result = coqui_acp_claude::limit_of_line(&json!({"type": "result", "is_error": true, "result": "Claude AI usage limit reached|1790000000"}))
         .expect("an error result that names a limit is one");
     assert_eq!(result.resets_at, Some(1_790_000_000));
+    let key = coqui_acp_claude::limit_of_line(&json!({"type": "result", "is_error": true, "api_error_status": 400, "result": "API Error: 400 You have reached your specified API usage limits. You will regain access on 2025-07-01 at 00:00 UTC."}))
+        .expect("a key at its spending limit is refused by a limit");
+    assert_eq!(key.kind, Some(LimitKind::UsageQuota));
+    assert_eq!(key.resets_at, Some(1_751_328_000));
     let error = coqui_acp_claude::limit_of_line(
         &json!({"type": "error", "error": {"message": "You have hit your limit"}}),
     )

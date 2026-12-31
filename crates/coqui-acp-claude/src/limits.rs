@@ -27,8 +27,9 @@ pub(crate) const fn unix_seconds(value: i64) -> i64 {
 
 /// Claude Code's refusal to go on until a quota resets: a `rate_limit_event` whose status is `rejected`, or an error
 /// `result` whose `terminal_reason` is `prompt_too_long`, whose `api_error_status` is 402 or 429, or whose text names a limit
-/// (`usage limit`, `limit reached`, `hit your limit`). A reset time comes from `resetsAt`, or from the number after a trailing `|`
-/// of the text; one given only as a local clock time is left unset rather than guessed.
+/// (`usage limit`, `limit reached`, `hit your limit`). A reset time comes from `resetsAt`, from the number after a trailing `|`
+/// of the text, or from a UTC time the text states (`You will regain access on 2026-12-01 at 00:00 UTC`); one given only as a
+/// local clock time is left unset rather than guessed.
 pub(crate) fn limit(value: &Value) -> Option<LimitHit> {
     match value.get("type").and_then(Value::as_str)? {
         "rate_limit_event" => {
@@ -86,7 +87,8 @@ pub(crate) fn limit(value: &Value) -> Option<LimitHit> {
             let resets_at = text
                 .rsplit_once('|')
                 .and_then(|(_, tail)| tail.trim().parse::<i64>().ok())
-                .map(unix_seconds);
+                .map(unix_seconds)
+                .or_else(|| infer_limit(text, LIMIT_PHRASES)?.resets_at);
             let bucket = if lower.contains("5-hour") || lower.contains("five-hour") {
                 Some("five_hour".to_string())
             } else if lower.contains("weekly") || lower.contains("7-day") {
@@ -289,7 +291,8 @@ pub(crate) fn line_text(value: &Value) -> String {
 /// words do. `kind` says what it is (a plan's windows are `UsageQuota`, the `overage` window and money `Credit`, a 429 that
 /// names no usage limit `RateLimit`, a full context window `ContextWindow`, told by `terminal_reason` alone) and `continuable`
 /// says whether another account can take the work: true, but for a context window, which the session takes with it. A reset
-/// comes from `resetsAt` or the number after a trailing `|` of the words; a clock time is left unset. `None` for any other line.
+/// comes from `resetsAt`, the number after a trailing `|` of the words or a UTC time they state; a local clock time is left
+/// unset. `None` for any other line.
 ///
 /// The provider also joins a rejected event to the error that follows it; a host that wants that keeps the event's hit and
 /// copies its `resets_at`, `kind` and `bucket` over the later one.
@@ -302,7 +305,7 @@ pub fn limit_of_line(line: &Value) -> Option<LimitHit> {
     }
 }
 
-/// The limit an `error` line says, by the same words as a result's; a reset time follows a trailing `|`.
+/// The limit an `error` line says, by the same words as a result's; and its reset time is read as a result's is.
 pub(crate) fn limit_of_text(text: &str) -> Option<LimitHit> {
     limit(&serde_json::json!({"type": "result", "is_error": true, "result": text}))
 }
