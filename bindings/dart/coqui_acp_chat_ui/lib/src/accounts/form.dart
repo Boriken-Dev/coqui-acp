@@ -205,6 +205,7 @@ class _UnsealedFormState extends State<UnsealedForm> {
   Widget _secretField(BuildContext context, AcpField field) {
     final number = field is AcpNumberField;
     return secretTextField(
+      words: widget.words.secret,
       key: ValueKey('secret-${field.name}'),
       field: field,
       controller: _form.controllerOf(field.name),

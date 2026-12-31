@@ -40,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Sign-in forms: an optional field (`null` allowed) is shown as its one type, and Claude's address is labelled Email.
 - Sign-in forms: nothing is said to be missing before the person typed or pressed Send.
 - Sign-in forms: help texts are shown whole.
+- Secret fields have a Paste button, which says when there was nothing to paste, and a button that shows or hides them.
+- In a browser, a secret field that is no password no longer brings up the saved passwords.
+- `secretTextField` answers a `Widget` (it was a `TextField`) and takes `words`; `SecretWords` has `paste`, `show`, `hide`
+  and `nothingToPaste`.
 
 - Both Dart chat packages use Caney at `4e6e8f2b`, so chat apps share the 2026-12-31 Cabuya link revision. Update both ends of a link together.
 - Updated the shared Rust and Dart dependencies to the second 2026-12-31 set, with Caney at `a3f2c7f0`.

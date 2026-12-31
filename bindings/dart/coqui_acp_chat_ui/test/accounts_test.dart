@@ -574,6 +574,53 @@ void main() {
     });
   }
 
+  testWidgets('a secret field pastes the clipboard, says when it gave nothing, and shows what is in it on request', (tester) async {
+    Object? held = '  long-code#state \n';
+    final copied = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add(call.arguments);
+      if (call.method != 'Clipboard.getData') return null;
+      if (held case final String text) return {'text': text};
+      throw PlatformException(code: 'denied');
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final host = FakeHost();
+    final signIn = host.running('work');
+    await openDialog(tester, host, size: phone, signIn: signIn);
+    final reply = signIn.ask(unsealed);
+    await frames(tester);
+    TextField field() => tester.widget<TextField>(find.byKey(const ValueKey('secret-code')));
+    for (final key in ['paste-code', 'reveal-code']) {
+      final size = tester.getSize(find.byKey(Key(key)));
+      expect(size.width >= 48 && size.height >= 48, isTrue, reason: '$key can be touched');
+    }
+    expect(field().obscureText, isTrue);
+    await press(tester, 'paste-code');
+    expect(field().controller!.text, 'long-code#state');
+    await press(tester, 'reveal-code');
+    expect(field().obscureText, isFalse);
+    await tester.tap(find.byKey(const ValueKey('secret-code')));
+    await tester.pump();
+    field().controller!.selection = const TextSelection(baseOffset: 0, extentOffset: 9);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await tester.pump();
+    expect(copied, isEmpty, reason: 'shown, it is still not copied out');
+    expect(field().controller!.text, 'long-code#state');
+    await press(tester, 'reveal-code');
+    expect(field().obscureText, isTrue);
+    for (final nothing in ['', false]) {
+      held = nothing;
+      await press(tester, 'paste-code');
+      expect(find.text('Nothing to paste, or the browser did not allow it'), findsOneWidget);
+      expect(field().controller!.text, 'long-code#state', reason: 'what was there stays');
+    }
+    await press(tester, 'sign-in-form-send');
+    expect((await reply)!.secret, {'code': 'long-code#state'});
+  });
+
   testWidgets('an unsealed ask hides the secret, says where it goes and is emptied', (tester) async {
     final host = FakeHost();
     final signIn = host.running('work');

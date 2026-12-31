@@ -387,6 +387,7 @@ class _SecretRequestCardState extends State<SecretRequestCard> {
       description: _description(field),
       tag: _words.sealed,
       control: secretTextField(
+        words: _words,
         key: ValueKey('secret-${field.name}'),
         field: field,
         controller: _texts[field.name],

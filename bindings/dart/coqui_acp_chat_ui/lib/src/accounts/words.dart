@@ -231,6 +231,14 @@ class SpanishSecretWords extends SecretWords {
   @override
   String get send => 'Enviar sellado';
   @override
+  String get paste => 'Pegar';
+  @override
+  String get show => 'Mostrar';
+  @override
+  String get hide => 'Ocultar';
+  @override
+  String get nothingToPaste => 'No hay nada que pegar, o el navegador no lo permitió';
+  @override
   String get answered => 'Contestado. El formulario se vació.';
   @override
   String get unverified => 'No se puede comprobar que esta solicitud venga del servidor con el que está emparejada la aplicación, o su '

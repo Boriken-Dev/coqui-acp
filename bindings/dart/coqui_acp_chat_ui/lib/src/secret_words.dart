@@ -20,6 +20,12 @@ class SecretWords {
   String get cancel => 'Cancel';
   String get decline => 'Decline';
   String get send => 'Send sealed';
+
+  /// The buttons at the end of a secret field, and what it says when a press of Paste brought nothing.
+  String get paste => 'Paste';
+  String get show => 'Show';
+  String get hide => 'Hide';
+  String get nothingToPaste => 'Nothing to paste, or the browser did not allow it';
   String get answered => 'Answered. The form was cleared.';
   String get unverified => 'This request cannot be verified as coming from the host this app is paired with, or its form breaks a rule, so '
       'nothing can be entered. The agent is told only that you were not asked.';

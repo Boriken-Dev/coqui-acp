@@ -201,6 +201,8 @@ await showAccountDialog(context, host: myHost, signIn: running);                
   - A field that may also be `null` (`["string","null"]`, `anyOf` with a `null` arm) is shown as its one type. A field
     with a description is not also labelled with its `format`. Nothing is said to be missing before the person typed or
     pressed Send, and help texts are shown whole.
+  - A secret field has Paste and show/hide buttons (`paste-<field>`, `reveal-<field>`); in a browser one that is no
+    password is told to it as a one-time code, so saved passwords are not offered.
   - `inputs` hold no secret: a method whose schema marks a field `writeOnly`, `x-sensitive` or `format: password` is refused.
 - `AccountDialog` (the same arguments): its content, for a dialog of the app's own through caney's `showShellDialog`.
 - `SignInPanel({required signIn, options})`: the lines, the page (address and code, each with Copy; "Open the page" opens the

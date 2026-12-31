@@ -2,10 +2,12 @@
 // widget. An agent's question and a sign-in's form draw with it.
 
 import 'package:coqui_acp/coqui_acp.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cards.dart' show plainText, shortLine;
+import 'secret_words.dart';
 
 /// The words a form says of its own. An app replaces them by extending this.
 class FieldWords {
@@ -27,34 +29,137 @@ class FieldWords {
   String unsupported(String host, String type) => 'A question of a kind $host cannot show ($type), so it is left unanswered.';
 }
 
-/// The field a secret is typed into: masked, with no copy or cut (its menu holds Paste alone, for a code shown on a page), no
-/// suggestions and no autofill.
-TextField secretTextField({
+/// The field a secret is typed into: masked until the person shows it, with a button that pastes the clipboard's text and one
+/// that shows or hides what is there. It has no copy or cut (its menu holds Paste alone, for a code shown on a page), no
+/// suggestions, and no autofill but what [secretAutofillHints] says. [key] is the text field's.
+Widget secretTextField({
   required Key key,
   required AcpField field,
   required TextEditingController? controller,
   required InputDecoration decoration,
   required ValueChanged<String> onChanged,
   List<TextInputFormatter>? inputFormatters,
-}) => TextField(
-  key: key,
+  SecretWords words = const SecretWords(),
+}) => _SecretField(
+  key: ObjectKey(controller),
+  fieldKey: key,
+  field: field,
   controller: controller,
-  obscureText: true,
-  contextMenuBuilder: (context, state) {
-    final paste = [for (final item in state.contextMenuButtonItems) if (item.type == ContextMenuButtonType.paste) item];
-    return paste.isEmpty
-        ? const SizedBox.shrink()
-        : AdaptiveTextSelectionToolbar.buttonItems(anchors: state.contextMenuAnchors, buttonItems: paste);
-  },
-  enableSuggestions: false,
-  autocorrect: false,
-  enableIMEPersonalizedLearning: false,
-  autofillHints: null,
-  keyboardType: field is AcpNumberField ? TextInputType.numberWithOptions(decimal: !field.integer, signed: true) : TextInputType.visiblePassword,
   decoration: decoration,
-  inputFormatters: inputFormatters,
   onChanged: onChanged,
+  inputFormatters: inputFormatters,
+  words: words,
 );
+
+/// What a browser is told a secret field is. Chrome offers saved passwords on any password input, whatever `autocomplete`
+/// says, so a secret that is no password is called a one-time code, which makes the engine use a text input; it is drawn
+/// masked all the same. A password keeps the password input, and so does every field outside a browser.
+List<String>? secretAutofillHints(AcpField field, {bool web = kIsWeb}) =>
+    !web || field.name.toLowerCase().contains('password') ? null : const [AutofillHints.oneTimeCode];
+
+class _SecretField extends StatefulWidget {
+  const _SecretField({
+    super.key,
+    required this.fieldKey,
+    required this.field,
+    required this.controller,
+    required this.decoration,
+    required this.onChanged,
+    required this.inputFormatters,
+    required this.words,
+  });
+
+  final Key fieldKey;
+  final AcpField field;
+  final TextEditingController? controller;
+  final InputDecoration decoration;
+  final ValueChanged<String> onChanged;
+  final List<TextInputFormatter>? inputFormatters;
+  final SecretWords words;
+
+  @override
+  State<_SecretField> createState() => _SecretFieldState();
+}
+
+class _SecretFieldState extends State<_SecretField> {
+  bool _shown = false;
+
+  /// The clipboard gave nothing at the last press of Paste.
+  bool _nothing = false;
+
+  Future<void> _paste(TextEditingController controller) async {
+    String? text;
+    try {
+      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
+    } on Object {
+      // A browser that refuses the clipboard throws.
+      text = null;
+    }
+    if (!mounted) return;
+    if (text == null || text.isEmpty) return setState(() => _nothing = true);
+    var value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+    for (final each in widget.inputFormatters ?? const <TextInputFormatter>[]) {
+      value = each.formatEditUpdate(controller.value, value);
+    }
+    setState(() => _nothing = false);
+    controller.value = value;
+    widget.onChanged(value.text);
+  }
+
+  Widget _button(String name, String label, IconData icon, VoidCallback onPressed) => IconButton(
+    key: Key('$name-${widget.field.name}'),
+    tooltip: label,
+    icon: Icon(icon, size: 20),
+    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+    onPressed: onPressed,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final field = widget.field, controller = widget.controller, words = widget.words;
+    final text = Actions(
+      // Shown or not, what is in it is not copied out.
+      actions: {CopySelectionTextIntent: DoNothingAction()},
+      child: TextField(
+        key: widget.fieldKey,
+        controller: controller,
+        obscureText: !_shown,
+        contextMenuBuilder: (context, state) {
+          final paste = [for (final item in state.contextMenuButtonItems) if (item.type == ContextMenuButtonType.paste) item];
+          return paste.isEmpty
+              ? const SizedBox.shrink()
+              : AdaptiveTextSelectionToolbar.buttonItems(anchors: state.contextMenuAnchors, buttonItems: paste);
+        },
+        enableSuggestions: false,
+        autocorrect: false,
+        enableIMEPersonalizedLearning: false,
+        autofillHints: secretAutofillHints(field),
+        keyboardType: field is AcpNumberField ? TextInputType.numberWithOptions(decimal: !field.integer, signed: true) : TextInputType.visiblePassword,
+        decoration: widget.decoration.copyWith(
+          suffixIcon: controller == null
+              ? null
+              : Row(mainAxisSize: MainAxisSize.min, children: [
+                  _button('paste', words.paste, Icons.content_paste, () => _paste(controller)),
+                  _button('reveal', _shown ? words.hide : words.show, _shown ? Icons.visibility_off : Icons.visibility, () => setState(() => _shown = !_shown)),
+                ]),
+        ),
+        inputFormatters: widget.inputFormatters,
+        onChanged: (text) {
+          if (_nothing) setState(() => _nothing = false);
+          widget.onChanged(text);
+        },
+      ),
+    );
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      text,
+      if (_nothing)
+        Semantics(
+          liveRegion: true,
+          child: Text(words.nothingToPaste, style: Theme.of(context).textTheme.labelSmall),
+        ),
+    ]);
+  }
+}
 
 /// What a person has given the fields of one form. [clear] it when the form goes.
 class FieldsForm {
