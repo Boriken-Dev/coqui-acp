@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Both Dart chat packages use Caney at `6287f21d`, so chat apps share the 2026-12-31 Cabuya link revision. Update both ends of a link together.
+- Both Dart chat packages use Caney at `76fc3ec6`, so chat apps share the 2026-12-31 Cabuya link revision. Update both ends of a link together.
 - **A failed turn says why.** Over ACP the error's `message` is the harness's own words (it was `Internal error`, with
   the words in `data.message`), and a `TurnFailure` (`coqui-acp-api`: `message`, the harness's own `name` for the
   error, `kind`, `http_status`, `details`) is beside it under `_meta[FAILURE_META_KEY]`, in `data._meta` (version 1) or
