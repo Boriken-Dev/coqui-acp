@@ -3108,6 +3108,27 @@
               "type": "boolean",
               "description": "The account is an API key or auth token, read by its key's rate-limit headers, not a sign-in.",
               "default": false
+            },
+            "takes_renewed": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "reads_file",
+                    "request",
+                    "next_start"
+                  ],
+                  "x-enum-labels": {
+                    "reads_file": "It reads the login's file again: write the new one into the running connection's directory. It may go on with the old token until the service refuses it.",
+                    "request": "It asks its client for one with a request of its own.",
+                    "next_start": "Only a harness started after it has it."
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How a running harness takes a renewed credential of the kind; absent when nobody measured it."
             }
           },
           "additionalProperties": false,
@@ -3507,6 +3528,27 @@
         "type": "boolean",
         "description": "The account is an API key or auth token, read by its key's rate-limit headers, not a sign-in.",
         "default": false
+      },
+      "takes_renewed": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "reads_file",
+              "request",
+              "next_start"
+            ],
+            "x-enum-labels": {
+              "reads_file": "It reads the login's file again: write the new one into the running connection's directory. It may go on with the old token until the service refuses it.",
+              "request": "It asks its client for one with a request of its own.",
+              "next_start": "Only a harness started after it has it."
+            }
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "How a running harness takes a renewed credential of the kind; absent when nobody measured it."
       }
     },
     "additionalProperties": false,
@@ -3768,6 +3810,112 @@
     },
     "additionalProperties": false
   },
+  "SessionCopyRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "account": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The host's id for the account: text the host assigns, 1 to [`ACCOUNT_ID_MAX`] bytes with no control character, opaque to the provider, echoed (into usage reports) and never interpreted."
+          },
+          "kind": {
+            "type": "string",
+            "description": "One of the catalog's kinds."
+          },
+          "settings": {
+            "description": "The kind's non-secret settings, an object its catalog schema accepts.",
+            "default": {}
+          },
+          "credentials": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "writeOnly": true,
+            "x-sensitive": true,
+            "description": "The kind's secrets, by the key path of the sensitive setting each fills.",
+            "default": {}
+          },
+          "state_dir": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A private directory where the harness runs, made by the host, for a kind whose catalog entry says `state_dir`. The provider writes the account there and starts the harness on it."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 18446744073709551615,
+            "description": "Counts the host's stored copies of the credentials, so a renewal says which it renews.",
+            "default": 0
+          },
+          "provides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The standards the account provides, from the catalog of whoever made it. A harness reads it only for a `kind` its own catalog does not list: it then applies the account as the first of its `accepts` that this names.",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind"
+        ],
+        "description": "The account, with the credentials the host keeps."
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "account"
+    ]
+  },
+  "SessionCopy": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "credentials": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "writeOnly": true,
+        "x-sensitive": true,
+        "description": "The credentials of the session's grant, under the same keys as the kept ones."
+      },
+      "expires_at": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "When the copy stops working, as an RFC 3339 time, when known."
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "credentials"
+    ]
+  },
+  "TakesRenewed": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "string",
+    "enum": [
+      "reads_file",
+      "request",
+      "next_start"
+    ],
+    "x-enum-labels": {
+      "reads_file": "It reads the login's file again: write the new one into the running connection's directory. It may go on with the old token until the service refuses it.",
+      "request": "It asks its client for one with a request of its own.",
+      "next_start": "Only a harness started after it has it."
+    },
+    "properties": {}
+  },
   "AccountRenewal": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -4025,6 +4173,27 @@
               "type": "boolean",
               "description": "The account is an API key or auth token, read by its key's rate-limit headers, not a sign-in.",
               "default": false
+            },
+            "takes_renewed": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "reads_file",
+                    "request",
+                    "next_start"
+                  ],
+                  "x-enum-labels": {
+                    "reads_file": "It reads the login's file again: write the new one into the running connection's directory. It may go on with the old token until the service refuses it.",
+                    "request": "It asks its client for one with a request of its own.",
+                    "next_start": "Only a harness started after it has it."
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How a running harness takes a renewed credential of the kind; absent when nobody measured it."
             }
           },
           "additionalProperties": false,

@@ -19,10 +19,11 @@ use coqui_acp_api::{
     HistoryLoss, ImportReport, LimitHit, LinkState, LoginAnswer, LoginForm, LoginMethodInfo,
     LoginOutcome, LoginPrompterVtable, LoginRequest, ModelInfo, ModelLimits, ModelListing,
     ModelSpend, NAMES, NonDefault, NoticeKind, OpenUrl, ProcessExit, ProcessSpawnerVtable,
-    RenewReport, RenewRequest, Requirement, SeedPoint, SessionExport, SessionImport, SessionQuery,
-    SessionRecordFile, SignedInCheck, SignedInQuery, SignedInState, SpawnSpec,
-    SpawnedProcessVtable, SpawnerInfo, Spend, StandardSettings, StartRequest, Takes, TerminalSize,
-    TurnFailure, UnknownKind, UsageReport, UsageSupport, WatchRequest,
+    RenewReport, RenewRequest, Requirement, SeedPoint, SessionCopy, SessionCopyRequest,
+    SessionExport, SessionImport, SessionQuery, SessionRecordFile, SignedInCheck, SignedInQuery,
+    SignedInState, SpawnSpec, SpawnedProcessVtable, SpawnerInfo, Spend, StandardSettings,
+    StartRequest, Takes, TakesRenewed, TerminalSize, TurnFailure, UnknownKind, UsageReport,
+    UsageSupport, WatchRequest,
 };
 use guatiao_serde::Serializable;
 use serde_json::Value as Json;
@@ -127,6 +128,9 @@ fn schemas() -> Vec<(&'static str, Json)> {
         ("LoginOutcome", schema_of::<LoginOutcome>()),
         ("RenewRequest", schema_of::<RenewRequest>()),
         ("RenewReport", schema_of::<RenewReport>()),
+        ("SessionCopyRequest", schema_of::<SessionCopyRequest>()),
+        ("SessionCopy", schema_of::<SessionCopy>()),
+        ("TakesRenewed", schema_of::<TakesRenewed>()),
         ("AccountRenewal", schema_of::<AccountRenewal>()),
         ("AccountLoss", schema_of::<AccountLoss>()),
         ("OpenUrl", schema_of::<OpenUrl>()),
@@ -163,7 +167,7 @@ fn the_committed_schemas_are_what_this_build_describes() {
 /// changing one is a decision.
 #[test]
 fn every_models_keys_are_pinned() {
-    let pinned: [(&str, &[&str], &[&str]); 56] = [
+    let pinned: [(&str, &[&str], &[&str]); 58] = [
         (
             "StartRequest",
             &[
@@ -496,6 +500,7 @@ fn every_models_keys_are_pinned() {
                 "rotates",
                 "settings",
                 "state_dir",
+                "takes_renewed",
                 "title",
             ],
             &["id", "title"],
@@ -532,6 +537,12 @@ fn every_models_keys_are_pinned() {
             &["kind"],
         ),
         ("RenewRequest", &["account"], &["account"]),
+        ("SessionCopyRequest", &["account"], &["account"]),
+        (
+            "SessionCopy",
+            &["credentials", "expires_at"],
+            &["credentials"],
+        ),
         (
             "RenewReport",
             &["credentials", "expires_at", "not_renewed_because"],
@@ -590,7 +601,7 @@ fn every_models_keys_are_pinned() {
         ),
     ];
     let schemas = schemas();
-    assert_eq!(pinned.len(), 56);
+    assert_eq!(pinned.len(), 58);
     for (name, keys, required) in pinned {
         let schema = &schemas
             .iter()
@@ -699,6 +710,11 @@ fn a_request_with_a_key_nobody_declared_is_refused() {
     renew.set("account", grant(None));
     renew.set("force", true);
     assert!(RenewRequest::from_value(&Value::from(renew)).is_err());
+    let mut copy = Map::new();
+    copy.set("account", grant(None));
+    assert!(SessionCopyRequest::from_value(&Value::from(copy.clone())).is_ok());
+    copy.set("lifetime_ms", 10);
+    assert!(SessionCopyRequest::from_value(&Value::from(copy)).is_err());
     let mut watch = Map::new();
     watch.set("account", grant(None));
     assert!(WatchRequest::from_value(&Value::from(watch.clone())).is_ok());
@@ -865,7 +881,7 @@ const SPAWNER_HASH: u32 = 4038904472;
 const PROCESS_HASH: u32 = 3306532587;
 const KEEPER_HASH: u32 = 708146915;
 const PROMPTER_HASH: u32 = 2606822037;
-const ACCOUNT_PROVIDER_HASH: u32 = 2677651813;
+const ACCOUNT_PROVIDER_HASH: u32 = 1302121229;
 const ACCOUNT_WATCH_HASH: u32 = 589148782;
 
 const HASHES: [(&str, u32); 9] = [

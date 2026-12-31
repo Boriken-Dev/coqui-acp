@@ -578,7 +578,7 @@
     },
     {
       "name": "account_provider",
-      "floor_hash": 2677651813,
+      "floor_hash": 1302121229,
       "object": false,
       "doc": "Owns accounts: the kinds it makes, the sign-in that makes one, the renewal and watching of its\ncredentials, the usage of its plan and the models it may use.\n\nAn account provider does not run an agent. A harness (`acp_harness`) applies an account the\nhost hands it when the account's `provides` meets what the harness accepts, and never asks how\nthe account was made. The host owns which accounts exist, their secrets at rest and who holds\none; the provider owns every fact about how its kinds sign in, renew, rotate and report.\n\nEvery method answers for the provider as configured: a host builds an instance from the\nprovider's settings and asks it. Every method is synchronous; a host calls them from a thread\nof its own. Every object a method is handed (`spawner`, `prompter`, `keeper`) is the provider's\nfrom then on, and it destroys each, even when it refuses.\n\nA credential crosses only as a secret, and nothing a provider answers carries one: not an\nanswer, a refusal, an error, a log line or an argument vector.",
       "slots": [
@@ -667,6 +667,22 @@
             "type": "value"
           },
           "doc": "Renews the credentials of `request.account` with no model turn. Answers the new\ncredentials, or why nothing changed. `GUATIAO_ERR_UNSUPPORTED`, with the reason, for a\nkind whose entry says `renews` false; `GUATIAO_ERR_BAD_VALUE` for a kind it does not list,\nan id that is not 1 to 128 bytes without a control character, or a credential that is\nmissing. `spawner` is handed over as `login`'s is. A refused renewal that lost the login is\n`GUATIAO_ERR_GONE` with the reason, and the blank copy is never answered."
+        },
+        {
+          "name": "session_copy",
+          "required": false,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "A session's copy of the login `request.account` keeps: credentials that work until the login's access token\nends and cannot renew it, so that sessions run on copies while only the holder of the kept login renews it. A\nrenewal token works once: two programs renewing one login lose it.\n\nA host starts the harness on the kept grant with the copy in the place of its credentials and a `state_dir` of\nthe session's own (never the kept login's, whose files a harness would use as they are). After a renewal it\nmakes a new copy, and gets it to a running session as the kind's\n[`takes_renewed`](AccountKindInfo::takes_renewed) says. A copy is never renewed or watched. It takes no\nspawner: it reads `request.account` and starts nothing.\n\n`GUATIAO_ERR_UNSUPPORTED`, with the reason, for a kind with no such copy, which is the default;\n`GUATIAO_ERR_BAD_VALUE` for a kind it does not list, an id that is not 1 to 128 bytes without a control\ncharacter, or a credential that is missing; `GUATIAO_ERR_GONE` for a login that holds no access token."
         },
         {
           "name": "watch",

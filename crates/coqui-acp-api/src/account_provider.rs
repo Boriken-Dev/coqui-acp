@@ -14,7 +14,7 @@ use guatiao::{FromValue, Schema, Secret, ToValue};
 
 use crate::account::{
     AccountGrant, AccountKeeper, AccountKindInfo, AccountRef, LoginMethodInfo, LoginOutcome,
-    LoginPrompter, LoginRequest, RenewReport, RenewRequest,
+    LoginPrompter, LoginRequest, RenewReport, RenewRequest, SessionCopy, SessionCopyRequest,
 };
 use crate::environment::Environment;
 use crate::models::ModelListing;
@@ -450,6 +450,24 @@ pub trait AccountProvider: Send + Sync {
         request: RenewRequest,
         spawner: Object<dyn ProcessSpawner>,
     ) -> Result<RenewReport, ProviderError>;
+
+    /// A session's copy of the login `request.account` keeps: credentials that work until the login's access token
+    /// ends and cannot renew it, so that sessions run on copies while only the holder of the kept login renews it. A
+    /// renewal token works once: two programs renewing one login lose it.
+    ///
+    /// A host starts the harness on the kept grant with the copy in the place of its credentials and a `state_dir` of
+    /// the session's own (never the kept login's, whose files a harness would use as they are). After a renewal it
+    /// makes a new copy, and gets it to a running session as the kind's
+    /// [`takes_renewed`](AccountKindInfo::takes_renewed) says. A copy is never renewed or watched. It takes no
+    /// spawner: it reads `request.account` and starts nothing.
+    ///
+    /// `GUATIAO_ERR_UNSUPPORTED`, with the reason, for a kind with no such copy, which is the default;
+    /// `GUATIAO_ERR_BAD_VALUE` for a kind it does not list, an id that is not 1 to 128 bytes without a control
+    /// character, or a credential that is missing; `GUATIAO_ERR_GONE` for a login that holds no access token.
+    fn session_copy(&self, request: SessionCopyRequest) -> Result<SessionCopy, ProviderError> {
+        drop(request);
+        Err(ProviderError::unsupported("not for this kind"))
+    }
 
     /// Starts watching the account `request.account` names for a credential its program renewed or
     /// lost behind the host's back: the files in its `state_dir`, read through `spawner`. The

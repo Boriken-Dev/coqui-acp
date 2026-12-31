@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use coqui_acp_api::contract::AccountContract;
+use coqui_acp_api::guatiao::Status;
 use coqui_acp_api::guatiao::library::{Object, ProviderError, Registry};
 use coqui_acp_api::guatiao::{Map, Value};
 use coqui_acp_api::{
@@ -20,7 +21,7 @@ use coqui_acp_api::{
     AccountProviderOffers, AccountProviderSlot, AccountRef, AccountUsage, AccountUsageQuery,
     AccountWatch, Credentials, Environment, HARNESS_LOGIN, LoginAnswer, LoginForm, LoginOutcome,
     LoginPrompter, LoginRequest, ModelInfo, ModelListing, OpenUrl, ProcessSpawner, RenewReport,
-    RenewRequest, SignedInCheck, SignedInQuery, SignedInState, WatchRequest,
+    RenewRequest, SessionCopyRequest, SignedInCheck, SignedInQuery, SignedInState, WatchRequest,
 };
 
 /// The profile folder, `target/<profile>`, which holds `examples/`. A test binary is in its `deps/`, or since Cargo 1.100
@@ -723,4 +724,27 @@ fn a_wrapper_passes_has_slot_on() {
     );
     assert!(wrapper.has_slot(AccountProviderSlot::Describe));
     assert_eq!(AccountProviderSlot::Usage.name(), "usage");
+}
+
+/// The echo writes no body for `session_copy`: the kind's own answers, through the library and through a wrapper.
+#[test]
+fn a_provider_with_no_session_copy_says_not_for_this_kind() {
+    let (held, echo) = echo();
+    let wrapper = Breaks {
+        inner: echo,
+        breaking: "",
+        without: None,
+        _registry: held,
+    };
+    assert!(wrapper.has_slot(AccountProviderSlot::SessionCopy));
+    let grant = AccountGrant::new("acct", "echo-login").credentials(
+        [("auth_file", "sk-canary-kept")]
+            .into_iter()
+            .collect::<Credentials>(),
+    );
+    let refused = wrapper
+        .session_copy(SessionCopyRequest::new(grant))
+        .expect_err("the echo copies nothing");
+    assert_eq!(refused.status, Status::GUATIAO_ERR_UNSUPPORTED);
+    assert_eq!(refused.message(), "not for this kind");
 }

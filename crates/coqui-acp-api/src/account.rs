@@ -440,6 +440,21 @@ impl AccountCatalog {
     }
 }
 
+/// How a harness that is running on an account takes a renewed credential of its kind, so a host knows what to do with
+/// one.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq)]
+#[map(crate = ::guatiao, rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum TakesRenewed {
+    /// It reads the login's file again: write the new one into the running connection's directory. It may go on with
+    /// the old token until the service refuses it.
+    ReadsFile,
+    /// It asks its client for one with a request of its own.
+    Request,
+    /// Only a harness started after it has it.
+    NextStart,
+}
+
 /// One kind of account a harness takes.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
 #[map(crate = ::guatiao)]
@@ -491,6 +506,8 @@ pub struct AccountKindInfo {
     /// The account is an API key or auth token, read by its key's rate-limit headers, not a sign-in.
     #[map(default)]
     pub key: bool,
+    /// How a running harness takes a renewed credential of the kind; absent when nobody measured it.
+    pub takes_renewed: Option<TakesRenewed>,
 }
 
 impl AccountKindInfo {
@@ -511,6 +528,7 @@ impl AccountKindInfo {
             notices: Vec::new(),
             provides: Vec::new(),
             key: false,
+            takes_renewed: None,
         }
     }
 
@@ -969,6 +987,46 @@ impl RenewReport {
             credentials: None,
             expires_at: None,
             not_renewed_because: Some(reason.into()),
+        }
+    }
+}
+
+/// A kept login to make a session's copy of, for [`AccountProvider::session_copy`](crate::AccountProvider::session_copy).
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
+#[map(crate = ::guatiao, deny_unknown_fields)]
+#[non_exhaustive]
+pub struct SessionCopyRequest {
+    /// The account, with the credentials the host keeps.
+    pub account: AccountGrant,
+}
+
+impl SessionCopyRequest {
+    /// A request for a session's copy of `account`.
+    #[must_use]
+    pub const fn new(account: AccountGrant) -> Self {
+        Self { account }
+    }
+}
+
+/// A session's copy of a login, from [`AccountProvider::session_copy`](crate::AccountProvider::session_copy): what a
+/// harness is started on in the place of the kept credentials.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
+#[map(crate = ::guatiao)]
+#[non_exhaustive]
+pub struct SessionCopy {
+    /// The credentials of the session's grant, under the same keys as the kept ones.
+    pub credentials: Secret<Credentials>,
+    /// When the copy stops working, as an RFC 3339 time, when known.
+    pub expires_at: Option<String>,
+}
+
+impl SessionCopy {
+    /// A copy holding `credentials`, its end unknown.
+    #[must_use]
+    pub fn new(credentials: Credentials) -> Self {
+        Self {
+            credentials: Secret::new(credentials),
+            expires_at: None,
         }
     }
 }
