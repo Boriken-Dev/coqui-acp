@@ -45,7 +45,7 @@ void main() {
       ('a nested list', '- one\n  - two\n    - three\n- four', 'one\ntwo\nthree\nfour'),
       ('a quote of two paragraphs', '> one\n>\n> two', 'one\ntwo'),
       ('a table, a row to a line and a tab between its cells', '| a | b |\n|---|---|\n| c | d |', 'a\tb\nc\td'),
-      ('code as it is', '```\na\n\tb\n\n  c\n```', 'a\n\tb\n\n  c'),
+      ('code as it is', '```\n  a\n\tb\n\nc\n```', '  a\n\tb\n\nc'),
       ('code in a list', '- one\n\n  ```\n  a\n    b\n  ```\n\n- two', 'one\na\n  b\ntwo'),
       ('words, code and a link of one paragraph on its line', '- a **b** `c` [d](https://example.org/x) e\n- f', 'a b c d e\nf'),
     ]) {
