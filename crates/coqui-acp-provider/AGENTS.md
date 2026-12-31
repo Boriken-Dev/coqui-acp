@@ -201,7 +201,7 @@ pub fn category(self, category: impl Into<String>) -> Self
 pub fn description(self, description: impl Into<String>) -> Self
 
 #[non_exhaustive]
-pub struct OptionValue { pub id: String, pub name: String, pub description: Option<String> }
+pub struct OptionValue { pub id: String, pub name: String, pub description: Option<String>, pub meta: serde_json::Map<String, serde_json::Value> }
 pub fn OptionValue::new(id: impl Into<String>, name: impl Into<String>) -> OptionValue
 pub fn description(self, description: impl Into<String>) -> Self
 
