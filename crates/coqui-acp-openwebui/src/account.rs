@@ -218,17 +218,17 @@ pub fn offer() -> AccountOffer {
         method(
             SET_KEY,
             "Use an Open WebUI key",
-            "Takes a key made in Open WebUI (Settings, Account, API keys), asked in the form only your application reads and kept as a secret. This is the way in for a server that signs people in only through a browser (single sign-on), and for an account with two-factor sign-in.",
+            "Paste an API key made in Open WebUI (Settings, Account, API keys). It is kept encrypted. Use this where the server signs you in only through its own page, or asks for a second step.",
         ),
         method(
             PASSWORD,
             "Sign in with email and password",
-            "Signs in once and keeps an API key, which the server makes when the account has none; the password is not kept. Where the server gives no keys, or the account already has one (the server never shows it again), the session it returns is kept until it ends.",
+            "Sign in once. A key for your account is kept, never your password. Where the server gives no key, the sign-in is kept until it ends.",
         ),
         method(
             LDAP,
             "Sign in with LDAP",
-            "As the email and password sign-in, with the user name and password of the server's LDAP, where it has one.",
+            "Sign in once with your user name and password of the organisation's directory, where the server has one.",
         ),
     ];
     offer.usage = vec![KIND.to_owned()];

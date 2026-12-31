@@ -35,7 +35,12 @@ fn check_kind(kind: &str) -> Result<(), ProviderError> {
 
 /// The accounts that name an address and a key: the standards the address speaks are the account's own.
 #[derive(Default, Debug, Clone, Copy, Provider)]
-#[provider(AccountProvider, id = "api_gateway_accounts", crate = ::coqui_acp_api::guatiao)]
+#[provider(
+    AccountProvider,
+    id = "api_gateway_accounts",
+    name = "Another gateway",
+    crate = ::coqui_acp_api::guatiao
+)]
 pub struct ApiGatewayAccounts;
 
 impl coqui_acp_api::AccountProviderOffers for ApiGatewayAccounts {}
@@ -210,3 +215,39 @@ coqui_acp_api::guatiao::local_providers!(
     version = env!("CARGO_PKG_VERSION"),
     providers = [ApiGatewayAccounts]
 );
+
+#[cfg(test)]
+mod name_tests {
+    use coqui_acp_api::guatiao::library::Registry;
+
+    mod only_this {
+        use super::super::ApiGatewayAccounts;
+        coqui_acp_api::guatiao::local_providers!(
+            id = "name-test",
+            version = "0",
+            providers = [ApiGatewayAccounts]
+        );
+    }
+
+    #[test]
+    fn the_provider_states_the_name_people_know() {
+        let mut registry = Registry::new("test", "0");
+        registry
+            .register_local("name-test", only_this::library)
+            .expect("registers");
+        let provider = registry.provider("api_gateway_accounts").expect("offered");
+        assert_eq!(provider.display_name(), "Another gateway");
+    }
+
+    #[test]
+    fn no_way_to_sign_in_is_described_for_somebody_who_writes_programs() {
+        for method in crate::account::offer().logins {
+            let words = method.description;
+            assert!(
+                !words.contains('`') && !words.contains("your application"),
+                "{}: {words}",
+                method.id
+            );
+        }
+    }
+}

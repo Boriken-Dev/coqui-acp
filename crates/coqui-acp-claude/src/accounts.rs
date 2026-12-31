@@ -195,8 +195,8 @@ struct AuthTokenSettings {
 #[derive(ToValue, FromValue, Schema, Debug, Clone, Default, PartialEq, Eq)]
 #[map(crate = ::coqui_acp_api::guatiao, deny_unknown_fields)]
 pub struct WebInputs {
-    /// An address to fill in on the sign-in page.
-    #[schema(format = "email", max_length = 254)]
+    /// Filled in for you on the sign-in page.
+    #[schema(title = "Email", format = "email", max_length = 254)]
     pub email: Option<String>,
 }
 
@@ -312,25 +312,25 @@ fn full() -> AccountCatalog {
         web_method(
             SUBSCRIPTION,
             "Sign in with a Claude subscription",
-            "Runs `claude auth login --claudeai`: a page to open, and the code it shows to paste back.",
+            "Open a page, sign in, and paste the code it shows.",
             LOGIN,
         ),
         web_method(
             CONSOLE_METHOD,
             "Sign in to the Anthropic Console",
-            "Runs `claude auth login --console`: a page to open, and the code it shows to paste back.",
+            "Open a page, sign in to the Anthropic Console, and paste the code it shows.",
             CONSOLE,
         ),
         typed_method(
             API_KEY_METHOD,
             "Use an Anthropic API key",
-            "Takes a key and checks with `claude auth status` that Claude Code accepts it; no model is called.",
+            "Paste an API key. It is checked, then kept encrypted.",
             API_KEY,
         ),
         typed_method(
             AUTH_TOKEN_METHOD,
             "Use a gateway token",
-            "Takes a bearer token and checks with `claude auth status` that Claude Code accepts it; no model is called.",
+            "Paste a gateway's token. It is checked, then kept encrypted.",
             AUTH_TOKEN,
         ),
     ];

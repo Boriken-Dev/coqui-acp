@@ -162,11 +162,13 @@ pub fn offer() -> AccountOffer {
             .to_owned(),
     ];
     let mut sign_in = LoginMethodInfo::new(SIGN_IN, "Sign in to the proxy", KIND);
-    sign_in.description = "Opens the proxy's own sign-in (its SSO) in your browser and receives the key it hands back to an address on this computer. The proxy has to offer it (a beta of LiteLLM).".to_owned();
+    sign_in.description = "Sign in on the proxy's own page, in a browser on this computer. Not every proxy offers it.".to_owned();
     sign_in.inputs = inputs_schema();
     sign_in.steps = vec![OPEN_URL.to_owned()];
     let mut set_key = LoginMethodInfo::new(SET_KEY, "Use a LiteLLM key", KIND);
-    set_key.description = "Names the proxy and a virtual key you were given. The key is asked in the form only your application reads and kept as a secret.".to_owned();
+    set_key.description =
+        "Give the proxy's address, then paste the key you were given. It is kept encrypted."
+            .to_owned();
     set_key.inputs = inputs_schema();
     let mut offer = AccountOffer::new();
     offer.kinds = vec![kind];

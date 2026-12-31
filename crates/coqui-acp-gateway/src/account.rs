@@ -404,7 +404,7 @@ pub fn offer() -> AccountOffer {
     ];
     let mut method =
         LoginMethodInfo::new(ACCOUNT_KIND, "A gateway's address and key", ACCOUNT_KIND);
-    method.description = "Names an address, the standards it speaks and a key for it. The key is asked in the form only your application reads and kept as a secret.".to_owned();
+    method.description = "Give the gateway's address and what it speaks, then paste its API key. The key is kept encrypted.".to_owned();
     method.inputs = inputs_schema();
     let mut offer = AccountOffer::new();
     offer.kinds = vec![kind];

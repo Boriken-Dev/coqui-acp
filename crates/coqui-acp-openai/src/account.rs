@@ -95,7 +95,7 @@ pub(crate) fn offer() -> AccountOffer {
         "each program that runs on the account sends the key to the address named here".to_owned(),
     ];
     let mut login = LoginMethodInfo::new(SET_KEY, "Use an OpenAI API key", KIND);
-    login.description = "Enter the key in a form only your application reads. The account store keeps it as a secret, and the models list shows whether it works.".to_owned();
+    login.description = "Paste an API key. It is kept encrypted.".to_owned();
     login.inputs = Settings::schema().expect("a derived schema builds");
     login.remote = true;
     let mut offer = AccountOffer::new();

@@ -93,6 +93,7 @@ impl Default for AccountSettings {
 #[provider(
     AccountProvider,
     id = "claude_accounts",
+    name = "Claude Code",
     config = AccountSettings,
     new = ClaudeAccounts::unconfigured,
     crate = ::coqui_acp_api::guatiao
@@ -604,5 +605,41 @@ mod revision_tests {
         assert_eq!(again.revision, 1);
         assert_eq!(again.observed_at, 101, "the read keeps its own time");
         assert_eq!(accounts.revised(read(102, 13)).revision, 2);
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use coqui_acp_api::guatiao::library::Registry;
+
+    mod only_this {
+        use super::super::ClaudeAccounts;
+        coqui_acp_api::guatiao::local_providers!(
+            id = "name-test",
+            version = "0",
+            providers = [ClaudeAccounts]
+        );
+    }
+
+    #[test]
+    fn the_provider_states_the_name_people_know() {
+        let mut registry = Registry::new("test", "0");
+        registry
+            .register_local("name-test", only_this::library)
+            .expect("registers");
+        let provider = registry.provider("claude_accounts").expect("offered");
+        assert_eq!(provider.display_name(), "Claude Code");
+    }
+
+    #[test]
+    fn no_way_to_sign_in_is_described_for_somebody_who_writes_programs() {
+        for method in crate::accounts::offer().logins {
+            let words = method.description;
+            assert!(
+                !words.contains('`') && !words.contains("your application"),
+                "{}: {words}",
+                method.id
+            );
+        }
     }
 }

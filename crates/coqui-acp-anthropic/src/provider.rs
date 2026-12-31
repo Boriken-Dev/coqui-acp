@@ -50,7 +50,12 @@ fn key_of_grant(grant: &AccountGrant) -> Result<(String, String), ProviderError>
 
 /// An Anthropic API key as an account.
 #[derive(Default, Debug, Clone, Copy, Provider)]
-#[provider(AccountProvider, id = "anthropic_accounts", crate = ::coqui_acp_api::guatiao)]
+#[provider(
+    AccountProvider,
+    id = "anthropic_accounts",
+    name = "Anthropic API key",
+    crate = ::coqui_acp_api::guatiao
+)]
 pub struct AnthropicAccounts;
 
 impl coqui_acp_api::AccountProviderOffers for AnthropicAccounts {}
@@ -216,3 +221,39 @@ coqui_acp_api::guatiao::local_providers!(
     version = env!("CARGO_PKG_VERSION"),
     providers = [AnthropicAccounts]
 );
+
+#[cfg(test)]
+mod name_tests {
+    use coqui_acp_api::guatiao::library::Registry;
+
+    mod only_this {
+        use super::super::AnthropicAccounts;
+        coqui_acp_api::guatiao::local_providers!(
+            id = "name-test",
+            version = "0",
+            providers = [AnthropicAccounts]
+        );
+    }
+
+    #[test]
+    fn the_provider_states_the_name_people_know() {
+        let mut registry = Registry::new("test", "0");
+        registry
+            .register_local("name-test", only_this::library)
+            .expect("registers");
+        let provider = registry.provider("anthropic_accounts").expect("offered");
+        assert_eq!(provider.display_name(), "Anthropic API key");
+    }
+
+    #[test]
+    fn no_way_to_sign_in_is_described_for_somebody_who_writes_programs() {
+        for method in crate::account::offer().logins {
+            let words = method.description;
+            assert!(
+                !words.contains('`') && !words.contains("your application"),
+                "{}: {words}",
+                method.id
+            );
+        }
+    }
+}

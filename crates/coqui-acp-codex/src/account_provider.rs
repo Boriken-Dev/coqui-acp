@@ -94,6 +94,7 @@ impl Default for AccountSettings {
 #[provider(
     AccountProvider,
     id = "codex_accounts",
+    name = "Codex",
     config = AccountSettings,
     new = CodexAccounts::unconfigured,
     crate = ::coqui_acp_api::guatiao
@@ -412,5 +413,41 @@ fn listing(launch: &CodexLaunch, spawn: &ThroughSpawner, settings: CodexSettings
             },
             format!("Codex could not be asked: {error}"),
         ),
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use coqui_acp_api::guatiao::library::Registry;
+
+    mod only_this {
+        use super::super::CodexAccounts;
+        coqui_acp_api::guatiao::local_providers!(
+            id = "name-test",
+            version = "0",
+            providers = [CodexAccounts]
+        );
+    }
+
+    #[test]
+    fn the_provider_states_the_name_people_know() {
+        let mut registry = Registry::new("test", "0");
+        registry
+            .register_local("name-test", only_this::library)
+            .expect("registers");
+        let provider = registry.provider("codex_accounts").expect("offered");
+        assert_eq!(provider.display_name(), "Codex");
+    }
+
+    #[test]
+    fn no_way_to_sign_in_is_described_for_somebody_who_writes_programs() {
+        for method in crate::accounts::offer().logins {
+            let words = method.description;
+            assert!(
+                !words.contains('`') && !words.contains("your application"),
+                "{}: {words}",
+                method.id
+            );
+        }
     }
 }

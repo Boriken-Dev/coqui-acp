@@ -317,7 +317,12 @@ fn host_of(base: &str) -> Option<String> {
 
 /// An Open WebUI server as an account provider.
 #[derive(Default, Debug, Clone, Copy, Provider)]
-#[provider(AccountProvider, id = "openwebui_accounts", crate = ::coqui_acp_api::guatiao)]
+#[provider(
+    AccountProvider,
+    id = "openwebui_accounts",
+    name = "Open WebUI",
+    crate = ::coqui_acp_api::guatiao
+)]
 pub struct OpenWebUiAccounts;
 
 impl coqui_acp_api::AccountProviderOffers for OpenWebUiAccounts {}
@@ -666,5 +671,41 @@ mod tests {
         assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
         assert_eq!(rfc3339(1_794_859_200), "2026-11-16T20:00:00Z");
         assert_eq!(rfc3339(1_709_164_800), "2024-02-29T00:00:00Z");
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use coqui_acp_api::guatiao::library::Registry;
+
+    mod only_this {
+        use super::super::OpenWebUiAccounts;
+        coqui_acp_api::guatiao::local_providers!(
+            id = "name-test",
+            version = "0",
+            providers = [OpenWebUiAccounts]
+        );
+    }
+
+    #[test]
+    fn the_provider_states_the_name_people_know() {
+        let mut registry = Registry::new("test", "0");
+        registry
+            .register_local("name-test", only_this::library)
+            .expect("registers");
+        let provider = registry.provider("openwebui_accounts").expect("offered");
+        assert_eq!(provider.display_name(), "Open WebUI");
+    }
+
+    #[test]
+    fn no_way_to_sign_in_is_described_for_somebody_who_writes_programs() {
+        for method in crate::account::offer().logins {
+            let words = method.description;
+            assert!(
+                !words.contains('`') && !words.contains("your application"),
+                "{}: {words}",
+                method.id
+            );
+        }
     }
 }

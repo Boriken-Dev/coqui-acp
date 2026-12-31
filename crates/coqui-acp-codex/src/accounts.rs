@@ -253,7 +253,7 @@ fn full() -> AccountCatalog {
     let mut web = method_info(
         CHATGPT_METHOD,
         "Sign in with ChatGPT",
-        "Runs `codex login`: a page to open, whose callback comes back to the machine where Codex runs. From another machine, paste the address the browser ends on.",
+        "Open a page and sign in. From another computer, paste the address your browser ends on.",
         CHATGPT,
     );
     web.steps = vec![OPEN_URL.to_string(), PASTE_CODE.to_string()];
@@ -261,7 +261,7 @@ fn full() -> AccountCatalog {
     let mut device = method_info(
         DEVICE_METHOD,
         "Sign in with ChatGPT by a code",
-        "Runs `codex login --device-auth`: a page to open and a one-time code to confirm there.",
+        "Open a page and type the code shown here.",
         CHATGPT,
     );
     device.steps = vec![OPEN_URL.to_string(), USER_CODE.to_string()];
@@ -269,13 +269,13 @@ fn full() -> AccountCatalog {
     let api = typed_method(
         API_KEY_METHOD,
         "Use an OpenAI API key",
-        "Takes a key and saves it with `codex login --with-api-key`, the key on standard input.",
+        "Paste an API key. It is kept encrypted.",
         API_KEY,
     );
     let access = typed_method(
         ACCESS_TOKEN_METHOD,
         "Use an access token",
-        "Takes a token and saves it with `codex login --with-access-token`, the token on standard input.",
+        "Paste an access token. It is kept encrypted.",
         ACCESS_TOKEN,
     );
     catalog.logins = vec![web, device, api, access];

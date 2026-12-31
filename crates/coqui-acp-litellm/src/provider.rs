@@ -47,7 +47,12 @@ fn proxy_of(grant: &AccountGrant) -> Result<(String, String), ProviderError> {
 
 /// A LiteLLM proxy as an account: a key for one address, which serves the OpenAI and Anthropic APIs.
 #[derive(Default, Debug, Clone, Copy, Provider)]
-#[provider(AccountProvider, id = "litellm_accounts", crate = ::coqui_acp_api::guatiao)]
+#[provider(
+    AccountProvider,
+    id = "litellm_accounts",
+    name = "LiteLLM",
+    crate = ::coqui_acp_api::guatiao
+)]
 pub struct LiteLlmAccounts;
 
 impl coqui_acp_api::AccountProviderOffers for LiteLlmAccounts {}
@@ -236,3 +241,39 @@ coqui_acp_api::guatiao::local_providers!(
     version = env!("CARGO_PKG_VERSION"),
     providers = [LiteLlmAccounts]
 );
+
+#[cfg(test)]
+mod name_tests {
+    use coqui_acp_api::guatiao::library::Registry;
+
+    mod only_this {
+        use super::super::LiteLlmAccounts;
+        coqui_acp_api::guatiao::local_providers!(
+            id = "name-test",
+            version = "0",
+            providers = [LiteLlmAccounts]
+        );
+    }
+
+    #[test]
+    fn the_provider_states_the_name_people_know() {
+        let mut registry = Registry::new("test", "0");
+        registry
+            .register_local("name-test", only_this::library)
+            .expect("registers");
+        let provider = registry.provider("litellm_accounts").expect("offered");
+        assert_eq!(provider.display_name(), "LiteLLM");
+    }
+
+    #[test]
+    fn no_way_to_sign_in_is_described_for_somebody_who_writes_programs() {
+        for method in crate::account::offer().logins {
+            let words = method.description;
+            assert!(
+                !words.contains('`') && !words.contains("your application"),
+                "{}: {words}",
+                method.id
+            );
+        }
+    }
+}

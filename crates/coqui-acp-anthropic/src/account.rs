@@ -152,7 +152,7 @@ pub fn offer() -> AccountOffer {
         "the person's own user settings (apiKeyHelper, an env block) are not loaded by Claude Code, as a stored login in its configuration directory could outrank the key".to_owned(),
     ];
     let mut set_key = LoginMethodInfo::new(SET_KEY, "Use an Anthropic API key", KIND);
-    set_key.description = "Takes a key, asked in the form only your application reads and kept as a secret. Nothing is called: the models list shows at once whether the key works.".to_owned();
+    set_key.description = "Paste an API key. It is kept encrypted.".to_owned();
     set_key.inputs = inputs_schema();
     set_key.remote = true;
     let mut offer = AccountOffer::new();
