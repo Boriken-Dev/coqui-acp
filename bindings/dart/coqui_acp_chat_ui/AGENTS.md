@@ -1,7 +1,7 @@
 # coqui_acp_chat_ui: API header
 
 Flutter, `import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';`. Depends on `coqui_acp` and `coqui_acp_chat` (paths `../coqui_acp`,
-`../coqui_acp_chat`: their types are what the widgets draw), `caney` (git `a3f2c7f0`, for Markdown, diffs and selection) and `material_ui` (^1.11.1). An app that names
+`../coqui_acp_chat`: their types are what the widgets draw), `caney` (git `3fa7c484`, for Markdown, diffs and selection) and `material_ui` (^1.11.1). An app that names
 caney too names the same commit, or pub finds no versions. Builds for the web (JavaScript and WebAssembly) and desktop; nothing here reads a file, opens a socket or
 touches `dart:io`. Not published; alpha.
 

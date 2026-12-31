@@ -1,7 +1,7 @@
 # coqui_acp_chat: API header
 
 Pure Dart, `import 'package:coqui_acp_chat/coqui_acp_chat.dart';`. Depends on `coqui_acp` (path `../coqui_acp`; its protocol types
-are this package's input) and `caney_core` at `a3f2c7f0` for patch reading. Dart 3.10 or later. No Flutter, no `dart:io`, no `dart:html`: it runs on the VM and in browsers, and a test checks the
+are this package's input) and `caney_core` at `3fa7c484` for patch reading. Dart 3.10 or later. No Flutter, no `dart:io`, no `dart:html`: it runs on the VM and in browsers, and a test checks the
 import graph. Not published; alpha.
 
 ## The shape
