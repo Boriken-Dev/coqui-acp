@@ -616,11 +616,11 @@ fn auth(args: &[String], config: &Path) -> i32 {
             let login_mode = std::fs::read_to_string(config.join("fake-login")).unwrap_or_default();
             let login_mode = login_mode.trim();
             let page = if args.iter().any(|arg| arg == "--console") {
-                "https://platform.claude.com/oauth/authorize?code=true&client_id=stand-in&state=stand-in"
+                "https://platform.claude.com/oauth/authorize?code=true&client_id=stand-in&code_challenge=stand-in&state=stand-in"
             } else if login_mode == "claude.ai" {
-                "https://claude.ai/oauth/authorize?code=true&client_id=stand-in&state=stand-in"
+                "https://claude.ai/oauth/authorize?code=true&client_id=stand-in&code_challenge=stand-in&state=stand-in"
             } else {
-                "https://claude.com/cai/oauth/authorize?code=true&client_id=stand-in&state=stand-in"
+                "https://claude.com/cai/oauth/authorize?code=true&client_id=stand-in&code_challenge=stand-in&state=stand-in"
             };
             println!(
                 "If the browser didn't open, visit: \u{1b}]8;;{page}\u{1b}\\{page}\u{1b}]8;;\u{1b}\\"

@@ -51,7 +51,43 @@ fn not_the_code(answer: &str) -> String {
     if digits {
         "That is the verification code Claude emailed you. Enter it on the claude.ai page, then paste the long code the page shows after you authorize.".to_string()
     } else {
-        "That is not the whole code. Copy all of it, including the # in the middle.".to_string()
+        "That is not the whole code. Copy all of it, including the # in the middle: the page's own copy button takes the whole code, pressing on the text may take a part.".to_string()
+    }
+}
+
+/// The fewest characters before the `#` that are taken for the whole authorization code; a shorter piece is asked again.
+const CODE_LEAST: usize = 32;
+
+/// The value of `name` in the query of `address`.
+fn parameter<'a>(address: &'a str, name: &str) -> Option<&'a str> {
+    let (_, query) = address.split_once('?')?;
+    query
+        .split(['&', '#'])
+        .find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))
+        .filter(|value| !value.is_empty())
+}
+
+/// `answer` as the `code#state` Claude Code reads. The address the browser ended on is taken for the code in it, and a
+/// state that was not copied is the one in `page`, the address Claude Code printed: only where that address has a code
+/// challenge, which ties the code to this sign-in without the state.
+fn completed(answer: &str, page: &str) -> String {
+    let (code, state) = if answer.contains("://") {
+        match parameter(answer, "code").filter(|code| code.len() >= CODE_LEAST) {
+            Some(code) => (code, parameter(answer, "state").unwrap_or_default()),
+            None => return answer.to_string(),
+        }
+    } else {
+        answer.split_once('#').unwrap_or((answer, ""))
+    };
+    let expected = parameter(page, "code_challenge").and_then(|_| parameter(page, "state"));
+    match expected {
+        Some(expected)
+            if code.len() >= CODE_LEAST && code != expected && expected.starts_with(state) =>
+        {
+            format!("{code}#{expected}")
+        }
+        _ if state.is_empty() => answer.to_string(),
+        _ => format!("{code}#{state}"),
     }
 }
 
@@ -454,7 +490,7 @@ fn web(
     }
     job.check()?;
     let url = url.unwrap_or_default();
-    asked(prompter.open_url(OpenUrl::new(url)))?;
+    asked(prompter.open_url(OpenUrl::new(url.clone())))?;
     job.check()?;
     let mut printed = String::new();
     let mut after_code = String::new();
@@ -474,6 +510,7 @@ fn web(
                 "login refused: no code was given",
             ));
         }
+        let code = SecretText::new(completed(&code, &url));
         // Both methods show a code made of the authorization code, a `#` and the state, and the redirect flow asks for
         // none (its command ends before any answer); an answer without a `#` is never what Claude Code waits for, so
         // it is turned back before it is sent, and does not count as one of Claude Code's refusals.
@@ -679,4 +716,52 @@ fn unchanged(grant: &coqui_acp_api::AccountGrant, why: &str) -> RenewReport {
         .get(FILE_KEY)
         .and_then(accounts::expires);
     report
+}
+
+#[cfg(test)]
+mod code_tests {
+    use super::completed;
+
+    const PAGE: &str =
+        "https://claude.com/cai/oauth/authorize?code=true&code_challenge=c&state=the-state";
+    const CODE: &str = "0123456789abcdefghijklmnopqrstuvwxyz-_AB";
+
+    #[test]
+    fn a_state_that_was_not_copied_is_the_one_of_the_page() {
+        let whole = format!("{CODE}#the-state");
+        for answer in [
+            CODE.to_string(),
+            format!("{CODE}#"),
+            format!("{CODE}#the-"),
+            whole.clone(),
+        ] {
+            assert_eq!(completed(&answer, PAGE), whole);
+        }
+        // Without a code challenge the state is all that ties the code to this sign-in.
+        let unbound = "https://claude.com/cai/oauth/authorize?code=true&state=the-state";
+        assert_eq!(completed(CODE, unbound), CODE);
+    }
+
+    #[test]
+    fn the_address_the_browser_ended_on_holds_the_code() {
+        let ended =
+            format!("https://platform.claude.com/oauth/code/callback?code={CODE}&state=the-state");
+        assert_eq!(completed(&ended, PAGE), format!("{CODE}#the-state"));
+        assert_eq!(completed(PAGE, PAGE), PAGE);
+    }
+
+    #[test]
+    fn a_piece_another_sign_in_s_code_and_the_state_alone_are_left_as_they_are() {
+        for answer in [
+            "482913",
+            "abcdefghijkl",
+            "the-state",
+            &format!("{CODE}#other"),
+        ] {
+            assert_eq!(completed(answer, PAGE), answer);
+        }
+        let long = "s".repeat(43);
+        let page = format!("https://claude.com/x?code_challenge=c&state={long}");
+        assert_eq!(completed(&long, &page), long);
+    }
 }

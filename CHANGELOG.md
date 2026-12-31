@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The account providers are called Claude Code, Codex, Anthropic API key, OpenAI API key, LiteLLM, Open WebUI and
   Another gateway (their ids are the same).
 - The ways to sign in are described without command names.
+- Claude Code's sign-in takes a code copied without its last part (from the `#` on), as a phone copies it, and the
+  address the browser ended on.
 - Account dialog: the first way to sign in that can be used is chosen (away from the machine, one that shows a code).
 - Account dialog: a single way to sign in has no radio button. Nothing starts until Sign in is pressed.
 - Account dialog: what a method may all leave out is asked under More, with no step of its own.

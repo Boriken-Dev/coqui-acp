@@ -32,6 +32,9 @@ fn whole() -> String {
     format!("{CANARY}#stand-in-state")
 }
 
+/// A code as a phone copies it, up to the `#`.
+const CODE_ALONE: &str = "stand-in-code-0123456789abcdefghijklmnop";
+
 /// A code with its state cut off: it has the `#`, so it reaches Claude Code, which refuses it.
 fn half() -> String {
     format!("{CANARY}#")
@@ -680,7 +683,8 @@ fn three_refused_codes_fail_with_the_problem_well_before_the_post_code_limit() {
 }
 
 #[test]
-fn an_emailed_number_or_a_partial_code_is_turned_back_unsent_and_a_whole_code_signs_in() {
+fn an_emailed_number_or_a_piece_is_turned_back_unsent_and_a_code_copied_without_its_state_signs_in()
+{
     struct Sequence {
         answers: Vec<String>,
         descriptions: Arc<Mutex<Vec<(String, String)>>>,
@@ -724,7 +728,7 @@ fn an_emailed_number_or_a_partial_code_is_turned_back_unsent_and_a_whole_code_si
     std::fs::write(dir.join("fake-login"), "readline").unwrap();
     let descriptions = Arc::new(Mutex::new(Vec::new()));
     let prompter = Sequence {
-        answers: vec!["482913".into(), "abcdefghijkl".into(), whole()],
+        answers: vec!["482913".into(), "abcdefghijkl".into(), CODE_ALONE.into()],
         descriptions: Arc::clone(&descriptions),
     };
     let provider = ClaudeAccounts::new(AccountSettings {
@@ -760,7 +764,11 @@ fn an_emailed_number_or_a_partial_code_is_turned_back_unsent_and_a_whole_code_si
     );
     // Only the whole code reached the program: the number and the partial code were never written to it.
     let read = std::fs::read_to_string(dir.join("fake-stdin.log")).unwrap();
-    assert_eq!(read.trim(), whole(), "the program read: {read}");
+    assert_eq!(
+        read.trim(),
+        format!("{CODE_ALONE}#stand-in"),
+        "the program read: {read}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
