@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The account providers state the names people know (Claude Code, Codex, Anthropic API key, OpenAI API key, LiteLLM,
+  Open WebUI, Another gateway), and their sign-in methods are described without command names.
+- `coqui_acp_chat_ui`, the account dialog: the first usable way to sign in is chosen (a code one, away from the machine),
+  and a single way has no radio button; a method whose inputs are all optional asks them under More, with no step of its
+  own; a field that may also be `null` is shown as its one type; nothing is said to be missing before the person typed or
+  pressed Send; help texts are shown whole.
+
 ### Added
 
 - A prompt's result reports the turn's cost in US dollars (`usage.cost`) when the agent said it, Claude Code included when its

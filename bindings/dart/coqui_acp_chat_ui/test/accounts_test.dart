@@ -2,6 +2,7 @@
 import 'package:coqui_acp/secret.dart';
 import 'package:coqui_acp_chat_ui/accounts.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +18,13 @@ Future<void> _escape(WidgetTester tester) async {
   await frames(tester);
 }
 
+Map<String, Object?> _only(Map<String, Object?> inputs) => {
+  'provider': 'alpha',
+  'logins': [
+    {'id': 'browser', 'title': 'In the browser', 'produces': 'subscription', 'remote': true, 'inputs': inputs},
+  ],
+};
+
 void main() {
   for (final (width, size) in widths) {
     group(width, () {
@@ -28,8 +36,8 @@ void main() {
         expect(find.text('Sign in with'), findsOneWidget);
         expect(find.text('Supports oauth'), findsNWidgets(2));
         expect(find.text('One session at a time holds it.'), findsNWidgets(2));
-        expect(_chosen(tester), isNull, reason: 'a person at the computer chooses');
-        expect(enabled(tester, 'account-start'), isFalse);
+        expect(_chosen(tester), 'browser', reason: 'the first is chosen');
+        expect(enabled(tester, 'account-start'), isTrue);
         await press(tester, 'login-method browser');
         expect(enabled(tester, 'account-start'), isTrue);
         await press(tester, 'account-start');
@@ -104,8 +112,12 @@ void main() {
         await press(tester, 'login-method team');
         await press(tester, 'account-start');
         expect(find.text('Team sign-in'), findsOneWidget);
-        expect(find.text('Organisation is required.'), findsOneWidget);
+        expect(find.text('Organisation is required.'), findsNothing, reason: 'nothing was typed yet');
         expect(enabled(tester, 'account-start'), isFalse);
+        await tester.enterText(find.byKey(const ValueKey('question-org')), 'a');
+        await tester.enterText(find.byKey(const ValueKey('question-org')), '');
+        await tester.pump();
+        expect(find.text('Organisation is required.'), findsOneWidget);
         await press(tester, 'account-back');
         expect(find.text('Sign in with'), findsOneWidget);
         await press(tester, 'account-start');
@@ -254,7 +266,9 @@ void main() {
         }));
         await frames(tester);
         expect(find.text('Which workspace'), findsOneWidget);
-        expect(enabled(tester, 'sign-in-form-send'), isFalse);
+        expect(find.text('Workspace is required.'), findsNothing, reason: 'nothing was typed or sent yet');
+        await press(tester, 'sign-in-form-send');
+        expect(find.text('Workspace is required.'), findsOneWidget);
         await tester.enterText(find.byKey(const ValueKey('question-workspace')), 'team');
         await tester.pump();
         await press(tester, 'sign-in-form-send');
@@ -505,6 +519,61 @@ void main() {
     }
   });
 
+  for (final (width, size) in widths) {
+    testWidgets('one way to sign in is chosen and has no button, at the $width width', (tester) async {
+      final host = FakeHost(listed: const [alpha])..own['alpha'] = AccountCatalog.fromJson(_only({}));
+      await openDialog(tester, host, size: size);
+      expect(find.byType(Radio<String>), findsNothing);
+      expect(find.byType(RadioListTile<String>), findsNothing);
+      expect(find.text('Sign in with'), findsNothing);
+      expect(find.text('In the browser'), findsOneWidget);
+      await press(tester, 'account-start');
+      expect(host.began.single.method, 'browser');
+    });
+
+    testWidgets('inputs that may all be left out stand under More, at the $width width', (tester) async {
+      final host = FakeHost(listed: const [alpha])
+        ..own['alpha'] = AccountCatalog.fromJson(_only({
+          'type': 'object',
+          'properties': {
+            'email': {'type': ['string', 'null'], 'format': 'email', 'title': 'Email', 'description': 'Filled in on the page.'},
+            'team': {'anyOf': [{'type': 'string'}, {'type': 'null'}], 'title': 'Team'},
+          },
+        }));
+      await openDialog(tester, host, size: size);
+      expect(find.byKey(const ValueKey('question-email')).hitTestable(), findsNothing);
+      await press(tester, 'account-start');
+      expect(host.began.single.inputs, isEmpty, reason: 'no step before the page');
+      await press(tester, 'account-later');
+
+      await openDialog(tester, host, size: size);
+      await press(tester, 'account-more');
+      expect(find.textContaining('cannot show'), findsNothing);
+      expect(find.text('Filled in on the page.'), findsOneWidget, reason: 'the format is not added to the words');
+      await tester.enterText(find.byKey(const ValueKey('question-email')), 'a@b.example');
+      await tester.pump();
+      await press(tester, 'account-start');
+      expect(host.began.last.inputs, {'email': 'a@b.example'});
+    });
+
+    testWidgets('a help text is shown whole, at the $width width', (tester) async {
+      final help = 'The code is long and has a # in the middle. ' * 3;
+      final host = FakeHost();
+      final signIn = host.running('work');
+      await openDialog(tester, host, size: size, signIn: signIn);
+      signIn.ask(UnsealedSignInAsk(title: 'Code', destination: 'To the gateway.', schema: {
+        'type': 'object',
+        'properties': {
+          'code': {'type': 'string', 'title': 'Code', 'writeOnly': true, 'description': help},
+        },
+      }));
+      await frames(tester);
+      final shown = tester.renderObject<RenderParagraph>(find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().contains('The code is long')));
+      expect(shown.didExceedMaxLines, isFalse);
+      expect(shown.size.height, greaterThan(30), reason: 'over several lines');
+    });
+  }
+
   testWidgets('an unsealed ask hides the secret, says where it goes and is emptied', (tester) async {
     final host = FakeHost();
     final signIn = host.running('work');
@@ -518,7 +587,9 @@ void main() {
     expect(tester.widget<TextField>(find.byKey(const ValueKey('secret-code'))).obscureText, isTrue);
     expect(tester.widget<TextField>(find.byKey(const ValueKey('question-label'))).obscureText, isFalse);
     expect(field('secret-code').text, isEmpty, reason: 'a secret has no default');
-    expect(enabled(tester, 'sign-in-form-send'), isFalse);
+    expect(find.text('Code is required.'), findsNothing, reason: 'nothing was typed or sent yet');
+    await press(tester, 'sign-in-form-send');
+    expect(find.text('Code is required.'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('question-label')), 'laptop');
     await tester.enterText(find.byKey(const ValueKey('secret-code')), 'sentinel-code');
     await tester.pump();
@@ -556,12 +627,12 @@ void main() {
     final host = FakeHost(listed: [gone, alpha])..own['alpha'] = delta;
     await openDialog(tester, host, provider: 'gone', away: true);
     expect(tester.widget<DropdownButtonFormField<String>>(find.byKey(const Key('account-provider'))).initialValue, 'alpha');
-    expect(_chosen(tester), isNull, reason: 'the code method cannot be used, so none is chosen for the person');
+    expect(_chosen(tester), 'key', reason: 'the first that can be used');
     for (final (method, why) in [('browser', 'No browser on this host'), ('device', 'Turned off')]) {
       expect(tester.widget<RadioListTile<String>>(find.byKey(Key('login-method $method'))).enabled, isFalse);
       expect(find.bySemanticsLabel(RegExp(why)), findsOneWidget);
       await press(tester, 'login-method $method');
-      expect(_chosen(tester), isNull);
+      expect(_chosen(tester), 'key');
     }
     await tester.tap(find.byKey(const Key('account-provider')));
     await frames(tester);

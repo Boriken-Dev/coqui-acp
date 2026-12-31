@@ -186,9 +186,10 @@ await showAccountDialog(context, host: myHost, signIn: running);                
   AccountAgain? again, String? method, SignIn? signIn}) -> Future<String?>`: the account's name once a sign-in shown in it
   succeeded and was closed, else null. caney's dialog: a sheet in a narrow window.
   - Adding: the provider (a choice with several), a name (suggested, free), a method, then what the method's `inputs` ask, then
-    the sign-in. Sign-ins under way are listed first, each with Show.
+    the sign-in. The first usable method is chosen (away: the first that shows a code to confirm), and a single method has no
+    radio button. Inputs that may all be left out stand under "More", with no step of their own. Sign-ins under way are listed first, each with Show.
   - `away` (the person is not at the machine the sign-in runs on; the app knows): a method without `remote` is shown, disabled,
-    with why, and `AccountCatalog.preferred` is chosen. At that machine none is chosen.
+    with why.
   - `unavailable` (a provider's or a method's reason): shown greyed with the reason, which a screen reader hears, cannot be
     chosen and never is by default, though `provider` or `method` names it. With no provider usable, each is listed with why.
   - `again` (`AccountAgain({provider, name, kind, key})`): only methods producing `kind`, the first chosen; with `method` usable and asking nothing first it begins at once;
@@ -197,6 +198,9 @@ await showAccountDialog(context, host: myHost, signIn: running);                
   - Leaving: Cancel on a running sign-in cancels it; "Finish later" only when `keepsSignIns`. Escape, Back and a press outside
     do nothing while one runs that is not kept, and ask "Discard?" over something written. A dialog that leaves the tree while a
     sign-in runs that is not kept cancels it.
+  - A field that may also be `null` (`["string","null"]`, `anyOf` with a `null` arm) is shown as its one type. A field
+    with a description is not also labelled with its `format`. Nothing is said to be missing before the person typed or
+    pressed Send, and help texts are shown whole.
   - `inputs` hold no secret: a method whose schema marks a field `writeOnly`, `x-sensitive` or `format: password` is refused.
 - `AccountDialog` (the same arguments): its content, for a dialog of the app's own through caney's `showShellDialog`.
 - `SignInPanel({required signIn, options})`: the lines, the page (address and code, each with Copy; "Open the page" opens the

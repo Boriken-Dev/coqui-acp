@@ -193,6 +193,7 @@ class _AskedForm extends StatefulWidget {
 
 class _AskedFormState extends State<_AskedForm> {
   Map<String, Object?>? _values;
+  bool _tried = false;
 
   @override
   Widget build(BuildContext context) {
@@ -202,13 +203,13 @@ class _AskedFormState extends State<_AskedForm> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(plainText(widget.ask.title), style: Theme.of(context).textTheme.titleSmall),
-        AccountForm(schema: widget.ask.schema, words: widget.words.fields, onChanged: (values) => setState(() => _values = values)),
+        AccountForm(schema: widget.ask.schema, words: widget.words.fields, tried: _tried, onChanged: (values) => setState(() => _values = values)),
         const SizedBox(height: 8),
         Align(
           alignment: AlignmentDirectional.centerEnd,
           child: FilledButton(
             key: const Key('sign-in-form-send'),
-            onPressed: values == null ? null : () => widget.onSend(values),
+            onPressed: () => values == null ? setState(() => _tried = true) : widget.onSend(values),
             child: Text(widget.words.send),
           ),
         ),

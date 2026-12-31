@@ -92,6 +92,9 @@ class _AccountDialogState extends State<AccountDialog> {
   /// The method whose own form is shown, and what it has been given.
   LoginMethodInfo? _asking;
   Map<String, Object?>? _given;
+
+  /// What stands under More of the chosen method's optional inputs; null while it cannot be sent.
+  Map<String, Object?>? _extra = const {};
   String? _problem;
   SignIn? _signIn;
 
@@ -160,6 +163,7 @@ class _AccountDialogState extends State<AccountDialog> {
       _catalog = null;
       _catalogProblem = null;
       _method = null;
+      _extra = const {};
       _problem = null;
     });
     final AccountCatalog catalog;
@@ -175,7 +179,8 @@ class _AccountDialogState extends State<AccountDialog> {
     setState(() {
       _catalog = catalog;
       final preferred = catalog.preferred(away: widget.away);
-      _method = (wanted ?? (widget.again != null ? offered.firstOrNull : offered.where((each) => each.id == preferred?.id).firstOrNull))?.id;
+      final shown = widget.again != null ? null : offered.where((each) => each.id == preferred?.id).firstOrNull;
+      _method = (wanted ?? shown ?? offered.firstOrNull)?.id;
     });
     if (widget.again != null && wanted != null && wanted.inputFields.isEmpty) _begin(wanted, const {});
   }
@@ -212,7 +217,13 @@ class _AccountDialogState extends State<AccountDialog> {
 
   bool get _canStart {
     final method = _chosen;
-    return method != null && _usable(method) && _nameProblem == null;
+    return method != null && _usable(method) && _nameProblem == null && (!_allOptional(method) || _extra != null);
+  }
+
+  /// Whether everything [method] asks before it runs may be left out: it is asked under More, not in a step of its own.
+  bool _allOptional(LoginMethodInfo method) {
+    final required = method.inputs['required'];
+    return method.inputFields.isNotEmpty && (required is! List || required.isEmpty);
   }
 
   void _start() {
@@ -220,6 +231,7 @@ class _AccountDialogState extends State<AccountDialog> {
     if (method == null || !_canStart) return;
     // A secret is asked in the sealed form once the sign-in runs, never in a form that runs before it: refuse rather than drop it.
     if (asksSecret(method.inputs)) return setState(() => _problem = _words.asksSecretFirst(shortLine(method.title) ?? method.id));
+    if (_allOptional(method)) return _begin(method, _extra!);
     if (method.inputFields.isNotEmpty) {
       return setState(() {
         _asking = method;
@@ -260,7 +272,10 @@ class _AccountDialogState extends State<AccountDialog> {
     if (mounted) setState(() {});
   }
 
-  bool get _written => widget.again == null && _signIn == null && (_asking != null || _name.text != _suggested || _provider?.id != _first?.id);
+  bool get _written =>
+      widget.again == null &&
+      _signIn == null &&
+      (_asking != null || _extra?.isNotEmpty == true || _name.text != _suggested || _provider?.id != _first?.id);
 
   bool _mayDismiss() {
     final signIn = _signIn;
@@ -410,11 +425,14 @@ class _AccountDialogState extends State<AccountDialog> {
           ),
           const SizedBox(height: 16),
         ],
-        Text(words.signInWith, style: Theme.of(context).textTheme.labelLarge),
-        const SizedBox(height: 4),
+        if (_catalog == null || _offered(_catalog!).length != 1) ...[
+          Text(words.signInWith, style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 4),
+        ],
         _methods(context, provider, words),
         if (_problem != null) Padding(padding: const EdgeInsets.only(top: 8), child: _error(context, _problem!, key: const Key('account-problem'))),
-        if (widget.options.more?.call(context, AccountDraft(provider: provider, name: again?.name ?? _name.text, method: _chosen)) case final more?)
+        if ([?_optionalInputs(context, words), ?widget.options.more?.call(context, AccountDraft(provider: provider, name: again?.name ?? _name.text, method: _chosen))]
+            case final more when more.isNotEmpty)
           ExpansionTile(
             key: const Key('account-more'),
             title: Text(words.more),
@@ -424,10 +442,21 @@ class _AccountDialogState extends State<AccountDialog> {
             shape: const Border(),
             collapsedShape: const Border(),
             maintainState: true,
-            children: [more],
+            children: more,
           ),
       ],
     ]);
+  }
+
+  Widget? _optionalInputs(BuildContext context, AccountWords words) {
+    final method = _chosen;
+    if (method == null || !_allOptional(method) || asksSecret(method.inputs)) return null;
+    void given(Map<String, Object?>? values) {
+      if (mounted && _method == method.id) setState(() => _extra = values);
+    }
+
+    return widget.options.inputs?.call(context, method, given) ??
+        AccountForm(key: ObjectKey(method), schema: method.inputs, words: words.fields, onChanged: given);
   }
 
   Widget _providerTitle(BuildContext context, AccountProviderInfo provider) => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -455,37 +484,47 @@ class _AccountDialogState extends State<AccountDialog> {
     if (catalog == null) return _spinner;
     final offered = _offered(catalog);
     if (offered.isEmpty) return Text(words.noMethods(title), key: const Key('account-no-methods'));
+    // One way to sign in is no choice, so it has no button to press.
+    if (offered.length == 1) return _tile(context, provider, catalog, offered.single, words, alone: true);
     return RadioGroup<String>(
       groupValue: _method,
       onChanged: (id) => setState(() {
         _method = id;
+        _extra = const {};
         _problem = null;
       }),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final each in offered) _tile(context, provider, catalog, each, words)]),
     );
   }
 
-  Widget _tile(BuildContext context, AccountProviderInfo provider, AccountCatalog catalog, LoginMethodInfo method, AccountWords words) {
+  Widget _tile(BuildContext context, AccountProviderInfo provider, AccountCatalog catalog, LoginMethodInfo method, AccountWords words, {bool alone = false}) {
     final theme = Theme.of(context);
     final small = theme.textTheme.bodySmall?.copyWith(color: context.chatLook.muted);
     final kind = catalog.kind(method.produces);
     final reachable = _reachable(method);
     final standards = [for (final each in kind?.provides ?? const <String>[]) widget.options.standardTitle?.call(each) ?? shortLine(each) ?? ''];
+    final key = Key('login-method ${method.id}');
+    final icon = widget.options.methodIcon?.call(context, provider, method);
+    final title = Text(shortLine(method.title) ?? method.id);
+    final subtitle = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (method.description.isNotEmpty) Text(plainText(method.description), style: small),
+      if (standards.isNotEmpty) Text(words.supports(standards), style: small),
+      for (final notice in kind?.notices ?? const <String>[]) Text(plainText(notice), style: small?.copyWith(color: theme.colorScheme.tertiary)),
+      if (method.unavailable case final why?) Text(plainText(why), style: _whyStyle(context)),
+      if (!reachable) Text(words.notFromHere, style: _whyStyle(context)),
+    ]);
+    if (alone) {
+      return ListTile(key: key, contentPadding: EdgeInsets.zero, dense: true, enabled: _usable(method), leading: icon, title: title, subtitle: subtitle);
+    }
     return RadioListTile<String>(
-      key: Key('login-method ${method.id}'),
+      key: key,
       contentPadding: EdgeInsets.zero,
       dense: true,
       value: method.id,
       enabled: _usable(method),
-      secondary: widget.options.methodIcon?.call(context, provider, method),
-      title: Text(shortLine(method.title) ?? method.id),
-      subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (method.description.isNotEmpty) Text(plainText(method.description), style: small),
-        if (standards.isNotEmpty) Text(words.supports(standards), style: small),
-        for (final notice in kind?.notices ?? const <String>[]) Text(plainText(notice), style: small?.copyWith(color: theme.colorScheme.tertiary)),
-        if (method.unavailable case final why?) Text(plainText(why), style: _whyStyle(context)),
-        if (!reachable) Text(words.notFromHere, style: _whyStyle(context)),
-      ]),
+      secondary: icon,
+      title: title,
+      subtitle: subtitle,
     );
   }
 

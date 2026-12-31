@@ -134,7 +134,7 @@ class FieldsForm {
         return TextField(
           key: key,
           controller: _texts[field.name],
-          decoration: InputDecoration(labelText: label, helperText: helper.isEmpty ? null : helper),
+          decoration: InputDecoration(labelText: label, helperText: helper.isEmpty ? null : helper, helperMaxLines: 20),
           onChanged: (text) => set(text.isEmpty ? null : text),
         );
       case AcpNumberField(:final integer):
@@ -143,7 +143,7 @@ class FieldsForm {
           controller: _texts[field.name],
           keyboardType: TextInputType.numberWithOptions(decimal: !integer, signed: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(integer ? r'[-0-9]' : r'[-0-9.eE+]'))],
-          decoration: InputDecoration(labelText: label, helperText: description),
+          decoration: InputDecoration(labelText: label, helperText: description, helperMaxLines: 20),
           onChanged: (text) => set(integer ? int.tryParse(text) : num.tryParse(text)),
         );
       case AcpBooleanField():

@@ -14,8 +14,34 @@ import 'words.dart';
 /// Whether a field's schema marks it a secret. A mark that is anything but false counts.
 bool _secret(Object? property) {
   bool marked(Object? value) => value != null && value != false;
-  return property is Map && (marked(property['writeOnly']) || marked(property['x-sensitive']) || property['format'] == 'password');
+  if (property is! Map) return false;
+  final one = _oneType(property);
+  return marked(one['writeOnly']) || marked(one['x-sensitive']) || one['format'] == 'password';
 }
+
+/// A schema that also allows nothing (`["string", "null"]`, or `anyOf` with a `null` arm) as the one thing it asks: a field
+/// left empty is not sent.
+Map _oneType(Map property) {
+  if (property['type'] case final List types) {
+    final others = [for (final each in types) if (each != 'null') each];
+    return others.length == 1 ? {...property, 'type': others.single} : property;
+  }
+  if (property['anyOf'] case final List arms) {
+    final others = [for (final each in arms) if (!(each is Map && each['type'] == 'null')) each];
+    if (others case [final Map only]) return {...property, ...only}..remove('anyOf');
+  }
+  return property;
+}
+
+/// What a field is made from. A description says what to type, so the format's own name (`email`, `uri`) is not added to it.
+Map _asked(Object? property) {
+  if (property is! Map) return const {};
+  final one = _oneType(property);
+  return one['description'] == null ? one : ({...one}..remove('format'));
+}
+
+/// Words are shown whole.
+const _helperLines = 20;
 
 /// Whether [schema] has a field that is a secret, which a form that hides nothing may not ask.
 bool asksSecret(Map<String, Object?> schema) {
@@ -29,18 +55,24 @@ List<AcpField> _fieldsOf(Map<String, Object?> schema) {
   return [
     if (properties is Map)
       for (final MapEntry(:key, :value) in properties.entries)
-        acpFieldFromSchema('$key', value is Map ? value : const {}, required: required is List && required.contains(key)),
+        acpFieldFromSchema('$key', _asked(value), required: required is List && required.contains(key)),
   ];
 }
+
+/// Whether a form holds a required question it cannot show, which is said at once: nothing the person does clears it.
+bool _unanswerable(List<AcpField> fields) => fields.any((field) => field is AcpUnsupportedField && field.required);
 
 /// The fields of [schema]. [onChanged] takes the values as they stand, or null while they cannot be sent; [schema] has no
 /// secret field.
 class AccountForm extends StatefulWidget {
-  const AccountForm({super.key, required this.schema, required this.words, required this.onChanged});
+  const AccountForm({super.key, required this.schema, required this.words, required this.onChanged, this.tried = false});
 
   final Map<String, Object?> schema;
   final FieldWords words;
   final ValueChanged<Map<String, Object?>?> onChanged;
+
+  /// The person pressed Send.
+  final bool tried;
 
   @override
   State<AccountForm> createState() => _AccountFormState();
@@ -49,6 +81,7 @@ class AccountForm extends StatefulWidget {
 class _AccountFormState extends State<AccountForm> {
   late final List<AcpField> _fields = _fieldsOf(widget.schema);
   final FieldsForm _form = FieldsForm();
+  bool _touched = false;
 
   @override
   void initState() {
@@ -69,13 +102,14 @@ class _AccountFormState extends State<AccountForm> {
   void _report() => widget.onChanged(_form.problem(_fields, widget.words) == null ? Map.of(_form.values) : null);
 
   void _changed(VoidCallback change) {
+    _touched = true;
     setState(change);
     _report();
   }
 
   @override
   Widget build(BuildContext context) {
-    final problem = _form.problem(_fields, widget.words);
+    final problem = widget.tried || _touched || _unanswerable(_fields) ? _form.problem(_fields, widget.words) : null;
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final field in _fields)
         Padding(padding: const EdgeInsets.only(top: 8), child: _form.field(context, field, host: 'This app', words: widget.words, changed: _changed)),
@@ -105,6 +139,9 @@ class _UnsealedFormState extends State<UnsealedForm> {
   final Set<String> _hidden = {};
   late final List<AcpField> _fields = _read();
   final FieldsForm _form = FieldsForm();
+
+  /// The person typed, or pressed Send.
+  bool _touched = false;
 
   List<AcpField> _read() {
     final properties = widget.ask.schema['properties'];
@@ -148,6 +185,7 @@ class _UnsealedFormState extends State<UnsealedForm> {
   }
 
   void _send() {
+    if (_form.problem(_fields, widget.words.fields) != null) return setState(() => _touched = true);
     final plain = <String, Object?>{};
     final secret = <String, String>{};
     for (final MapEntry(:key, :value) in _form.values.entries) {
@@ -157,7 +195,10 @@ class _UnsealedFormState extends State<UnsealedForm> {
         plain[key] = value;
       }
     }
-    setState(_start);
+    setState(() {
+      _start();
+      _touched = false;
+    });
     widget.onSend(UnsealedSignInReply(plain: plain, secret: secret));
   }
 
@@ -171,8 +212,10 @@ class _UnsealedFormState extends State<UnsealedForm> {
       decoration: InputDecoration(
         labelText: '${shortLine(field.title) ?? shortLine(field.name) ?? widget.words.fields.unnamed}${field.required ? ' *' : ''}',
         helperText: field.description == null ? null : plainText(field.description!),
+        helperMaxLines: _helperLines,
       ),
       onChanged: (text) => setState(() {
+        _touched = true;
         final value = !number ? text : (field.integer ? int.tryParse(text) : num.tryParse(text));
         value == null || text.isEmpty ? _form.values.remove(field.name) : _form.values[field.name] = value;
       }),
@@ -183,7 +226,7 @@ class _UnsealedFormState extends State<UnsealedForm> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final words = widget.words.fields;
-    final problem = _form.problem(_fields, words);
+    final problem = _touched || _unanswerable(_fields) ? _form.problem(_fields, words) : null;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -201,7 +244,10 @@ class _UnsealedFormState extends State<UnsealedForm> {
             padding: const EdgeInsets.only(top: 8),
             child: _hidden.contains(field.name) && (field is AcpTextField || field is AcpNumberField)
                 ? _secretField(context, field)
-                : _form.field(context, field, host: 'This app', words: words, changed: setState),
+                : _form.field(context, field, host: 'This app', words: words, changed: (change) => setState(() {
+                    _touched = true;
+                    change();
+                  })),
           ),
         if (problem != null)
           Padding(
@@ -213,7 +259,7 @@ class _UnsealedFormState extends State<UnsealedForm> {
           alignment: AlignmentDirectional.centerEnd,
           child: FilledButton(
             key: const Key('sign-in-form-send'),
-            onPressed: problem == null ? _send : null,
+            onPressed: _unanswerable(_fields) ? null : _send,
             child: Text(widget.words.send),
           ),
         ),
