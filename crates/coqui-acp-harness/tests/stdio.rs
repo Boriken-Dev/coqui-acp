@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use coqui_acp::sdk::schema::ProtocolVersion;
@@ -17,7 +17,6 @@ use coqui_acp::sdk::schema::v1::{
     InitializeRequest, JsonRpcMessage, LoadSessionRequest, NewSessionRequest, Request, RequestId,
     ResumeSessionRequest,
 };
-#[cfg(feature = "antigravity")]
 use coqui_acp_api::LoginPrompter;
 use coqui_acp_api::contract::{AccountContract, Contract};
 use coqui_acp_api::guatiao::library::{Object, ProviderError, Registry};
@@ -743,16 +742,23 @@ fn a_half_written_login_is_never_reported_as_a_renewal() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[cfg(feature = "antigravity")]
-struct NoPrompter;
+/// The address and the code of a page a sign-in asked to open.
+type Page = (String, Option<String>);
 
-#[cfg(feature = "antigravity")]
-impl LoginPrompter for NoPrompter {
+/// Keeps every page a sign-in asks to open, and answers no question.
+#[derive(Default, Clone)]
+struct Opened(Arc<Mutex<Vec<Page>>>);
+
+impl LoginPrompter for Opened {
     fn say(&self, _text: &str) -> Result<(), ProviderError> {
         Ok(())
     }
 
-    fn open_url(&self, _open: coqui_acp_api::OpenUrl) -> Result<(), ProviderError> {
+    fn open_url(&self, open: coqui_acp_api::OpenUrl) -> Result<(), ProviderError> {
+        self.0
+            .lock()
+            .expect("lock")
+            .push((open.url, open.user_code));
         Ok(())
     }
 
@@ -767,8 +773,50 @@ impl LoginPrompter for NoPrompter {
     }
 
     fn cancelled(&self) -> Result<bool, ProviderError> {
-        Ok(true)
+        Ok(false)
     }
+}
+
+/// Signs in to Grok as `method` with the stand-in and answers the pages it asked to open.
+fn grok_pages(method: &str) -> Vec<Page> {
+    let dir = scratch(&format!("grok-{method}"));
+    let opened = Opened::default();
+    let accounts = StdioAccounts::new(
+        &grok::STDIO,
+        StdioAccountSettings {
+            executable: Some(fake()),
+            ..Default::default()
+        },
+    );
+    accounts
+        .login(
+            coqui_acp_api::LoginRequest::new(method, dir.to_str().expect("text")),
+            LocalSpawner::new().files(&dir).into_object(),
+            opened.clone().into_object(),
+        )
+        .expect("signed in");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::mem::take(&mut *opened.0.lock().expect("lock"))
+}
+
+#[test]
+fn a_grok_sign_in_with_a_code_shows_its_address_and_code() {
+    let pages = grok_pages("device");
+    assert_eq!(
+        pages,
+        [(
+            "https://accounts.x.ai/oauth2/device?user_code=FAKE-12345".to_owned(),
+            Some("FAKE-12345".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn a_grok_sign_in_with_a_browser_shows_an_address_and_no_code() {
+    let pages = grok_pages("browser");
+    assert_eq!(pages.len(), 1, "{pages:?}");
+    assert!(pages[0].0.starts_with("https://auth.x.ai/"), "{pages:?}");
+    assert_eq!(pages[0].1, None);
 }
 
 /// The harness lists no way to sign in and renews nothing: its account provider does both.
@@ -800,7 +848,7 @@ fn antigravity_offers_its_own_sign_in_method() {
         .login(
             coqui_acp_api::LoginRequest::new("start", dir.to_str().expect("text")),
             LocalSpawner::new().files(&dir).into_object(),
-            NoPrompter.into_object(),
+            Opened::default().into_object(),
         )
         .expect_err("a way it does not offer");
     assert_eq!(
