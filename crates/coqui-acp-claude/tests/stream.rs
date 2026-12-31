@@ -1486,14 +1486,31 @@ fn a_result_without_a_cost_has_no_cost_and_not_zero() {
 }
 
 #[test]
-fn the_turns_own_counts_are_not_paired_with_the_running_cost() {
+fn session_spend_keeps_a_cost_when_only_turn_counts_are_given() {
     let events = events_of(&[
         json!({"type": "result", "result": "ok", "total_cost_usd": 1.5, "usage": {"input_tokens": 3, "output_tokens": 4}}),
     ]);
     let spend = &spends_of(&events)[0];
     assert_eq!((spend.input, spend.output), (3, 4));
-    assert_eq!(spend.cost_micro_usd, None, "a partial pair has no cost");
+    assert_eq!(spend.cost_micro_usd, Some(1_500_000));
     assert_eq!(usage_of(&events).unwrap().cost_usd, Some(1.5));
+}
+
+#[test]
+fn claude_cost_in_each_turn_is_the_increment_even_without_model_totals() {
+    let events = events_of(&[
+        json!({"type": "result", "total_cost_usd": 0.01, "usage": {"input_tokens": 3}}),
+        json!({"type": "result", "total_cost_usd": 0.015, "usage": {"input_tokens": 8}}),
+        json!({"type": "result", "usage": {"input_tokens": 5}}),
+    ]);
+    let costs: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Usage(usage) => Some(usage.turn_cost_micro_usd),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(costs, [Some(10_000), Some(5_000), None]);
 }
 
 #[test]

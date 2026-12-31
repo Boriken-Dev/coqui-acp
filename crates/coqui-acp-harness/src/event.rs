@@ -339,6 +339,8 @@ pub struct Usage {
     pub elsewhere: bool,
     /// What the session has cost so far, in US dollars.
     pub cost_usd: Option<f64>,
+    /// The cost of this turn alone, in millionths of a US dollar, when the harness can tell it apart.
+    pub turn_cost_micro_usd: Option<u64>,
     /// Tokens of the model's context in use.
     pub context_used: Option<u64>,
     /// The size of the model's context, in tokens.

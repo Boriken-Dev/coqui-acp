@@ -330,7 +330,7 @@ fn permille(value: f64) -> u16 {
 }
 
 /// Millionths of a dollar in `usd`, rounded to the nearest; `None` for a figure that is not a cost.
-fn micro_usd(usd: f64) -> Option<u64> {
+pub(crate) fn micro_usd(usd: f64) -> Option<u64> {
     (usd.is_finite() && usd >= 0.0).then(|| {
         #[expect(
             clippy::cast_possible_truncation,

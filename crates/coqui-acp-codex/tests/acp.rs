@@ -171,6 +171,14 @@ fn version_2_runs_a_turn_with_its_own_shapes_and_every_part_applied() {
         update["sessionUpdate"] == "state_update" && update["state"] == "idle"
     });
     assert_eq!(peer.updates.last().unwrap()["stopReason"], "end_turn");
+    let usage = &peer.updates.last().unwrap()["usage"];
+    assert!(
+        usage["totalTokens"]
+            .as_u64()
+            .is_some_and(|tokens| tokens > 30),
+        "{usage}"
+    );
+    assert!(usage.get("cost").is_none(), "{usage}");
     assert_eq!(peer.asked.len(), 4);
     assert_eq!(peer.asked[0]["subject"]["type"], "tool_call");
     let kinds = peer.kinds();

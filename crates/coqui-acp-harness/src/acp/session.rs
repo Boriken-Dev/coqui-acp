@@ -631,18 +631,20 @@ impl Session {
             }
             TurnEnd::Limited(_) => {
                 let mut result = json!({"stopReason": "refusal"});
+                if let Some(usage) = usage {
+                    result["usage"] = shape::turn_usage(usage);
+                }
                 if let Some(meta) = shape::answer_meta(end, said) {
                     result["_meta"] = meta;
                 }
                 shared.respond(&id, result);
             }
             TurnEnd::Failed(failure) => {
-                shared.respond_error_data(
-                    &id,
-                    INTERNAL_ERROR,
-                    &failure.message,
-                    json!({"_meta": shape::answer_meta(end, said)}),
-                );
+                let mut data = json!({"_meta": shape::answer_meta(end, said)});
+                if let Some(usage) = usage {
+                    data["usage"] = shape::turn_usage(usage);
+                }
+                shared.respond_error_data(&id, INTERNAL_ERROR, &failure.message, data);
             }
         }
     }

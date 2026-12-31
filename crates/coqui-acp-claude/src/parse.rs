@@ -99,6 +99,8 @@ pub struct Parser {
     streamed: VecDeque<String>,
     /// The tokens of the model's context the last request used.
     context_used: Option<u64>,
+    cost_micro_usd: u64,
+    session_spend: coqui_acp_api::Spend,
     /// Set by an interrupt of a running turn, so its error result reads as cancelled.
     interrupted: bool,
     /// Whether a prompt has been written whose result has not come.
@@ -160,6 +162,8 @@ impl Parser {
             blocks: BTreeMap::new(),
             streamed: VecDeque::new(),
             context_used: None,
+            cost_micro_usd: 0,
+            session_spend: coqui_acp_api::Spend::new(""),
             interrupted: false,
             running: false,
             prompts: Vec::new(),
@@ -1127,6 +1131,25 @@ impl Parser {
         }
         if let Some(mut usage) = limits::usage(value) {
             usage.context_used = self.context_used;
+            if let Some(total) = usage.cost_usd.and_then(limits::micro_usd) {
+                usage.turn_cost_micro_usd =
+                    Some(total.checked_sub(self.cost_micro_usd).unwrap_or(total));
+                self.cost_micro_usd = total;
+            }
+            if let Some(spend) = &mut usage.spend {
+                if spend.by_model.is_empty() {
+                    spend.input = spend.input.saturating_add(self.session_spend.input);
+                    spend.output = spend.output.saturating_add(self.session_spend.output);
+                    spend.cache_read = spend
+                        .cache_read
+                        .saturating_add(self.session_spend.cache_read);
+                    spend.cache_write = spend
+                        .cache_write
+                        .saturating_add(self.session_spend.cache_write);
+                    spend.cost_micro_usd = usage.cost_usd.and_then(limits::micro_usd);
+                }
+                self.session_spend.clone_from(spend);
+            }
             events.push(Event::Usage(usage));
         }
         let denied = limits::denials(value);

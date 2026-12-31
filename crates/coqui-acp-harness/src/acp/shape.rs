@@ -537,6 +537,14 @@ pub(crate) fn turn_usage(usage: &Usage) -> Value {
     if let Some(reasoning) = reasoning {
         counts["thoughtTokens"] = json!(reasoning);
     }
+    if let Some(cost) = usage.turn_cost_micro_usd {
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "the ACP money amount is in dollars"
+        )]
+        let amount = cost as f64 / 1_000_000.0;
+        counts["cost"] = json!({"amount": amount, "currency": "USD"});
+    }
     counts
 }
 
