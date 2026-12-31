@@ -7,15 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Changed
-
-- The account providers state the names people know (Claude Code, Codex, Anthropic API key, OpenAI API key, LiteLLM,
-  Open WebUI, Another gateway), and their sign-in methods are described without command names.
-- `coqui_acp_chat_ui`, the account dialog: the first usable way to sign in is chosen (a code one, away from the machine),
-  and a single way has no radio button; a method whose inputs are all optional asks them under More, with no step of its
-  own; a field that may also be `null` is shown as its one type; nothing is said to be missing before the person typed or
-  pressed Send; help texts are shown whole.
-
 ### Added
 
 - A prompt's result reports the turn's cost in US dollars (`usage.cost`) when the agent said it, Claude Code included when its
@@ -37,6 +28,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `UnsealedSignInAsk` draws its secrets in hidden fields under the line that says where they go. `SecretRequestCard(words:)` replaces the card's words.
 
 ### Changed
+
+- The account providers are called Claude Code, Codex, Anthropic API key, OpenAI API key, LiteLLM, Open WebUI and
+  Another gateway (their ids are the same).
+- The ways to sign in are described without command names.
+- Account dialog: the first way to sign in that can be used is chosen (away from the machine, one that shows a code).
+- Account dialog: a single way to sign in has no radio button. Nothing starts until Sign in is pressed.
+- Account dialog: what a method may all leave out is asked under More, with no step of its own.
+- Sign-in forms: an optional field (`null` allowed) is shown as its one type, and Claude's address is labelled Email.
+- Sign-in forms: nothing is said to be missing before the person typed or pressed Send.
+- Sign-in forms: help texts are shown whole.
 
 - Both Dart chat packages use Caney at `4e6e8f2b`, so chat apps share the 2026-12-31 Cabuya link revision. Update both ends of a link together.
 - `bindings/dart/coqui_acp_chat_ui`: one selection over the whole conversation. A drag that scrolls, or Ctrl+A, copies the whole range,
