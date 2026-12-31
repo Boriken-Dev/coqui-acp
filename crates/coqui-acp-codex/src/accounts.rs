@@ -19,7 +19,7 @@ use coqui_acp_api::standard::{CODEX, OPENAI_API};
 use coqui_acp_api::{
     AUTH, Accepted, AcceptedSlot, AccountCatalog, AccountGrant, AccountKeeper, AccountKindInfo,
     AccountOffer, AccountRef, Credentials, EndpointSlot, HARNESS_LOGIN, MODEL_API, OPEN_URL,
-    PASTE_CODE, SERVICE, USER_CODE,
+    PASTE_CODE, SERVICE, SessionCopy, TakesRenewed, USER_CODE,
 };
 use coqui_acp_harness::ThroughSpawner;
 use coqui_acp_harness::account::{
@@ -212,6 +212,9 @@ fn full() -> AccountCatalog {
     ];
     chatgpt.rotates = true;
     chatgpt.renews = true;
+    // Codex 0.166.0 reads the file again only after the service refuses the token it holds, then retries with the new
+    // one in the same turn.
+    chatgpt.takes_renewed = Some(TakesRenewed::ReadsFile);
     chatgpt.notices =
         vec!["the login is kept in a file that what the agent runs can read".to_string()];
 
@@ -369,6 +372,55 @@ pub(crate) fn usable(text: &str) -> bool {
         // Not the JSON Codex writes: whatever it is, it is not blank.
         Err(_) => true,
     }
+}
+
+/// A session's copy of the ChatGPT login `grant` carries, as run on Codex 0.166.0. No other kind was run.
+///
+/// # Errors
+///
+/// `BAD_VALUE` for a missing credential, `GONE` for a login with no access token, `UNSUPPORTED` for another kind.
+pub(crate) fn session_copy(grant: &AccountGrant) -> Result<SessionCopy, ProviderError> {
+    if grant.kind != CHATGPT {
+        return Err(ProviderError::unsupported("not for this kind"));
+    }
+    let text = sole_credential(grant.credentials.expose(), FILE_KEY)
+        .ok_or_else(|| ProviderError::bad_value("the account's credential is missing"))?;
+    let file = session_file(text).ok_or_else(|| {
+        ProviderError::new(Status::GUATIAO_ERR_GONE, "the login holds no access token")
+    })?;
+    let ends = serde_json::from_str::<Value>(&file)
+        .ok()
+        .and_then(|file| jwt_expiry(file["tokens"]["access_token"].as_str()?));
+    let mut copy = SessionCopy::new(Credentials::from_iter([(FILE_KEY.to_string(), file)]));
+    copy.expires_at = ends;
+    Ok(copy)
+}
+
+/// The `auth.json` of a session: the members Codex needs to use the access token, and no other. `refresh_token` is
+/// there and empty, since Codex does not read a login without the member.
+fn session_file(text: &str) -> Option<String> {
+    let file = serde_json::from_str::<Value>(text).ok()?;
+    let login = file.get("tokens")?;
+    login
+        .get("access_token")?
+        .as_str()
+        .filter(|token| !token.is_empty())?;
+    let mut tokens = serde_json::Map::new();
+    for name in ["id_token", "access_token", "account_id"] {
+        if let Some(value) = login.get(name) {
+            tokens.insert(name.to_string(), value.clone());
+        }
+    }
+    tokens.insert("refresh_token".to_string(), json!(""));
+    let mut kept = serde_json::Map::new();
+    for name in ["auth_mode", "last_refresh"] {
+        if let Some(value) = file.get(name) {
+            kept.insert(name.to_string(), value.clone());
+        }
+    }
+    kept.insert("OPENAI_API_KEY".to_string(), Value::Null);
+    kept.insert("tokens".to_string(), Value::Object(tokens));
+    Some(Value::Object(kept).to_string())
 }
 
 /// How a key or token reaches Codex: by `codex login`, with the secret on its standard input.

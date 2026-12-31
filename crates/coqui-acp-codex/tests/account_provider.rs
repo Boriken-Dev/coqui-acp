@@ -10,6 +10,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -20,10 +21,15 @@ use coqui_acp_api::guatiao::{Map, Value};
 use coqui_acp_api::{
     AccountGrant, AccountKeeper, AccountLoss, AccountModelsQuery, AccountProvider, AccountRef,
     AccountRenewal, AccountUsageQuery, Credentials, HARNESS_LOGIN, LoginAnswer, LoginForm,
-    LoginPrompter, LoginRequest, OpenUrl, ProcessSpawner, RenewRequest, WatchRequest,
+    LoginPrompter, LoginRequest, OpenUrl, ProcessSpawner, RenewRequest, SessionCopyRequest,
+    TakesRenewed, WatchRequest,
 };
-use coqui_acp_codex::{AccountSettings, CodexAccounts};
+use coqui_acp_codex::harness::event::{Content, Event};
+use coqui_acp_codex::{
+    AccountSettings, CodexAccounts, CodexLaunch, CodexSession, CodexSettings, PlainSpawn, accounts,
+};
 use coqui_acp_harness::LocalSpawner;
+use coqui_acp_harness::account::{Accounts, Files};
 
 const CANARY: &str = "sk-canary-7f3a91c04b";
 
@@ -1274,4 +1280,148 @@ fn a_codex_list_with_no_model_is_a_failed_listing_that_says_why() {
     assert_eq!(paged.models.len(), 1, "{paged:?}");
     assert_eq!(paged.models[0].id, "one");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A JWT that ends in 2100, its payload `{"exp":4102444800}`; nothing signs it.
+const ENDS_IN_2100: &str = "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.sig";
+
+/// A kept ChatGPT login as `codex login` writes it. Every member that must not reach a session holds the canary.
+fn kept_login(access: &str) -> String {
+    format!(
+        r#"{{"auth_mode":"chatgpt","OPENAI_API_KEY":"{CANARY}","tokens":{{"id_token":"stand-in-id","access_token":"{access}","refresh_token":"{CANARY}","account_id":"stand-in-account","other":"{CANARY}"}},"last_refresh":"2026-12-01T00:00:00Z","another":"{CANARY}"}}"#
+    )
+}
+
+fn login_grant(text: &str) -> AccountGrant {
+    AccountGrant::new("acct", "codex-chatgpt")
+        .credentials(credentials_of(&[("auth_file", text)]))
+        .state_dir("kept")
+}
+
+#[test]
+fn a_session_copy_of_a_chatgpt_login_has_an_empty_refresh_token_and_no_other_secret() {
+    let copy = provider()
+        .session_copy(SessionCopyRequest::new(login_grant(&kept_login(
+            ENDS_IN_2100,
+        ))))
+        .expect("copied");
+    let credentials = copy.credentials.expose();
+    assert_eq!(credentials.keys().collect::<Vec<_>>(), ["auth_file"]);
+    let file: serde_json::Value =
+        serde_json::from_str(credentials.get("auth_file").expect("the file")).expect("JSON");
+    assert_eq!(
+        file,
+        serde_json::json!({
+            "auth_mode": "chatgpt",
+            "OPENAI_API_KEY": null,
+            "tokens": {
+                "id_token": "stand-in-id",
+                "access_token": ENDS_IN_2100,
+                "refresh_token": "",
+                "account_id": "stand-in-account",
+            },
+            "last_refresh": "2026-12-01T00:00:00Z",
+        })
+    );
+    assert!(
+        copy.expires_at
+            .is_some_and(|at| at.starts_with("2100-01-01T00:00:00"))
+    );
+}
+
+#[test]
+fn a_kind_not_run_and_a_login_with_no_access_token_have_no_session_copy() {
+    let refused = |grant: AccountGrant| {
+        let error = provider()
+            .session_copy(SessionCopyRequest::new(grant))
+            .expect_err("refused");
+        assert!(!error.message().contains(CANARY), "{}", error.message());
+        error.status
+    };
+    let token = AccountGrant::new("acct", "codex-access-token")
+        .credentials(credentials_of(&[("access_token", CANARY)]));
+    assert_eq!(refused(token), Status::GUATIAO_ERR_UNSUPPORTED);
+    for kind in ["codex-api-key", "harness-login"] {
+        let grant = AccountGrant::new("acct", kind);
+        assert_eq!(refused(grant), Status::GUATIAO_ERR_BAD_VALUE, "{kind}");
+    }
+    let empty = AccountGrant::new("acct", "codex-chatgpt");
+    assert_eq!(refused(empty), Status::GUATIAO_ERR_BAD_VALUE);
+    assert_eq!(
+        refused(login_grant(&kept_login(""))),
+        Status::GUATIAO_ERR_GONE
+    );
+}
+
+/// The copy crosses the library's boundary, a start on it places the copy and nothing else, and the stand-in answers.
+#[test]
+fn codex_runs_on_a_session_copy_made_by_the_loaded_library() {
+    let mut registry = Registry::new("coqui-acp-codex-tests", "1.0");
+    registry.load_file(&library()).expect("the library loads");
+    let offered = registry
+        .offer::<dyn AccountProvider>("codex_accounts")
+        .expect("the library offers it")
+        .expect("its table is this crate's kind")
+        .instantiate(&Value::from(Map::new()))
+        .expect("the settings fit");
+    let copy = offered
+        .session_copy(SessionCopyRequest::new(login_grant(&kept_login(
+            ENDS_IN_2100,
+        ))))
+        .expect("copied");
+
+    let dir = scratch("session-copy");
+    let grant = AccountGrant::new("acct", "codex-chatgpt")
+        .credentials(copy.credentials.expose().clone())
+        .state_dir(dir.to_string_lossy());
+    let files = Files::new(Arc::new(spawner(&dir)));
+    let mut launch = CodexLaunch::new(&dir);
+    launch.executable = fake().into();
+    let hold = accounts::apply(&grant, &mut launch, &files)
+        .expect("applied")
+        .hold(&Arc::new(Accounts::new()), &files)
+        .expect("placed")
+        .expect("a login is held");
+    let placed = std::fs::read_to_string(dir.join("auth.json")).expect("the copy");
+    assert!(!placed.contains(CANARY), "no renewal token in the session");
+
+    let (sender, events) = mpsc::channel();
+    let session = CodexSession::start(&launch, &PlainSpawn, CodexSettings::new(), move |event| {
+        sender.send(event).is_ok()
+    })
+    .expect("started");
+    session
+        .prompt(&[Content::Text("on a copy".into())])
+        .expect("sent");
+    let mut said = String::new();
+    loop {
+        match events
+            .recv_timeout(Duration::from_secs(20))
+            .expect("the turn did not end")
+        {
+            Event::MessageChunk { text, .. } => said.push_str(&text),
+            Event::TurnEnd(_) => break,
+            _ => {}
+        }
+    }
+    assert!(said.contains("on a copy"), "{said}");
+    session.close();
+    hold.finish();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_kinds_say_how_codex_takes_a_renewed_token() {
+    let offer = accounts::offer();
+    let takes = |kind: &str| offer.kind(kind).expect("listed").takes_renewed;
+    assert_eq!(takes("codex-chatgpt"), Some(TakesRenewed::ReadsFile));
+    assert_eq!(takes("codex-access-token"), None);
+    assert_eq!(
+        accounts::catalog()
+            .kind("codex-chatgpt")
+            .expect("listed")
+            .takes_renewed,
+        Some(TakesRenewed::ReadsFile),
+        "the harness says the same"
+    );
 }
