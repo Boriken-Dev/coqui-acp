@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Both Dart chat packages use Caney at `6287f21d`, so chat apps share the 2026-12-31 Cabuya link revision. Update both ends of a link together.
 - `coqui-acp-harness`: the `sign_in` method of `antigravity_accounts` is `remote`: its page shows a code to paste, so any browser will do.
 - The Dart chat packages use Caney at `fa83317d`. Import `package:caney_core/diff.dart` for `compareTexts`, `readDiff` and diff
   line types, and `package:caney/diff.dart` for `DiffView.inline`. These replace the chat UI's `diffLines`, `patchLines`, `withContext`,

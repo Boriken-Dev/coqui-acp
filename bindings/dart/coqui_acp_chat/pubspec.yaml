@@ -11,7 +11,7 @@ dependencies:
   caney_core:
     git:
       url: https://github.com/Boriken-Dev/caney.git
-      ref: fa83317d5ab3965f885d0189635275f26fd8e623
+      ref: 6287f21dad14b54fbc913a91d9e632575b04a07b
       path: packages/caney_core
   coqui_acp:
     path: ../coqui_acp
