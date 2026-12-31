@@ -279,6 +279,7 @@ pub static STDIO: StdioDef = StdioDef {
     // `opencode acp` has no launch option for a model; it advertises a `model` option in its `session/new` answer.
     model: Some(crate::stdio::ModelSelection::AfterNew),
     limit_notice: None,
+    reads: None,
     accounts_description: "Makes an OpenCode account from a provider's key, watches the sign-in OpenCode keeps in `auth.json`, and says its accounts report no plan usage.",
     logins,
     sign_in: Some(sign_in),

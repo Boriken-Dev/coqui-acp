@@ -2,11 +2,14 @@
 //!
 //! It makes the accounts [`accounts`](super::accounts) lists for the harness: it signs a person in with the harness's own
 //! command, renews a login with no model turn where the harness can, and watches a login's file for a change nobody told
-//! the host of. It runs no agent: the harness ([`StdioProvider`](super::StdioProvider)) applies an account the host hands
-//! it.
+//! the host of. It asks the harness's agent for an account's usage and models where the agent answers them outside a
+//! session ([`AccountReads`]), and runs no agent otherwise: the harness ([`StdioProvider`](super::StdioProvider)) applies
+//! an account the host hands it.
 
+use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use core::time::Duration;
+use std::sync::{Mutex, PoisonError};
 
 use coqui_acp_api::guatiao::library::{Object, ProviderError};
 use coqui_acp_api::guatiao::{FromValue, Schema, Status, ToValue};
@@ -14,11 +17,11 @@ use coqui_acp_api::{
     AccountKeeper, AccountModelsQuery, AccountOffer, AccountProvider, AccountProviderInfo,
     AccountRef, AccountUsage, AccountUsageQuery, AccountWatch, LoginOutcome, LoginPrompter,
     LoginRequest, ModelListing, ProcessSpawner, RenewReport, RenewRequest, SignedInCheck,
-    SignedInQuery, WatchRequest,
+    SignedInQuery, Source, UnknownKind, WatchRequest,
 };
 
-use super::StdioDef;
-use super::accounts::Keeping;
+use super::accounts::{Asked, Keeping, Question};
+use super::{AccountReads, StdioDef};
 use crate::account::DEFAULT_POLL_MS;
 
 /// How a stdio harness's account provider is configured.
@@ -32,7 +35,7 @@ pub struct StdioAccountSettings {
     /// begins and ends, and when a call is made on the account.
     #[map(default = 30_000)]
     pub renew_poll_ms: u64,
-    /// The longest, in milliseconds, a command of the harness's own (a renewal) may run; 0 ends it at once.
+    /// The longest, in milliseconds, a command of the harness's own (a renewal, a question to its agent) may run; 0 ends it at once.
     #[map(default = 60_000)]
     pub command_timeout_ms: u64,
     /// The longest, in milliseconds, a look at where the harness keeps its login (its keyring, for one that uses it) may take
@@ -69,6 +72,8 @@ pub struct StdioAccounts {
     def: &'static StdioDef,
     settings: StdioAccountSettings,
     keeping: Keeping,
+    /// Each account's last usage without its times, and that report's revision.
+    reports: Mutex<BTreeMap<String, (AccountUsage, u64)>>,
 }
 
 impl StdioAccounts {
@@ -80,7 +85,44 @@ impl StdioAccounts {
             def,
             settings,
             keeping,
+            reports: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    fn question<'a>(
+        &self,
+        program: &'a str,
+        reads: &'static AccountReads,
+        method: &'static str,
+    ) -> Question<'a> {
+        Question {
+            program,
+            args: reads.args,
+            method,
+            limit: Duration::from_millis(self.settings.command_timeout_ms),
+        }
+    }
+
+    /// `usage` with its revision: one more than the account's last report when anything but the times differs.
+    fn revised(&self, mut usage: AccountUsage) -> AccountUsage {
+        let Some(id) = usage.account.clone() else {
+            return usage;
+        };
+        usage.revision = 0;
+        let mut seen = usage.clone();
+        seen.observed_at = 0;
+        for bucket in &mut seen.buckets {
+            bucket.observed_at = 0;
+        }
+        let mut reports = self.reports.lock().unwrap_or_else(PoisonError::into_inner);
+        let revision = match reports.get(&id) {
+            Some((last, revision)) if *last == seen => *revision,
+            Some((_, revision)) => revision + 1,
+            None => 1,
+        };
+        reports.insert(id, (seen, revision));
+        usage.revision = revision;
+        usage
     }
 
     fn program_name(&self) -> String {
@@ -102,7 +144,11 @@ impl AccountProvider for StdioAccounts {
     }
 
     fn offers(&self) -> Result<AccountOffer, ProviderError> {
-        Ok(self.keeping.offer((self.def.logins)()))
+        let mut offer = self.keeping.offer((self.def.logins)());
+        if let Some(reads) = self.def.reads {
+            offer.usage = reads.usage_kinds.iter().map(ToString::to_string).collect();
+        }
+        Ok(offer)
     }
 
     fn provides(&self, account: AccountRef) -> Result<Vec<String>, ProviderError> {
@@ -157,9 +203,41 @@ impl AccountProvider for StdioAccounts {
         spawner: Object<dyn ProcessSpawner>,
         keeper: Object<dyn AccountKeeper>,
     ) -> Result<AccountUsage, ProviderError> {
-        drop((spawner, keeper));
-        self.keeping
-            .usage(&query, "this harness reports no usage outside a turn")
+        let Some(reads) = self.def.reads else {
+            return self
+                .keeping
+                .usage(&query, "this harness reports no usage outside a turn");
+        };
+        if !reads.usage_kinds.contains(&query.account.kind.as_str()) {
+            return self.keeping.usage(&query, reads.usage_unsupported);
+        }
+        let failed = |why: &str| ProviderError::new(Status::GUATIAO_ERR_INTERNAL, why);
+        let program = self.program_name();
+        let question = self.question(&program, reads, reads.usage_method);
+        let environment = query.environment.expose();
+        let answer =
+            match self
+                .keeping
+                .ask(&query.account, environment, spawner, keeper, question)?
+            {
+                Asked::Answer(answer) => answer,
+                Asked::Refused(why) => {
+                    return Err(failed(&alloc::format!("the agent reports no usage: {why}")));
+                }
+                Asked::NotInstalled => return Err(failed("the program is not installed")),
+                Asked::Failed(why) => return Err(failed(why)),
+            };
+        let mut usage = AccountUsage::new();
+        usage.sources = alloc::vec![Source::Reported];
+        usage.account = Some(query.account.id.clone());
+        usage.buckets = (reads.usage)(&answer, crate::acp::now());
+        usage.observed_at = usage
+            .buckets
+            .iter()
+            .map(|bucket| bucket.observed_at)
+            .max()
+            .unwrap_or(0);
+        Ok(self.revised(usage))
     }
 
     fn models(
@@ -168,11 +246,29 @@ impl AccountProvider for StdioAccounts {
         spawner: Object<dyn ProcessSpawner>,
         keeper: Object<dyn AccountKeeper>,
     ) -> Result<ModelListing, ProviderError> {
-        drop((spawner, keeper));
-        self.keeping.models(
-            &query,
-            "the agent lists its models in its session, not before it",
-        )
+        let Some(reads) = self.def.reads else {
+            return self.keeping.models(
+                &query,
+                "the agent lists its models in its session, not before it",
+            );
+        };
+        let program = self.program_name();
+        let question = self.question(&program, reads, reads.models_method);
+        let environment = query.environment.expose();
+        let asked = self
+            .keeping
+            .ask(&query.account, environment, spawner, keeper, question)?;
+        Ok(match asked {
+            Asked::Answer(answer) => (reads.models)(&answer),
+            Asked::Refused(why) => ModelListing::unavailable(
+                UnknownKind::Failed,
+                alloc::format!("the agent lists no models: {why}"),
+            ),
+            Asked::NotInstalled => {
+                ModelListing::unavailable(UnknownKind::NotInstalled, "the program is not installed")
+            }
+            Asked::Failed(why) => ModelListing::unavailable(UnknownKind::Failed, why),
+        })
     }
 
     fn signed_in(&self, query: SignedInQuery) -> Result<SignedInCheck, ProviderError> {

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `coqui-acp-harness`: a Grok account reports its plan's usage and lists its models without a session, asked of `grok agent stdio`. `StdioDef` has a new field, `reads` (`AccountReads`), which a harness defined
+  outside the crate sets to `None`.
 - `coqui-acp-api`: `AccountProvider::session_copy(SessionCopyRequest) -> SessionCopy` makes a session's copy of a kept login, one that works until its access token ends and cannot renew it, so sessions can share a login without losing it to two renewals. A provider that writes no body answers "not for this kind". `AccountKindInfo::takes_renewed` (`reads_file`, `request`, `next_start`) says how a running harness takes a renewed credential. The `account_provider` kind's hash changed: a provider is built again.
 - `coqui-acp-claude`: session copies of a `claude-login` (the file without its renewal token) and a `claude-oauth-token`, run on Claude Code 2.1.358.
 - `coqui-acp-codex`: a session copy of a `codex-chatgpt` login (`auth.json` with an empty `refresh_token`), run on Codex 0.166.0.
@@ -32,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `coqui-acp-api`: `rfc3339_seconds` is at the crate's root, without the `reader` feature, and no longer in `reader`.
 - The account providers are called Claude Code, Codex, Anthropic API key, OpenAI API key, LiteLLM, Open WebUI and
   Another gateway (their ids are the same).
 - The ways to sign in are described without command names.

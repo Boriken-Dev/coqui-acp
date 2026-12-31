@@ -18,9 +18,11 @@ use coqui_acp_api::guatiao::schema::{FieldBuilder, KindBuilder, SchemaBuilder};
 
 use crate::provider::schema;
 
+mod asking;
 mod keeping;
 
-pub use keeping::Keeping;
+pub use asking::Asked;
+pub use keeping::{Keeping, Question};
 
 /// The longest text a setting or a credential may be.
 const MAX_TEXT: usize = 1 << 20;

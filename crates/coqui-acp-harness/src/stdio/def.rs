@@ -7,9 +7,12 @@ use core::time::Duration;
 
 use coqui_acp_api::guatiao::library::{Object, ProviderError};
 use coqui_acp_api::{
-    Environment, ExportPage, ImportReport, LimitHit, LoginMethodInfo, LoginOutcome, LoginPrompter,
-    LoginRequest, ProcessSpawner, SessionExport, SessionImport, SignedInCheck,
+    Bucket, Environment, ExportPage, ImportReport, LimitHit, LoginMethodInfo, LoginOutcome,
+    LoginPrompter, LoginRequest, ModelListing, ProcessSpawner, SessionExport, SessionImport,
+    SignedInCheck,
 };
+
+use serde_json::Value;
 
 use super::StdioProvider;
 use super::accounts::HarnessDef;
@@ -78,6 +81,26 @@ pub fn no_logins() -> Vec<LoginMethodInfo> {
 /// Reads a turn's last message as an allowance used up, for a harness that ends such a turn normally.
 pub type LimitNotice = fn(&str) -> Option<LimitHit>;
 
+/// What a harness's agent answers of an account outside a session: it is started, `initialize`d, asked one method and
+/// ended.
+#[derive(Debug)]
+pub struct AccountReads {
+    /// The arguments that start the agent.
+    pub args: &'static [&'static str],
+    /// The kinds whose accounts it reports plan usage for.
+    pub usage_kinds: &'static [&'static str],
+    /// Why an account of another kind has none.
+    pub usage_unsupported: &'static str,
+    /// The method that answers the plan's usage.
+    pub usage_method: &'static str,
+    /// Its result, read at a time in Unix seconds, as the allowances.
+    pub usage: fn(&Value, i64) -> Vec<Bucket>,
+    /// The method that answers the models.
+    pub models_method: &'static str,
+    /// Its result as the listing.
+    pub models: fn(&Value) -> ModelListing,
+}
+
 /// A harness the stdio provider runs: how it takes an account ([`HarnessDef`]) and what its account provider and its
 /// sessions do beyond that.
 #[derive(Debug)]
@@ -97,6 +120,9 @@ pub struct StdioDef {
     /// Its notice of a used-up allowance, when it says one only in words. A turn whose last message is the notice is
     /// answered as refused by the limit; `None` passes every answer as it is.
     pub limit_notice: Option<LimitNotice>,
+    /// What its agent answers of an account outside a session; `None` reports no usage and lists no models before a
+    /// session.
+    pub reads: Option<&'static AccountReads>,
     /// How it spells the id of a session imported into its store, when it keeps one.
     pub session_ids: Option<SessionIds>,
     /// Writes a session into its store, when it takes one.

@@ -1,4 +1,4 @@
-//! Grok (`grok agent stdio`), measured on 1.0.77; the words of its sign-ins read again in 1.0.92.
+//! Grok (`grok agent stdio`), measured on 1.0.77; the words of its sign-ins and the questions of [`reads`] read in 1.0.92.
 //!
 //! `GROK_HOME` places `auth.json`, the sessions and the logs. A sign-in file that the harness cannot refresh is deleted
 //! by it with exit code 0, which the watcher reports as a loss. What is not listed is not measured: the keys inside
@@ -32,6 +32,8 @@ use crate::stdio::accounts::{
 };
 use crate::stdio::login::{self, Ctx};
 use crate::stdio::{ModelFlag, ModelSelection, StdioAccountSettings, StdioDef, StdioSettings};
+
+mod reads;
 
 /// The kind of a login made by `grok login`, kept in `auth.json`.
 pub const LOGIN: &str = "grok-login";
@@ -306,7 +308,8 @@ pub static STDIO: StdioDef = StdioDef {
     // `grok agent -m MODEL stdio`: the option belongs to `agent`, which `stdio` follows.
     model: Some(ModelSelection::Flag(ModelFlag { at: 1, flag: "-m" })),
     limit_notice: None,
-    accounts_description: "Signs in to Grok, renews and watches its logins, and says its accounts report no plan usage.",
+    reads: Some(&reads::READS),
+    accounts_description: "Signs in to Grok, renews and watches its logins, and reads a plan's usage and an account's models.",
     logins,
     sign_in: Some(sign_in),
     session_ids: None,

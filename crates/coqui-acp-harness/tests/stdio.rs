@@ -700,6 +700,63 @@ fn a_renewal_that_changes_whose_login_it_is_is_refused() {
     }
 }
 
+/// A grant of a Grok login, and the variables that have the stand-in answer Grok's recorded answers.
+fn recorded_grok(dir: &Path, kind: &str) -> (AccountGrant, Environment) {
+    let login = r#"{"account_id":"mine","n":1}"#;
+    let secret = if kind == "grok-login" {
+        ("auth_json", login)
+    } else {
+        ("api_key", CANARY)
+    };
+    let grant = AccountGrant::new("an-account", kind)
+        .credentials(Credentials::from_iter([secret]))
+        .state_dir(dir.to_str().expect("text"));
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/grok-1.0.92");
+    let recorded = |name: &str| fixtures.join(name).to_str().expect("text").to_owned();
+    let environment = Environment::from_iter([
+        ("COQUI_ACP_FAKE_BILLING", recorded("billing.json")),
+        ("COQUI_ACP_FAKE_MODELS_LIST", recorded("models.json")),
+    ]);
+    (grant, environment)
+}
+
+#[test]
+fn a_grok_logins_usage_is_read_from_its_agent() {
+    let dir = scratch("grok-usage");
+    let (grant, environment) = recorded_grok(&dir, "grok-login");
+    let keeper = Recording(Arc::default());
+    let answer = accounts_of(&grok::STDIO)
+        .usage(
+            coqui_acp_api::AccountUsageQuery::new(grant).environment(environment),
+            LocalSpawner::new().files(&dir).into_object(),
+            keeper.into_object(),
+        )
+        .expect("the usage is read");
+    let report = answer;
+    assert!(report.supported, "{report:?}");
+    let ids: Vec<&str> = report.buckets.iter().map(|b| b.id.as_str()).collect();
+    assert_eq!(ids, ["weekly", "on_demand", "prepaid"], "{report:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_grok_accounts_models_are_listed_by_its_agent() {
+    for kind in ["grok-login", "xai-api-key"] {
+        let dir = scratch(&format!("grok-models-{kind}"));
+        let (grant, environment) = recorded_grok(&dir, kind);
+        let listing = accounts_of(&grok::STDIO)
+            .models(
+                coqui_acp_api::AccountModelsQuery::new(grant).environment(environment),
+                LocalSpawner::new().files(&dir).into_object(),
+                Recording(Arc::default()).into_object(),
+            )
+            .expect("the models are listed");
+        let ids: Vec<&str> = listing.models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["grok-4.6", "grok-4.5"], "{kind}: {listing:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 struct Recording(std::sync::Arc<std::sync::Mutex<(usize, usize)>>);
 
 impl AccountKeeper for Recording {

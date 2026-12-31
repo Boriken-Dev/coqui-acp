@@ -25,6 +25,8 @@
 //! `COQUI_ACP_FAKE_MODEL_STATE` selects `models`, `config`, `grouped`, or `both` for the session's model advertisement;
 //! `COQUI_ACP_FAKE_NEW_ANSWER` names a JSON file whose object `session/new` answers, with a fresh `sessionId`, and with it
 //! `session/set_model` accepts any id and `session/set_config_option` sets any option of the answer, adding an `effort` option;
+//! `COQUI_ACP_FAKE_BILLING` and `COQUI_ACP_FAKE_MODELS_LIST` name JSON files that `_x.ai/billing` and `_x.ai/models/list`
+//! answer, in place of an account without billing and one model;
 //! `COQUI_ACP_FAKE_MODEL_LOG` records each model selection request before it is answered.
 
 #![allow(
@@ -55,6 +57,17 @@ const ENDPOINT_VARIABLES: [&str; 6] = [
     "ANTHROPIC_BASE_URL",
     "OPENAI_BASE_URL",
 ];
+
+/// The JSON of the file that `variable` names, or `otherwise`, wrapped as Grok wraps an extension method's answer.
+fn extension_answer(variable: &str, otherwise: fn() -> Value) -> Value {
+    match std::env::var_os(variable) {
+        Some(path) => {
+            let text = std::fs::read_to_string(path).expect("recorded answer");
+            serde_json::from_str(&text).expect("recorded answer is JSON")
+        }
+        None => json!({"result": otherwise()}),
+    }
+}
 
 fn emit(value: &Value) {
     let mut out = std::io::stdout().lock();
@@ -659,6 +672,14 @@ fn agent() -> ! {
                 },
                 "authMethods": [],
             })),
+            "_x.ai/billing" => reply(extension_answer(
+                "COQUI_ACP_FAKE_BILLING",
+                || json!({"config": null}),
+            )),
+            "_x.ai/models/list" => reply(extension_answer(
+                "COQUI_ACP_FAKE_MODELS_LIST",
+                || json!({"currentModelId": "standin-1", "availableModels": [{"modelId": "standin-1", "name": "Stand-in 1"}]}),
+            )),
             "session/list" => {
                 let wanted = params["cwd"].as_str();
                 let sessions: Vec<Value> = fixtures()

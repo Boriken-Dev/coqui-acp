@@ -44,8 +44,8 @@ mod said;
 
 pub use account_provider::{StdioAccountSettings, StdioAccounts};
 pub use def::{
-    ExportSession, ImportSession, LimitNotice, LoginCheck, ModelFlag, ModelSelection, SessionIds,
-    SignIn, StdioDef, no_logins,
+    AccountReads, ExportSession, ImportSession, LimitNotice, LoginCheck, ModelFlag, ModelSelection,
+    SessionIds, SignIn, StdioDef, no_logins,
 };
 
 use accounts::{Applied, HarnessDef};
