@@ -61,6 +61,8 @@ pub fn id(&self) -> Option<String>                       // the last one Claude 
 pub fn version(&self) -> Option<String>
 pub fn models(&self) -> Option<Vec<Model>>               // None: it listed none at all, not an empty list; and None when nobody is signed in (its built-in picker is no account's models)
 pub fn prompt(&self, content: &[Content]) -> Result<(), Error>      // a `user` line with a new `uuid`; its `TurnEnd` is the result that answers it, not one of a turn Claude Code began by itself
+pub fn can_steer(&self) -> bool
+pub fn steer(&self, id: &str, content: Vec<Content>) -> Result<(), Error>
 pub fn interrupt(&self) -> Result<(), Error>                          // `cancel_async_message` for a prompt not started yet (it would run after the stop), then `interrupt`
 pub fn set_model(&self, model: &str) -> Result<(), Error>
 pub fn set_effort(&self, effort: Option<&str>) -> Result<(), Error>      // None: Claude Code's own
@@ -143,7 +145,16 @@ pub fn version(&self) -> Option<&str>;  pub fn session(&self) -> Option<&str>
 | `control_request` `can_use_tool` | `Permission`; one with an `agent_id` that a subagent's `task_*` lines named is that child's (`child`: the `Agent` call's id), any other is the session's own. Any other subtype is answered with an error at once |
 | `control_response` | kept for `answers`, never an event |
 
-Whose turn a `result` ends: after `prompting_as`, and where `init` lists `msg_lifecycle_v1`, it is a prompt's when `user_message_uuids` (or `user_message_uuid`) names it, or when it names none, the prompt had `started` and `origin.kind` is not `task-notification`. Any other result is the turn Claude Code began by itself, and with no prompt open its end is `OwnTurnEnd` (a background task reported, at a resume before the prompt is read): its words, usage and denials are passed on, the turn goes on, and what an `interrupting` or a rejected limit left is kept for the prompt's own result. Without `prompting_as` or without the capability every result ends the turn.
+Where `init` lists `msg_lifecycle_v1`, a `result` ends a named prompt only when
+`user_message_uuids` (or `user_message_uuid`) names it. Other results still report the program's own
+words, usage and denials. Without named prompts or message lifecycle support, every result ends the turn.
+
+`steer` uses default priority with a fresh Claude UUID and the same blocks as `prompt`. It requires
+`msg_lifecycle_v1`. The message's `started` reports `Now` before the result of the turn it was sent to,
+or `AfterTurn` afterward. The latter follows the program's own turn through its result, even when a
+client has sent another prompt. Stop sends `cancel_async_message` for each unstarted message before
+interrupting. Cancellation and exit before delivery report `NotTaken`. Replay and export preserve
+`queued_command` attachments and deduplicate a user line with the same `source_uuid`.
 
 `TurnEnd`: a usage limit (`rate_limit_event` `rejected`, or an error result naming `usage limit`, `limit reached`, `hit your limit`, or with `api_error_status` 429; a reset after a trailing `|`, in seconds or milliseconds; the bucket `five_hour` or `seven_day` from the text, source `inferred`; a hit a rejected event backs, in the same turn or alone, is `reported`, and that event's bucket and reset win over the text's; `retry_after` is never set, Claude Code gives none) is `Limited` with a `LimitHit`; an error result after `interrupting`, or with a `terminal_reason` starting `aborted`, is `Stopped(Cancelled)`; `error_max_turns` is `Stopped(MaxTurnRequests)`; another error is `Failed` with its `result` or `errors`; otherwise `Stopped` by `stop_reason` (`max_tokens`, `refusal`, else `EndTurn`).
 

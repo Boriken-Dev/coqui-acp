@@ -551,6 +551,18 @@ impl Conversation for ClaudeConversation {
         self.session.prompt(&content).map_err(HarnessError::from)
     }
 
+    fn can_steer(&self) -> bool {
+        self.session.can_steer()
+    }
+
+    fn steer(
+        &self,
+        id: &str,
+        content: Vec<coqui_acp_harness::event::Content>,
+    ) -> Result<(), HarnessError> {
+        self.session.steer(id, content).map_err(HarnessError::from)
+    }
+
     fn interrupt(&self) -> Result<(), HarnessError> {
         self.session.interrupt().map_err(HarnessError::from)
     }

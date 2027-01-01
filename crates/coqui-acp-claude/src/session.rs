@@ -9,7 +9,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use core::time::Duration;
 use std::io::{self, Write};
 use std::sync::mpsc;
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 
 use coqui_acp_harness::event::{Content, Event, Severity, TurnEnd, context_block};
@@ -250,6 +250,7 @@ pub struct ClaudeSession {
     writer: Writer,
     process: Arc<dyn Process>,
     parser: Arc<Mutex<Parser>>,
+    delivery_changed: Arc<Condvar>,
     waiting: Waiting,
     ended: Arc<OnceLock<String>>,
     requests: AtomicU64,
@@ -377,6 +378,7 @@ impl ClaudeSession {
             }));
         }
         let parser = Arc::new(Mutex::new(reading_parser));
+        let delivery_changed = Arc::new(Condvar::new());
         let tail = Arc::new(Mutex::new(Tail::new(
             settings.tail_lines,
             settings.tail_line_bytes,
@@ -406,6 +408,8 @@ impl ClaudeSession {
         {
             let reading = Arc::clone(&parser);
             let ending = Arc::clone(&parser);
+            let changed = Arc::clone(&delivery_changed);
+            let ended_delivery = Arc::clone(&delivery_changed);
             let watching = Arc::clone(&modes);
             let waiting_for = hooks
                 .as_ref()
@@ -425,6 +429,7 @@ impl ClaudeSession {
                             let mut parser = locked(&reading);
                             (parser.line(value), parser.answers())
                         };
+                        changed.notify_all();
                         let mut events = events;
                         if let Some((state, wait)) = &waiting_for
                             && ends_in_error(value, &events)
@@ -474,11 +479,11 @@ impl ClaudeSession {
                         Step::new(told, answers)
                     },
                     move || {
-                        locked(&ending)
-                            .end_of_output()
-                            .map(Event::TurnEnd)
-                            .into_iter()
-                            .collect()
+                        let mut parser = locked(&ending);
+                        let mut events = parser.take_undelivered();
+                        events.extend(parser.end_of_output().map(Event::TurnEnd));
+                        ended_delivery.notify_all();
+                        events
                     },
                 )
                 .map_err(Error::Spawn)?;
@@ -489,6 +494,7 @@ impl ClaudeSession {
             writer,
             process,
             parser,
+            delivery_changed,
             waiting,
             ended,
             requests: AtomicU64::new(0),
@@ -623,19 +629,31 @@ impl ClaudeSession {
     /// [`Error::Refused`] for a resource Claude Code cannot read, [`Error::Harness`] when it could not be written.
     pub fn prompt(&self, content: &[Content]) -> Result<(), Error> {
         let blocks = user_blocks(content)?;
+        let mut parser = self
+            .delivery_changed
+            .wait_while(locked(&self.parser), |parser| {
+                parser.delivering_steers()
+                    && self.ended.get().is_none()
+                    && !self.closed.load(Ordering::SeqCst)
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(reason) = self.ended.get() {
+            return Err(Error::Harness(reason.clone()));
+        }
+        if self.closed.load(Ordering::SeqCst) {
+            return Err(Error::Harness("Claude Code is closed".into()));
+        }
         if let Some(hooks) = &self.hooks {
             hooks.state.begin_turn();
         }
         // Named, so the `result` that answers it is known from one of a turn Claude Code began by itself.
         let uuid = uuid::Uuid::new_v4().to_string();
-        locked(&self.parser).prompting_as(&uuid);
-        (self.writer)(
-            &json!({"type": "user", "uuid": uuid, "message": {"role": "user", "content": blocks}}),
-        )
-        .map_err(|error| {
-            locked(&self.parser).unwritten(&uuid);
+        parser.prompting_as(&uuid);
+        (self.writer)(&parse::user_line(&uuid, blocks)).map_err(|error| {
+            parser.unwritten(&uuid);
             Error::Harness(format!("Claude Code could not be written to: {error}"))
         })?;
+        drop(parser);
         if !self.titled.swap(true, Ordering::SeqCst)
             && let Some(title) = content.iter().find_map(|block| match block {
                 Content::Text(text) => text.lines().find(|line| !line.trim().is_empty()),
@@ -649,21 +667,39 @@ impl ClaudeSession {
         Ok(())
     }
 
+    /// Whether Claude Code advertised message lifecycle events for this session.
+    #[must_use]
+    pub fn can_steer(&self) -> bool {
+        locked(&self.parser).can_steer()
+    }
+
+    /// Writes to the running turn at Claude Code's default priority. Delivery is reported by
+    /// [`Event::Steered`].
+    ///
+    /// # Errors
+    ///
+    /// The session cannot steer, has no running turn, or could not write this content.
+    pub fn steer(&self, id: &str, content: Vec<Content>) -> Result<(), Error> {
+        let blocks = user_blocks(&content)?;
+        let mut parser = locked(&self.parser);
+        if self.closed.load(Ordering::SeqCst) || self.ended.get().is_some() {
+            return Err(Error::Harness("Claude Code is closed".into()));
+        }
+        parser.write_steer(uuid::Uuid::new_v4().to_string(), id, content, blocks)
+    }
+
     /// Interrupts the running turn with an `interrupt` control request, as the Agent SDK does; the turn then ends as
-    /// cancelled. A prompt Claude Code has not started yet is first taken back with `cancel_async_message`. Neither
+    /// cancelled. Messages Claude Code has not started are first taken back with `cancel_async_message`. Neither
     /// answer is awaited.
     ///
     /// # Errors
     ///
     /// [`Error::Harness`] when it could not be written.
     pub fn interrupt(&self) -> Result<(), Error> {
-        let unstarted = {
-            let mut parser = locked(&self.parser);
-            parser.interrupting();
-            parser.unstarted()
-        };
+        let mut parser = locked(&self.parser);
+        parser.interrupting();
         // Taken back first: Claude Code otherwise runs it once the interrupt has stopped what is before it.
-        for uuid in unstarted {
+        for uuid in parser.unstarted() {
             self.tell(json!({"subtype": "cancel_async_message", "message_uuid": uuid}))?;
         }
         self.tell(json!({"subtype": "interrupt"}))
@@ -750,6 +786,11 @@ impl ClaudeSession {
         if !self.closed.swap(true, Ordering::SeqCst) {
             let _ = self.process.kill();
             let _ = exit_text(self.process.as_ref(), self.settings.close_wait);
+            let events = locked(&self.parser).take_undelivered();
+            self.delivery_changed.notify_all();
+            for event in events {
+                (self.sink)(event);
+            }
         }
         for file in [&self.mcp_file, &self.prompt_file].into_iter().flatten() {
             let _ = std::fs::remove_file(&file.0);

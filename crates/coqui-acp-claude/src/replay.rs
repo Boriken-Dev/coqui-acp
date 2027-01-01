@@ -10,10 +10,24 @@ use std::path::{Path, PathBuf};
 
 use coqui_acp_harness::event::Event;
 use coqui_acp_harness::lines::{self, Line};
+use serde_json::Value;
 
 use crate::Error;
 use crate::launch::valid_session_id;
 use crate::parse::{Parser, ParserLimits, Writer};
+
+/// A queued user message that Claude Code took and stored as an attachment.
+pub(crate) fn queued_command(value: &Value) -> Option<(&str, &Value)> {
+    if value.get("type")?.as_str()? != "attachment"
+        || value.pointer("/attachment/type")?.as_str()? != "queued_command"
+    {
+        return None;
+    }
+    Some((
+        value.pointer("/attachment/source_uuid")?.as_str()?,
+        value.pointer("/attachment/prompt")?,
+    ))
+}
 
 /// Claude Code's configuration directory for an environment: `CLAUDE_CONFIG_DIR`, else `.claude` in the home
 /// directory (`USERPROFILE` on Windows, `HOME` elsewhere). `env` is what the launch sets, over this process's

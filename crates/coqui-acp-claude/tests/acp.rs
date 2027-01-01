@@ -141,6 +141,217 @@ fn v2_session(peer: &mut Peer, cwd: &std::path::Path, params: Value) -> String {
         .to_string()
 }
 
+fn steer_agent(scratch: &Scratch, transcript: &str, exit: bool) -> ClaudeAgent {
+    let mut output = String::new();
+    let mut steps = Vec::new();
+    let mut lines = 0;
+    for row in transcript.lines() {
+        let row: Value = serde_json::from_str(row).unwrap();
+        let line = &row["line"];
+        match row["way"].as_str().unwrap() {
+            "out" => {
+                output.push_str(&line.to_string());
+                output.push('\n');
+                lines += 1;
+            }
+            way if way.starts_with("in") => steps.push(json!({"after": lines, "input": line})),
+            _ => {}
+        }
+    }
+    let recording = scratch.0.join("steer");
+    std::fs::write(recording.with_extension("stdout"), output).unwrap();
+    std::fs::write(
+        recording.with_extension("steps.json"),
+        json!(steps).to_string(),
+    )
+    .unwrap();
+    let mut launch = ClaudeLaunch::new(&scratch.0);
+    launch.executable = replay_program().into();
+    launch
+        .env
+        .insert("COQUI_ACP_CLAUDE_REPLAY".into(), recording.into());
+    launch
+        .env
+        .insert("CLAUDE_CONFIG_DIR".into(), scratch.0.clone().into());
+    if exit {
+        launch.env.insert("COQUI_ACP_CLAUDE_END".into(), "1".into());
+    }
+    ClaudeAgent::new().defaults(launch)
+}
+
+fn open_steering_peer(peer: &mut Peer, scratch: &Scratch, version: u8) -> String {
+    use coqui_acp::steer::CAPABILITY;
+    let init = peer.request("initialize", json!({"protocolVersion": version}));
+    assert_eq!(init["result"]["protocolVersion"], version);
+    let opened = peer.request("session/new", json!({"cwd": scratch.0}));
+    assert!(opened["result"]["_meta"].get(CAPABILITY).is_none());
+    let session = opened["result"]["sessionId"].as_str().unwrap();
+    peer.send(
+        json!({"jsonrpc": "2.0", "id": "original", "method": "session/prompt",
+            "params": {"sessionId": session, "prompt": [{"type": "text", "text": "First"}]}}),
+    );
+    peer.until(0, |update| update["_meta"][CAPABILITY] == 1);
+    session.to_owned()
+}
+
+#[test]
+fn steer_acp_claude_both_versions() {
+    use coqui_acp::steer::METHOD;
+    for version in [1, 2] {
+        let scratch = Scratch::new("steer-acp");
+        let agent = steer_agent(
+            &scratch,
+            include_str!("fixtures/steer_after_turn.jsonl"),
+            false,
+        );
+        let mut peer = Peer::serve(agent, Settings::new());
+        let session = open_steering_peer(&mut peer, &scratch, version);
+        let params = json!({"sessionId": session, "id": "correction",
+            "prompt": [{"type": "text", "text": "Also BANANA"}]});
+        assert_eq!(peer.request(METHOD, params)["result"], json!({}));
+        peer.wait_for_steer();
+        // The follow-up's text is delivered too.
+        peer.until(0, |update| {
+            update["sessionUpdate"] == "agent_message_chunk"
+                && update["content"]["text"]
+                    .as_str()
+                    .is_some_and(|text| text.contains("BANANA"))
+        });
+        assert_eq!(
+            peer.steered,
+            [json!({"sessionId": session, "id": "correction", "outcome": "afterTurn"})]
+        );
+        assert_eq!(
+            peer.updates
+                .iter()
+                .filter(|update| update["sessionUpdate"] == "user_message_chunk"
+                    && update["content"]["text"] == "Also BANANA")
+                .count(),
+            1
+        );
+        let original: Vec<_> = peer
+            .replies
+            .iter()
+            .filter(|reply| reply["id"] == "original")
+            .collect();
+        assert_eq!(original.len(), 1);
+        if version == 1 {
+            assert_eq!(original[0]["result"]["stopReason"], "end_turn");
+        } else {
+            assert!(original[0]["result"]["messageId"].is_string());
+            peer.until(0, |update| {
+                update["sessionUpdate"] == "state_update" && update["state"] == "idle"
+            });
+        }
+        assert_eq!(
+            peer.request("session/close", json!({"sessionId": session}))["result"],
+            json!({})
+        );
+    }
+}
+
+#[test]
+fn steer_acp_claude_returns_queued_words_once_on_stop_exit_and_close() {
+    use coqui_acp::steer::METHOD;
+    for end in ["stop", "exit", "close"] {
+        let scratch = Scratch::new("steer-returned");
+        let recorded = if end == "stop" {
+            include_str!("fixtures/steer_cancelled.jsonl")
+        } else {
+            include_str!("fixtures/steer_program_gone.jsonl")
+        };
+        let mut peer = Peer::serve(
+            steer_agent(&scratch, recorded, end == "exit"),
+            Settings::new(),
+        );
+        let session = open_steering_peer(&mut peer, &scratch, 1);
+        let params = json!({"sessionId": session, "id": "correction",
+            "prompt": [{"type": "text", "text": "Please reconsider"}]});
+        assert_eq!(peer.request(METHOD, params)["result"], json!({}));
+        if end == "stop" {
+            peer.notify("session/cancel", json!({"sessionId": session}));
+        }
+        if end != "close" {
+            peer.wait_for_steer();
+        }
+        assert_eq!(
+            peer.request("session/close", json!({"sessionId": session}))["result"],
+            json!({})
+        );
+        assert_eq!(
+            peer.steered,
+            [json!({"sessionId": session, "id": "correction", "outcome": "notTaken"})],
+            "{end}"
+        );
+        assert!(
+            !peer
+                .updates
+                .iter()
+                .any(|update| update["sessionUpdate"] == "user_message_chunk")
+        );
+    }
+}
+
+#[test]
+fn steer_rust_client_follows_the_session_capability() {
+    use coqui_acp::sdk::schema::v1::{ContentBlock, TextContent};
+    use coqui_acp::steer::Outcome;
+    let scratch = Scratch::new("steer-client");
+    let agent = steer_agent(
+        &scratch,
+        include_str!("fixtures/steer_after_turn.jsonl"),
+        false,
+    );
+    let (agent_reads, client_writes) = std::io::pipe().unwrap();
+    let (client_reads, agent_writes) = std::io::pipe().unwrap();
+    let serving = std::thread::spawn(move || {
+        coqui_acp_claude::harness::serve(
+            Arc::new(agent),
+            Settings::new(),
+            agent_reads,
+            agent_writes,
+        )
+        .unwrap();
+    });
+    let (transport, _) =
+        coqui_acp::lines::over_io(client_reads, client_writes, 0, 1 << 20).unwrap();
+    let session = coqui_acp::Client::builder(scratch.0.to_string_lossy())
+        .connect(transport)
+        .unwrap();
+    assert!(!session.can_steer());
+    session.send("First").unwrap();
+    loop {
+        if matches!(
+            session
+                .next_event(Duration::from_secs(10))
+                .expect("no capability"),
+            ClientEvent::SteerAvailable
+        ) {
+            break;
+        }
+    }
+    assert!(session.can_steer());
+    session
+        .steer(
+            "one",
+            vec![ContentBlock::Text(TextContent::new("Also BANANA"))],
+        )
+        .unwrap();
+    loop {
+        if let ClientEvent::Steered(steered) = session
+            .next_event(Duration::from_secs(10))
+            .expect("no steer outcome")
+        {
+            assert_eq!(steered.id, "one");
+            assert_eq!(steered.outcome, Outcome::AfterTurn);
+            break;
+        }
+    }
+    session.close();
+    drop(session);
+    serving.join().unwrap();
+}
+
 fn v2_turn(peer: &mut Peer, session: &str, text: &str) -> Value {
     let from = peer.updates.len();
     let answer = peer.request(

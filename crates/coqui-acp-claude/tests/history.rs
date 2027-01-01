@@ -172,6 +172,54 @@ fn a_recorded_transcript_exports_as_a_history_with_its_tools_and_turns() {
 }
 
 #[test]
+fn steer_transcript_keeps_a_queued_command_once() {
+    use coqui_acp_claude::harness::event::{Content, Event};
+    let attachment = include_str!("fixtures/steer_merged.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .find(|row| row["way"] == "transcript")
+        .unwrap()["line"]
+        .clone();
+    let duplicate = json!({"type": "user", "uuid": attachment["attachment"]["source_uuid"],
+        "message": {"role": "user", "content": attachment["attachment"]["prompt"]}});
+    let first = json!({"type": "user", "message": {"role": "user", "content": "First"}});
+    let answer = json!({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "BANANA"}]}});
+    for middle in [
+        vec![&attachment],
+        vec![&attachment, &duplicate],
+        vec![&duplicate, &attachment],
+    ] {
+        let rows: Vec<_> = std::iter::once(&first)
+            .chain(middle)
+            .chain(std::iter::once(&answer))
+            .collect();
+        let text = rows
+            .iter()
+            .map(|line| line.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let doc = export(&text, ID).unwrap();
+        let words = doc
+            .lines
+            .iter()
+            .filter(|line| match &line.body {
+                Body::Update { update } => update["content"]["text"] == "Also reply BANANA.",
+                Body::Prompt { prompt } => prompt
+                    .iter()
+                    .any(|block| block["text"] == "Also reply BANANA."),
+                _ => false,
+            })
+            .count();
+        assert_eq!(words, 1);
+        let (mut parser, _) = support::parser_of();
+        let users = rows.into_iter().flat_map(|line| parser.history(line))
+            .filter(|event| matches!(event, Event::UserChunk {content: Content::Text(text), ..} if text == "Also reply BANANA."))
+            .count();
+        assert_eq!(users, 1);
+    }
+}
+
+#[test]
 fn a_recorded_session_goes_from_claude_to_claude_with_nothing_lost() {
     let original = fixture("turn.transcript.jsonl");
     let doc = export(&original, ID).unwrap();

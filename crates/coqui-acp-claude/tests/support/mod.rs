@@ -116,6 +116,8 @@ pub struct Peer {
     pub updates: Vec<Value>,
     /// Every `_coqui_acp/usage_update` seen, in order: its params.
     pub usage_updates: Vec<Value>,
+    pub steered: Vec<Value>,
+    pub replies: Vec<Value>,
     /// The answers to permission requests, in order: an option kind to choose, or `cancel`.
     pub answers: VecDeque<String>,
     /// Every permission request seen.
@@ -153,6 +155,8 @@ impl Peer {
             next: 0,
             updates: Vec::new(),
             usage_updates: Vec::new(),
+            steered: Vec::new(),
+            replies: Vec::new(),
             answers: VecDeque::new(),
             asked: Vec::new(),
         }
@@ -167,6 +171,10 @@ impl Peer {
 
     fn take(&mut self, message: Value) -> Option<Value> {
         match message.get("method").and_then(Value::as_str) {
+            Some("_coqui_acp/steered") => {
+                self.steered.push(message["params"].clone());
+                None
+            }
             Some("_coqui_acp/usage_update") => {
                 self.usage_updates.push(message["params"].clone());
                 None
@@ -213,10 +221,11 @@ impl Peer {
             let message = self
                 .next_message(until)
                 .unwrap_or_else(|| panic!("no answer to {method}"));
-            if let Some(message) = self.take(message)
-                && message["id"] == id
-            {
-                return message;
+            if let Some(message) = self.take(message) {
+                if message["id"] == id {
+                    return message;
+                }
+                self.replies.push(message);
             }
         }
     }
@@ -236,9 +245,21 @@ impl Peer {
         }
         loop {
             let message = self.next_message(until).expect("the update did not come");
-            self.take(message);
+            if let Some(reply) = self.take(message) {
+                self.replies.push(reply);
+            }
             if let Some(found) = self.updates.last().filter(|update| done(update)) {
                 return found.clone();
+            }
+        }
+    }
+
+    pub fn wait_for_steer(&mut self) {
+        let until = Instant::now() + Duration::from_secs(30);
+        while self.steered.is_empty() {
+            let message = self.next_message(until).expect("no steer outcome");
+            if let Some(reply) = self.take(message) {
+                self.replies.push(reply);
             }
         }
     }

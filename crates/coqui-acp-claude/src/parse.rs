@@ -10,6 +10,7 @@ use alloc::vec::Vec;
 use std::io;
 
 use coqui_acp_api::usage::LimitHit;
+use coqui_acp_harness::acp::SteerOutcome;
 use coqui_acp_harness::event::{
     Child, ChildRef, ChildState, ChildUsage, Command, Content, Event, OptionKind, Outcome,
     PermissionOption, PermissionRequest, PlanEntry, PlanStatus, Responder, Severity, Stop,
@@ -17,10 +18,18 @@ use coqui_acp_harness::event::{
 };
 use serde_json::{Map, Value, json};
 
-use crate::{limits, tools};
+use crate::{Error, limits, tools};
+
+#[cfg(test)]
+#[path = "steer_tests.rs"]
+mod steer_tests;
 
 /// Writes one JSON line to Claude Code's standard input.
 pub type Writer = Arc<dyn Fn(&Value) -> io::Result<()> + Send + Sync>;
+
+pub(crate) fn user_line(uuid: &str, blocks: Vec<Value>) -> Value {
+    json!({"type": "user", "uuid": uuid, "message": {"role": "user", "content": blocks}})
+}
 
 /// The id of the option that allows one call.
 pub const ALLOW_ONCE: &str = "allow";
@@ -78,6 +87,26 @@ struct Prompt {
     started: bool,
 }
 
+struct Steer {
+    id: String,
+    turn: String,
+    content: Vec<Content>,
+}
+
+impl Steer {
+    fn delivered(self, outcome: SteerOutcome) -> Event {
+        Event::Steered {
+            id: self.id,
+            outcome,
+            content: if outcome == SteerOutcome::NotTaken {
+                Vec::new()
+            } else {
+                self.content
+            },
+        }
+    }
+}
+
 #[derive(Debug)]
 struct Tool {
     name: String,
@@ -111,6 +140,10 @@ pub struct Parser {
     naming: bool,
     /// Whether `init` said Claude Code reports each message's delivery and names the ones a `result` answers.
     lifecycle: bool,
+    steers: BTreeMap<String, Steer>,
+    follow_up: BTreeSet<String>,
+    history_users: BTreeSet<String>,
+    history_steers: BTreeSet<String>,
     /// The last rejected `rate_limit_event`: the only place that says when the limit resets.
     rejected: Option<LimitHit>,
     /// A turn an `error` line has ended: the `result` that may follow it is not a second end.
@@ -169,6 +202,10 @@ impl Parser {
             prompts: Vec::new(),
             naming: false,
             lifecycle: false,
+            steers: BTreeMap::new(),
+            follow_up: BTreeSet::new(),
+            history_users: BTreeSet::new(),
+            history_steers: BTreeSet::new(),
             rejected: None,
             ended_by_error: false,
             limits: ParserLimits::new(),
@@ -217,9 +254,8 @@ impl Parser {
     }
 
     /// [`prompting`](Self::prompting) for a `user` line written with this `uuid`. Where `init` names `msg_lifecycle_v1`,
-    /// the turn then ends only at a `result` that answers it: one whose `user_message_uuids` holds `uuid`, or, once the
-    /// message has started, one that names no message and is not a `task-notification`'s. Any other `result` is of a
-    /// turn Claude Code began by itself, and with no prompt open it is an [`Event::OwnTurnEnd`].
+    /// the turn then ends only at a `result` whose `user_message_uuids` holds `uuid`. With no prompt open, a
+    /// result of the program's own turn becomes [`Event::OwnTurnEnd`].
     pub fn prompting_as(&mut self, uuid: &str) {
         self.prompting();
         self.naming = true;
@@ -250,13 +286,96 @@ impl Parser {
             .iter()
             .filter(|prompt| !prompt.started && (prompt.queued || self.lifecycle))
             .map(|prompt| prompt.uuid.clone())
+            .chain(self.steers.keys().cloned())
             .collect()
+    }
+
+    pub(crate) fn can_steer(&self) -> bool {
+        self.lifecycle
+    }
+
+    pub(crate) fn delivering_steers(&self) -> bool {
+        !self.steers.is_empty() || !self.follow_up.is_empty()
+    }
+
+    pub(crate) fn write_steer(
+        &mut self,
+        uuid: String,
+        id: &str,
+        content: Vec<Content>,
+        blocks: Vec<Value>,
+    ) -> Result<(), Error> {
+        if !self.lifecycle {
+            return Err(Error::Refused(
+                "Claude Code did not offer message lifecycle events".into(),
+            ));
+        }
+        let Some(turn) = self.follow_up.first().or_else(|| {
+            self.prompts
+                .iter()
+                .find(|prompt| prompt.started)
+                .map(|prompt| &prompt.uuid)
+        }) else {
+            return Err(Error::Refused("no turn is running".into()));
+        };
+        if self.interrupted {
+            return Err(Error::Refused("the turn is stopping".into()));
+        }
+        (self.writer)(&user_line(&uuid, blocks)).map_err(|error| {
+            Error::Harness(format!("Claude Code could not be written to: {error}"))
+        })?;
+        self.steers.insert(
+            uuid,
+            Steer {
+                id: id.into(),
+                turn: turn.clone(),
+                content,
+            },
+        );
+        Ok(())
+    }
+
+    pub(crate) fn take_undelivered(&mut self) -> Vec<Event> {
+        self.follow_up.clear();
+        core::mem::take(&mut self.steers)
+            .into_values()
+            .map(|steer| steer.delivered(SteerOutcome::NotTaken))
+            .collect()
+    }
+
+    fn steer_lifecycle(&mut self, value: &Value) -> Vec<Event> {
+        let Some(uuid) = value.get("command_uuid").and_then(Value::as_str) else {
+            return Vec::new();
+        };
+        let Some(state @ ("started" | "cancelled" | "discarded")) =
+            value.get("state").and_then(Value::as_str)
+        else {
+            return Vec::new();
+        };
+        let Some(steer) = self.steers.remove(uuid) else {
+            return Vec::new();
+        };
+        if state != "started" {
+            return vec![steer.delivered(SteerOutcome::NotTaken)];
+        }
+        if self.prompts.iter().any(|prompt| prompt.uuid == steer.turn)
+            || self.follow_up.contains(&steer.turn)
+        {
+            return vec![steer.delivered(SteerOutcome::Now)];
+        }
+        let mut events = Vec::new();
+        if self.follow_up.is_empty() {
+            events.push(Event::OwnTurnStart);
+        }
+        self.follow_up.insert(uuid.into());
+        events.push(steer.delivered(SteerOutcome::AfterTurn));
+        events
     }
 
     /// Marks the running turn as interrupted: its error result reads as cancelled. With no turn running this does
     /// nothing, so an interrupt that raced a turn's end cannot touch the next.
     pub fn interrupting(&mut self) {
-        self.interrupted = self.running;
+        self.interrupted = self.running || self.delivering_steers();
     }
 
     /// The limit a rejected `rate_limit_event` named, for a turn still running when its output ended: no `result` will
@@ -329,7 +448,10 @@ impl Parser {
                 events.extend(in_child(parent_of(value), said));
             }
             "result" => events.extend(self.result(value)),
-            "command_lifecycle" => events.extend(self.command_lifecycle(value)),
+            "command_lifecycle" => {
+                events.extend(self.steer_lifecycle(value));
+                events.extend(self.command_lifecycle(value));
+            }
             "error" => events.extend(self.error_line(value)),
             "rate_limit_event" => {
                 self.rejected = limits::limit(value);
@@ -357,11 +479,17 @@ impl Parser {
                 None => TurnEnd::Failed(text.into()),
             },
         };
+        let own = !self.follow_up.is_empty();
+        self.follow_up.clear();
         self.ended_by_error = true;
         self.running = false;
         self.prompts.clear();
         self.interrupted = false;
-        vec![Event::TurnEnd(end)]
+        vec![if own {
+            Event::OwnTurnEnd(end)
+        } else {
+            Event::TurnEnd(end)
+        }]
     }
 
     /// Where a message of ours is. One cancelled before it started never runs and gets no `result`, so its turn ends
@@ -388,15 +516,42 @@ impl Parser {
     /// The events of one line of a session's transcript, as history: the person's messages are told too.
     pub fn history(&mut self, value: &Value) -> Vec<Event> {
         let sidechain = value.get("isSidechain").and_then(Value::as_bool) == Some(true);
-        let told = match value.get("type").and_then(Value::as_str).unwrap_or("") {
+        if sidechain && parent_of(value).is_none() {
+            return Vec::new();
+        }
+        let mut told = match value.get("type").and_then(Value::as_str).unwrap_or("") {
             "assistant" => self.assistant(value, true),
             "user" => self.user(value, true),
+            "attachment" => {
+                let Some((uuid, content)) = crate::replay::queued_command(value) else {
+                    return Vec::new();
+                };
+                if self.history_users.contains(uuid) || !self.history_steers.insert(uuid.into()) {
+                    return Vec::new();
+                }
+                self.user(
+                    &json!({"uuid": uuid, "message": {"content": content}}),
+                    true,
+                )
+            }
             _ => Vec::new(),
         };
+        if value.get("type").and_then(Value::as_str) == Some("user")
+            && let Some(id) = value.get("uuid").and_then(Value::as_str)
+        {
+            if self.history_steers.contains(id) {
+                told.retain(|event| {
+                    !matches!(event, Event::UserChunk { .. } | Event::UserEnd { .. })
+                });
+            } else if told
+                .iter()
+                .any(|event| matches!(event, Event::UserEnd { .. }))
+            {
+                self.history_users.insert(id.into());
+            }
+        }
         match parent_of(value) {
             Some(parent) => in_child(Some(parent), told),
-            // A subagent's line that does not say whose it is would read as the parent's.
-            None if sidechain => Vec::new(),
             None => told,
         }
     }
@@ -582,11 +737,16 @@ impl Parser {
                 if let Some(version) = value.get("claude_code_version").and_then(Value::as_str) {
                     self.version = Some(version.to_string());
                 }
-                self.lifecycle = value
+                let before = self.lifecycle;
+                self.lifecycle |= value
                     .get("capabilities")
                     .and_then(Value::as_array)
                     .is_some_and(|all| all.iter().any(|each| each == LIFECYCLE));
-                Vec::new()
+                if self.lifecycle && !before {
+                    vec![Event::SteerAvailable]
+                } else {
+                    Vec::new()
+                }
             }
             "compact_boundary" => {
                 // The summary follows as a synthetic message of the person's; the compaction is told with it.
@@ -1164,8 +1324,13 @@ impl Parser {
         if !denied.is_empty() {
             events.push(Event::Denied(denied));
         }
-        let own = self.lifecycle && self.naming && !self.running;
-        if !self.answers_prompt(value) {
+        let named = named_messages(value);
+        let follow_up = named.iter().any(|uuid| self.follow_up.contains(*uuid));
+        if follow_up {
+            self.follow_up.clear();
+        }
+        let own = follow_up || self.lifecycle && self.naming && !self.running;
+        if !follow_up && !self.answers_prompt(&named) {
             // A turn Claude Code began by itself: what a stop, a limit and an error line left stays for ours. Its words
             // came as messages, except an error's, which only the `result` holds; a stop's own is no news.
             let aborted = value
@@ -1229,30 +1394,30 @@ impl Parser {
 
     /// Whether this `result` ends a turn of ours, taking off the prompts it answers. With no prompt written with a
     /// `uuid`, or a Claude Code that does not report delivery, every `result` does.
-    fn answers_prompt(&mut self, value: &Value) -> bool {
+    fn answers_prompt(&mut self, named: &[&str]) -> bool {
         if !self.lifecycle || self.prompts.is_empty() {
             self.prompts.clear();
             return true;
         }
-        let named: Vec<&str> = value
-            .get("user_message_uuids")
-            .and_then(Value::as_array)
-            .map(|all| all.iter().filter_map(Value::as_str).collect())
-            .or_else(|| {
-                let one = value.get("user_message_uuid").and_then(Value::as_str)?;
-                Some(vec![one])
-            })
-            .unwrap_or_default();
         let before = self.prompts.len();
-        if !named.is_empty() {
-            self.prompts
-                .retain(|prompt| !named.contains(&prompt.uuid.as_str()));
-        } else if value.pointer("/origin/kind").and_then(Value::as_str) != Some("task-notification")
-        {
-            self.prompts.retain(|prompt| !prompt.started);
-        }
+        self.prompts
+            .retain(|prompt| !named.contains(&prompt.uuid.as_str()));
         self.prompts.len() < before
     }
+}
+
+fn named_messages(value: &Value) -> Vec<&str> {
+    value
+        .get("user_message_uuids")
+        .and_then(Value::as_array)
+        .map(|all| all.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_else(|| {
+            value
+                .get("user_message_uuid")
+                .and_then(Value::as_str)
+                .into_iter()
+                .collect()
+        })
 }
 
 /// What applying `suggestions` does, every one of them and where it is kept, as the always-allow option's name;

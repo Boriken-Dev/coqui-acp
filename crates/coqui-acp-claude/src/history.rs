@@ -23,6 +23,7 @@ use coqui_acp_history::{
 };
 use serde_json::{Map, Value, json};
 
+use crate::replay::queued_command;
 use crate::tools::{describe, finished_diff, result_text};
 use crate::{Error, TESTED_VERSIONS, project_directory, valid_session_id};
 
@@ -142,7 +143,10 @@ fn conversation_of(values: &[Value]) -> Vec<&Value> {
         .filter(|&at| is_message(&values[at]) && !flag(&values[at], "isSidechain"))
         .collect();
     let Some(&leaf) = candidates.last() else {
-        return Vec::new();
+        return values
+            .iter()
+            .filter(|value| is_queued_command(value))
+            .collect();
     };
     let index: BTreeMap<&str, usize> = values
         .iter()
@@ -174,14 +178,46 @@ fn conversation_of(values: &[Value]) -> Vec<&Value> {
     };
     if complete {
         chain.reverse();
-        chain
-            .into_iter()
-            .filter(|&at| is_message(&values[at]))
-            .map(|at| &values[at])
-            .collect()
+        let on_chain: BTreeSet<_> = chain.iter().copied().collect();
+        let mut attachments = values
+            .iter()
+            .enumerate()
+            .filter(|(at, value)| {
+                !on_chain.contains(at)
+                    && is_queued_command(value)
+                    && value
+                        .get("parentUuid")
+                        .and_then(Value::as_str)
+                        .is_none_or(|parent| {
+                            index.get(parent).is_some_and(|at| on_chain.contains(at))
+                        })
+            })
+            .peekable();
+        let mut ordered = Vec::new();
+        for at in chain {
+            while let Some((_, value)) = attachments.next_if(|(before, _)| *before < at) {
+                ordered.push(value);
+            }
+            let value = &values[at];
+            if is_message(value) || is_queued_command(value) {
+                ordered.push(value);
+            }
+        }
+        ordered.extend(attachments.map(|(_, value)| value));
+        ordered
     } else {
-        candidates.into_iter().map(|at| &values[at]).collect()
+        values
+            .iter()
+            .filter(|value| {
+                !flag(value, "isSidechain")
+                    && (is_message(value) || queued_command(value).is_some())
+            })
+            .collect()
     }
+}
+
+fn is_queued_command(value: &Value) -> bool {
+    !flag(value, "isSidechain") && queued_command(value).is_some()
 }
 
 #[derive(Default)]
@@ -201,6 +237,8 @@ struct Exporter {
     model: Option<String>,
     effort: Option<String>,
     mode: Option<String>,
+    steered: BTreeSet<String>,
+    users: BTreeSet<String>,
 }
 
 impl Exporter {
@@ -228,6 +266,26 @@ impl Exporter {
             }
             Some("user") => self.user(value),
             Some("assistant") => self.assistant(value),
+            Some("attachment") => {
+                let Some((id, prompt)) = queued_command(value) else {
+                    return;
+                };
+                if self.users.contains(id) || !self.steered.insert(id.into()) {
+                    return;
+                }
+                let stamp = Self::stamp(value);
+                match prompt {
+                    Value::String(text) => {
+                        self.rec.note(json!({"type": "text", "text": text}), stamp)
+                    }
+                    Value::Array(blocks) => {
+                        for block in blocks.iter().filter_map(prompt_block) {
+                            self.rec.note(block, stamp.clone());
+                        }
+                    }
+                    _ => {}
+                }
+            }
             _ => {}
         }
     }
@@ -297,6 +355,12 @@ impl Exporter {
         let acp: Vec<Value> = blocks.iter().filter_map(prompt_block).collect();
         if acp.is_empty() {
             return;
+        }
+        if let Some(id) = value.get("uuid").and_then(Value::as_str) {
+            if self.steered.contains(id) {
+                return;
+            }
+            self.users.insert(id.into());
         }
         if flag(value, "isMeta") || command {
             let mut fields = Map::new();
