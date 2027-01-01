@@ -69,6 +69,11 @@ something follows it, or until `textFlush` UTF-8 bytes have gathered (default 64
 says `the sessions limit was reached` in `AcpSessionPage.incomplete`. `takesImages` and `takesFiles` say what an
 `AcpAttachment` may be; `AcpAttachment.link`, a `resource_link`, goes to any agent, which ACP has every agent take. `package:coqui_acp/page.dart` is a person's agents from a page, over `document.acp`.
 
+`steer(sessionId, id, text)` adds words to the running turn of an agent that takes them (`canSteer(sessionId)`; the
+`dev.boriken.coqui.acp/steer` extension, which an agent may announce only once a turn has begun). It answers when they
+were written, an `AcpFailure` with a `code` means they were not, and `steered` says once for each `id` what became of them:
+`now`, `afterTurn` or `notTaken`.
+
 `openSession`, `createSession`, `reopenSession` and `resumeSession` take an `AcpSessionSetup`: `mcpServers` (`AcpMcpStdio`
 with an absolute `command`, `AcpMcpHttp`, SSE with `sse: true`), `systemPrompt` (text appended to the agent's own, ACP's `append`
 mode), `additionalDirectories` and `_meta`. Each goes in the shape of the version spoken: v1's stdio entry has no `type`, v2's

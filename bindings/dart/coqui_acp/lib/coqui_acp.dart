@@ -15,6 +15,41 @@ const acpSessionOptionsCapability = 'dev.boriken.coqui.acp/session_options';
 /// tell is left out and may say why under `unknown`.
 const acpSessionOptionsMethod = '_coqui_acp/session_options';
 
+/// The `_meta` key with which an agent says it takes words during a turn ([acpSteerMethod]), valued with the version it speaks:
+/// in its capabilities, in the answer that opens a session, or in a `session_info_update`.
+const acpSteerCapability = 'dev.boriken.coqui.acp/steer';
+
+/// The version of steering this client speaks.
+const acpSteerVersion = 1;
+
+/// The request that adds words to the running turn: `{sessionId, id, prompt}`, answered `{}` once they are written.
+const acpSteerMethod = '_coqui_acp/steer';
+
+/// What the agent says of each message it was given with [acpSteerMethod], once: `{sessionId, id, outcome}`.
+const acpSteered = '_coqui_acp/steered';
+
+/// What became of words given to a running turn.
+enum AcpSteerOutcome {
+  /// The running turn read them.
+  now,
+
+  /// A turn after the running one takes them.
+  afterTurn,
+
+  /// The agent never read them.
+  notTaken,
+}
+
+/// The [outcome] of the words [AcpClient.steer] was given under [id].
+final class AcpSteered {
+  const AcpSteered(this.sessionId, this.id, this.outcome);
+  final String sessionId;
+  final String id;
+  final AcpSteerOutcome outcome;
+  @override
+  String toString() => 'AcpSteered($sessionId, $id, ${outcome.name})';
+}
+
 /// One part of what an agent offers: [AcpKnown], [AcpUnknown] or [AcpNotSupported].
 sealed class AcpAnswer<T> {
   const AcpAnswer();
@@ -601,6 +636,7 @@ final class AcpClient {
   final Map<Object, _Waiting> _waiting = {};
   final _events = StreamController<AcpEvent>.broadcast(sync: true);
   final _updates = StreamController<AcpSessionUpdate>.broadcast(sync: true);
+  final _steered = StreamController<AcpSteered>.broadcast(sync: true);
   final StringBuffer _text = StringBuffer();
 
   /// [_text]'s size in UTF-8 bytes, which [textFlush] counts.
@@ -614,6 +650,9 @@ final class AcpClient {
   /// The sessions this client opened or used. An update or a request for any other, such as one an earlier connection left running
   /// on the same agent, is not this client's: it is dropped, and a request is cancelled without asking the decider.
   final Set<String> _sessions = {};
+
+  /// The sessions whose agent said of them alone that they can be steered.
+  final Set<String> _steerable = {};
   bool _closed = false;
   int? _protocolVersion;
 
@@ -622,6 +661,9 @@ final class AcpClient {
 
   /// Every `session/update` as it arrives, for a UI that shows text while it streams.
   Stream<AcpSessionUpdate> get updates => _updates.stream;
+
+  /// What became of the words [steer] sent. It can arrive before [steer] answers.
+  Stream<AcpSteered> get steered => _steered.stream;
 
   /// The version the agent selected; null before [initialize].
   int? get protocolVersion => _protocolVersion;
@@ -636,6 +678,7 @@ final class AcpClient {
     _pending.clear();
     unawaited(_events.close());
     unawaited(_updates.close());
+    unawaited(_steered.close());
     final closeSource = _closeSource;
     if (closeSource != null) unawaited(closeSource().catchError((Object _) {}));
   }
@@ -675,6 +718,8 @@ final class AcpClient {
             _receiveUpdate(envelope['params']);
           } else if (method == acpOutputLost) {
             _receiveOutputLost(envelope['params']);
+          } else if (method == acpSteered) {
+            _receiveSteered(envelope['params']);
           } else if (method == r'$/cancel_request') {
             _receiveCancelRequest(envelope['params']);
           }
@@ -766,12 +811,33 @@ final class AcpClient {
             ),
           );
         }
+      case 'session_info_update':
+        _noteSteering(update.sessionId, raw['_meta']);
       case 'state_update':
         if (raw['state'] == 'idle') {
           final stop = raw['stopReason'];
           _endTurn(stop is String ? stop : 'end_turn', update.sessionId);
         }
     }
+  }
+
+  /// Takes what [meta] says of steering [sessionId]; one that says nothing of it changes nothing.
+  void _noteSteering(String sessionId, Object? meta) {
+    if (meta is! Map || !meta.containsKey(acpSteerCapability)) return;
+    if (meta[acpSteerCapability] == acpSteerVersion) {
+      _steerable.add(sessionId);
+    } else {
+      _steerable.remove(sessionId);
+    }
+  }
+
+  void _receiveSteered(Object? params) {
+    if (params is! Map) return;
+    final sessionId = params['sessionId'];
+    final id = params['id'];
+    final outcome = AcpSteerOutcome.values.asNameMap()[params['outcome']];
+    if (sessionId is! String || id is! String || outcome == null) return;
+    if (!_closed) _steered.add(AcpSteered(sessionId, id, outcome));
   }
 
   void _receiveOutputLost(Object? params) {
@@ -1300,6 +1366,15 @@ final class AcpClient {
     }
   }
 
+  AcpOpenedSession _opened(
+    String id,
+    Map<String, dynamic> reply, {
+    bool replayed = false,
+  }) {
+    _noteSteering(id, reply['_meta']);
+    return AcpOpenedSession(id, reply, replayed: replayed);
+  }
+
   Future<AcpOpenedSession> _reopen(
     String id,
     String cwd,
@@ -1311,17 +1386,17 @@ final class AcpClient {
         ...params,
         'replayFrom': {'type': 'start'},
       }, limited: false);
-      return AcpOpenedSession(id, reply, replayed: true);
+      return _opened(id, reply, replayed: true);
     }
     // Resume continues the session; load replays a conversation the caller may keep its own record of.
     if (_says(const ['sessionCapabilities', 'resume'])) {
-      return AcpOpenedSession(
+      return _opened(
         id,
         await _request('session/resume', params, limited: false),
       );
     }
     if (_says(const ['loadSession'])) {
-      return AcpOpenedSession(
+      return _opened(
         id,
         await _request('session/load', params, limited: false),
         replayed: true,
@@ -1486,7 +1561,7 @@ final class AcpClient {
         throw const AcpFailure('Missing session ID');
       }
       _sessions.add(id);
-      return AcpOpenedSession(id, reply);
+      return _opened(id, reply);
     });
   }
 
@@ -1529,7 +1604,7 @@ final class AcpClient {
     final fields = _setupParams(setup, mcpServers);
     return _using(
       id,
-      () async => AcpOpenedSession(
+      () async => _opened(
         id,
         await _request('session/resume', {
           'sessionId': id,
@@ -1553,25 +1628,9 @@ final class AcpClient {
     List<AcpAttachment> attachments = const [],
   }) async {
     _ready();
-    if (text.trim().isEmpty && attachments.isEmpty) {
-      throw ArgumentError.value(text, 'text');
-    }
-    for (final attachment in attachments) {
-      if (attachment.isLink) continue;
-      if (attachment.isImage ? !takesImages : !takesFiles) {
-        throw AcpFailure(
-          'This agent does not take ${attachment.isImage ? 'images' : 'files'}',
-        );
-      }
-    }
+    final blocks = _blocks(text, attachments);
     _sessions.add(sessionId);
-    final params = {
-      'sessionId': sessionId,
-      'prompt': [
-        if (text.trim().isNotEmpty) {'type': 'text', 'text': text},
-        for (final attachment in attachments) attachment._block,
-      ],
-    };
+    final params = {'sessionId': sessionId, 'prompt': blocks};
     if (_protocolVersion == 1) {
       try {
         final reply = await _request('session/prompt', params, limited: false);
@@ -1591,6 +1650,53 @@ final class AcpClient {
       throw const AcpFailure('Missing inserted message ID');
     }
     return id;
+  }
+
+  /// A message's content blocks. Throws for an empty one, and for an attachment the agent does not take.
+  List<Map<String, Object?>> _blocks(
+    String text,
+    List<AcpAttachment> attachments,
+  ) {
+    if (text.trim().isEmpty && attachments.isEmpty) {
+      throw ArgumentError.value(text, 'text');
+    }
+    for (final attachment in attachments) {
+      if (attachment.isLink) continue;
+      if (attachment.isImage ? !takesImages : !takesFiles) {
+        throw AcpFailure(
+          'This agent does not take ${attachment.isImage ? 'images' : 'files'}',
+        );
+      }
+    }
+    return [
+      if (text.trim().isNotEmpty) {'type': 'text', 'text': text},
+      for (final attachment in attachments) attachment._block,
+    ];
+  }
+
+  /// Whether [steer] can add words to a running turn of [sessionId]. An agent may say so only once the session has begun a turn.
+  bool canSteer(String sessionId) {
+    final meta = _capabilities['_meta'];
+    return _steerable.contains(sessionId) ||
+        (meta is Map && meta[acpSteerCapability] == acpSteerVersion);
+  }
+
+  /// Gives the running turn of [sessionId] more words, under an [id] of the caller's that no other message of the session has.
+  /// It answers once the agent was given them; [steered] then says what became of them, and the agent's own updates show them
+  /// where it read them. A refusal throws [AcpFailure] and means they were not given. When the connection ends first, or nothing
+  /// answers in time, they may have been: an outcome for [id] still decides.
+  Future<void> steer(
+    String sessionId,
+    String id,
+    String text, {
+    List<AcpAttachment> attachments = const [],
+  }) async {
+    _ready();
+    await _request(acpSteerMethod, {
+      'sessionId': sessionId,
+      'id': id,
+      'prompt': _blocks(text, attachments),
+    });
   }
 
   Future<void> cancel(String sessionId) async {
