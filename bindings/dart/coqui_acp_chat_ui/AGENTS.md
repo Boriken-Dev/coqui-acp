@@ -160,7 +160,7 @@ the model must never see, and a display of values the person chose to look at. T
   the host's per-request key, binds the whole answer, replaces the form with a final state (the fields and their undo history gone) and calls `onReply(AcpSecretAccepted)` once; Decline and Cancel call it with
   `AcpSecretDeclined` and `AcpSecretCancelled`. **`onReply` is the card's only output**: the app sends that to the host, and nothing else carries a
   value. A new `request` object starts a new form; typed text is wiped when the card leaves.
-- `SecretShowCard({open: AcpSecretShowOpen, environment, deliver: ValueListenable<AcpSecretShowDeliver?>, onReady, onDone, agent, more, copy})`: asks
+- `SecretShowCard({open: AcpSecretShowOpen, environment, deliver: ValueListenable<AcpSecretShowDeliver?>, onReady, onDone, agent, more, copy, words})` (`words: SecretWords`, English by default): asks
   first (Show, Decline, Cancel; nothing is opened before the person says so). Show makes the per-request key bound to this identity and calls
   `onReady(AcpSecretShowOpened.ready(...))`; when the host's second step reaches `deliver` the card refuses it unless its session and request id are
   this card's, opens it (the sender must be `expected`) and draws each value masked, with Show/Hide and Copy per secret field. Copy writes the clipboard

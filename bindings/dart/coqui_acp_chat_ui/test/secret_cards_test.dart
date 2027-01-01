@@ -264,6 +264,24 @@ void main() {
       expect(readied.single.action, 'decline');
     });
 
+    testWidgets('a show card uses the supplied words', (tester) async {
+      bigScreen(tester);
+      final deliver = ValueNotifier<AcpSecretShowDeliver?>(null);
+      addTearDown(deliver.dispose);
+      await tester.pumpWidget(host(SecretShowCard(
+        open: opening(),
+        environment: environment(),
+        deliver: deliver,
+        onReady: (_) {},
+        onDone: (_) {},
+        words: const _ShowWords(),
+        more: 2,
+      )));
+      expect(find.text('El agente quiere mostrarte un secreto'), findsOneWidget);
+      expect(find.text('Mostrar'), findsOneWidget);
+      expect(find.text('2 más después de este'), findsOneWidget);
+    });
+
     testWidgets('Show answers with the card\'s own key; the host\'s sealed value arrives masked and opens on request, copy on demand, gone on Done', (tester) async {
       bigScreen(tester);
       final copied = <String>[];
@@ -537,4 +555,17 @@ void main() {
       expect(entry.text, 'Secret shown: Your key');
     });
   });
+}
+
+class _ShowWords extends SecretWords {
+  const _ShowWords();
+
+  @override
+  String get unnamedAgent => 'El agente';
+  @override
+  String get offersToShow => 'quiere mostrarte un secreto';
+  @override
+  String get show => 'Mostrar';
+  @override
+  String moreAfter(int more) => '$more más después de este';
 }

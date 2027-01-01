@@ -537,9 +537,10 @@ class SecretShowCard extends StatefulWidget {
     required this.deliver,
     required this.onReady,
     required this.onDone,
-    this.agent = 'The agent',
+    this.agent,
     this.more = 0,
     this.copy,
+    this.words = const SecretWords(),
   });
 
   final AcpSecretShowOpen open;
@@ -553,8 +554,9 @@ class SecretShowCard extends StatefulWidget {
 
   /// Told once with the answer to the deliver step: true when the person saw the values and closed the card, false for cancel.
   final ValueChanged<bool> onDone;
-  final String agent;
+  final String? agent;
   final int more;
+  final SecretWords words;
 
   /// Puts text on the clipboard; the system's when null. Called only when the person presses Copy.
   final Future<void> Function(String text)? copy;
@@ -564,6 +566,8 @@ class SecretShowCard extends StatefulWidget {
 }
 
 class _SecretShowCardState extends State<SecretShowCard> {
+  SecretWords get _words => widget.words;
+
   _ShowStage _stage = _ShowStage.asking;
   AcpSecretReceiver? _receiver;
   AcpOpened? _opened;
@@ -751,17 +755,17 @@ class _SecretShowCardState extends State<SecretShowCard> {
     final field = each.field;
     final opened = _opened;
     if (!each.secret) {
-      return _Row(title: _label(field), control: SelectableText(plainText(_plainText(opened?.plain[field.name]))));
+      return _Row(title: _label(field, _words), control: SelectableText(plainText(_plainText(opened?.plain[field.name]))));
     }
     final value = opened?.secrets[field.name];
     final shown = _revealed.contains(field.name);
     return _Row(
-      title: _label(field),
+      title: _label(field, _words),
       description: _description(field),
       control: Row(children: [
         Expanded(
           child: value == null
-              ? const Text('Not given')
+              ? Text(_words.notGiven)
               : shown
               ? SelectableText(value.text, key: ValueKey('shown-${field.name}'), style: TextStyle(fontFamily: context.chatLook.codeFont))
               : Text(_mask, key: ValueKey('masked-${field.name}')),
@@ -769,13 +773,13 @@ class _SecretShowCardState extends State<SecretShowCard> {
         if (value != null) ...[
           IconButton(
             key: ValueKey('reveal-${field.name}'),
-            tooltip: shown ? 'Hide' : 'Show',
+            tooltip: shown ? _words.hide : _words.show,
             icon: Icon(shown ? Icons.visibility_off_outlined : Icons.visibility_outlined),
             onPressed: () => setState(() => shown ? _revealed.remove(field.name) : _revealed.add(field.name)),
           ),
           IconButton(
             key: ValueKey('copy-${field.name}'),
-            tooltip: _copied == field.name ? 'Copied' : 'Copy',
+            tooltip: _copied == field.name ? _words.copied : _words.copy,
             icon: Icon(_copied == field.name ? Icons.check : Icons.copy_outlined),
             onPressed: () => _copy(field.name, value.text),
           ),
@@ -793,51 +797,52 @@ class _SecretShowCardState extends State<SecretShowCard> {
     String note;
     switch (_stage) {
       case _ShowStage.asking:
-        note = 'Nothing is shown until you choose to look. The values come sealed to this device from the host that runs the agent, never through the agent.';
+        note = _words.beforeShowing;
         if (form != null) {
           for (final each in form.fields) {
-            children.add(_Row(title: _label(each.field), description: _description(each.field), control: each.secret ? const Text(_mask) : null));
+            children.add(_Row(title: _label(each.field, _words), description: _description(each.field), control: each.secret ? const Text(_mask) : null));
           }
         }
         actions = [
-          TextButton(onPressed: () => _ready(const AcpSecretShowOpened.cancelled()), child: const Text('Cancel')),
-          TextButton(onPressed: () => _ready(const AcpSecretShowOpened.declined()), child: const Text('Decline')),
-          FilledButton(onPressed: _look, child: const Text('Show')),
+          TextButton(onPressed: () => _ready(const AcpSecretShowOpened.cancelled()), child: Text(_words.cancel)),
+          TextButton(onPressed: () => _ready(const AcpSecretShowOpened.declined()), child: Text(_words.decline)),
+          FilledButton(onPressed: _look, child: Text(_words.show)),
         ];
       case _ShowStage.waiting:
-        note = 'Waiting for the values from the host.';
+        note = _words.waitingForValues;
         children.add(const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()));
-        actions = [TextButton(onPressed: () => _close(false), child: const Text('Cancel'))];
+        actions = [TextButton(onPressed: () => _close(false), child: Text(_words.cancel))];
       case _ShowStage.shown:
-        note = 'The values are masked until you show them and are cleared when you close this. Copy puts one on the clipboard, which other apps can read.';
+        note = _words.valuesShown;
         if (form != null) children.addAll([for (final each in form.fields) _value(each)]);
         actions = [
-          TextButton(onPressed: () => _close(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => _close(true), child: const Text('Done')),
+          TextButton(onPressed: () => _close(false), child: Text(_words.cancel)),
+          FilledButton(onPressed: () => _close(true), child: Text(_words.done)),
         ];
       case _ShowStage.closed:
-        note = 'Closed. The values were cleared from this device.';
+        note = _words.valuesCleared;
         actions = const [];
       case _ShowStage.refused:
-        note = 'These values cannot be verified as coming from the host this app is paired with, or what was sent breaks a rule, so nothing is shown.';
+        note = _words.valuesUnverified;
         actions = [
           TextButton(
             onPressed: () {
               _ready(const AcpSecretShowOpened.cancelled());
               _done(false);
             },
-            child: const Text('Close'),
+            child: Text(_words.close),
           ),
         ];
     }
     return _SecretFrame(
       cardKey: const Key('secret-show-card'),
-      agent: widget.agent,
-      verb: 'wants to show you a secret',
+      agent: widget.agent ?? _words.unnamedAgent,
+      verb: _words.offersToShow,
       title: _stage == _ShowStage.refused ? null : form?.title,
       message: context0.message,
       note: note,
       more: widget.more,
+      words: _words,
       rows: children,
       actions: actions,
     );

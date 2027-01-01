@@ -1,4 +1,4 @@
-/// The words `SecretRequestCard` says of its own, in English. An app replaces them by extending this.
+/// The words the secret cards say of their own, in English. An app replaces them by extending this.
 class SecretWords {
   const SecretWords();
 
@@ -40,4 +40,16 @@ class SecretWords {
   /// The kind of a field that states none.
   String get noType => 'no type';
   String unsupported(String host, String type) => 'A question of a kind $host cannot show ($type), so it is left unanswered.';
+
+  String get offersToShow => 'wants to show you a secret';
+  String get beforeShowing => 'Nothing is shown until you choose to look. The values come sealed to this device from the host that runs the agent, never through the agent.';
+  String get waitingForValues => 'Waiting for the values from the host.';
+  String get valuesShown => 'The values are masked until you show them and are cleared when you close this. Copy puts one on the clipboard, which other apps can read.';
+  String get valuesCleared => 'Closed. The values were cleared from this device.';
+  String get valuesUnverified => 'These values cannot be verified as coming from the host this app is paired with, or what was sent breaks a rule, so nothing is shown.';
+  String get notGiven => 'Not given';
+  String get copy => 'Copy';
+  String get copied => 'Copied';
+  String get done => 'Done';
+  String get close => 'Close';
 }
