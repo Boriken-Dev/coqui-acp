@@ -94,7 +94,7 @@ fn mcp_server(value: &Value, takes: Takes, version: u8) -> Result<McpServer, Inv
     }
     let kind = value.get("type").and_then(Value::as_str);
     let transport = match kind {
-        None | Some("stdio") => {
+        None | Some("stdio") if takes.mcp_stdio => {
             let command = text_of(value, "command")?;
             absolute(command, "an MCP server's command")?;
             let args = match value.get("args") {
@@ -125,6 +125,7 @@ fn mcp_server(value: &Value, takes: Takes, version: u8) -> Result<McpServer, Inv
             headers: pairs(value.get("headers"), "an MCP server's headers")?,
         },
         Some(other) => return Err(format!("MCP servers of type {other} are not supported")),
+        None => return Err("MCP servers of type stdio are not supported".into()),
     };
     Ok(McpServer::new(name, transport))
 }
@@ -309,6 +310,16 @@ mod tests {
         .mcp_sse(true)
         .additional_directories(true)
         .system_prompt(true);
+
+    #[test]
+    fn stdio_mcp_admission_matches_the_harness_flag() {
+        let legacy = json!({"name": "files", "command": abs("files")});
+        let explicit = json!({"type": "stdio", "name": "files", "command": abs("files")});
+        for (version, server) in [(1, legacy), (2, explicit)] {
+            assert!(mcp_server(&server, Takes::default(), version).is_ok());
+            assert!(mcp_server(&server, ALL.mcp_stdio(false), version).is_err());
+        }
+    }
 
     #[test]
     fn every_part_of_a_session_request_is_read_in_either_version() {

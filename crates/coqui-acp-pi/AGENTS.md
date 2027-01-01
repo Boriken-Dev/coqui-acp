@@ -150,6 +150,8 @@ A tool call's id is Pi's, made unique in the session: a model that repeats one g
 
 ## ACP agent (`PiAgent`)
 
+ACP v1 advertises `mcpCapabilities.stdio: false`. ACP v2 omits `session.mcp`.
+
 ```rust
 pub fn PiAgent::new() -> PiAgent                    // also Default; pi from PATH, PlainSpawn
 pub fn defaults(self, defaults: PiLaunch) -> Self

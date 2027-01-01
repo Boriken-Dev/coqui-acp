@@ -451,17 +451,23 @@ impl Shared {
         let version = self.version().unwrap_or(1);
         let info = self.harness.info();
         let takes = self.harness.takes();
+        let mcp_stdio = self.settings.client_mcp_servers && takes.mcp_stdio;
+        let mcp_http = self.settings.client_mcp_servers && takes.mcp_http;
+        let mcp_sse = self.settings.client_mcp_servers && takes.mcp_sse;
         let info = json!({"name": info.name, "title": info.title, "version": info.version});
         let present = |taken: bool| taken.then(|| json!({}));
         if version >= 2 {
-            let mut session = json!({"prompt": {}, "mcp": {"stdio": {}}, "close": {}});
+            let mut session = json!({"prompt": {}, "close": {}});
+            if mcp_stdio {
+                session["mcp"]["stdio"] = json!({});
+            }
             if takes.images {
                 session["prompt"]["image"] = json!({});
             }
             if takes.embedded_context {
                 session["prompt"]["embeddedContext"] = json!({});
             }
-            if takes.mcp_http {
+            if mcp_http {
                 session["mcp"]["http"] = json!({});
             }
             for (key, taken) in [
@@ -494,9 +500,12 @@ impl Shared {
         let mut capabilities = json!({
             "loadSession": takes.load,
             "promptCapabilities": {"image": takes.images, "audio": false, "embeddedContext": takes.embedded_context},
-            "mcpCapabilities": {"http": takes.mcp_http, "sse": takes.mcp_sse},
+            "mcpCapabilities": {"http": mcp_http, "sse": mcp_sse},
             "sessionCapabilities": sessions,
         });
+        if !mcp_stdio {
+            capabilities["mcpCapabilities"]["stdio"] = Value::Bool(false);
+        }
         if let Some(usage) = self.usage_capability() {
             capabilities["_meta"] = json!({ USAGE_CAPABILITY: usage });
         }

@@ -387,13 +387,17 @@ fn a_session_loads_with_its_history_resumes_without_and_an_id_that_is_none_is_re
 }
 
 #[test]
-fn what_pi_cannot_take_is_refused_before_pi_is_started() {
+fn pi_advertises_no_mcp_servers_and_refuses_them_before_starting() {
     let scratch = Scratch::new("refused");
     let (home, work) = (scratch.dir("home"), scratch.dir("work"));
     let mut peer = Peer::serve(agent(&work, &home, |_| {}), Settings::new());
-    peer.request(
+    let init = peer.request(
         "initialize",
         json!({"protocolVersion": 1, "clientCapabilities": {}}),
+    );
+    assert_eq!(
+        init["result"]["agentCapabilities"]["mcpCapabilities"],
+        json!({"stdio": false, "http": false, "sse": false})
     );
     for server in [
         json!({"type": "sse", "name": "s", "url": "https://example.invalid/sse", "headers": []}),
@@ -406,5 +410,19 @@ fn what_pi_cannot_take_is_refused_before_pi_is_started() {
         );
         assert_eq!(refused["error"]["code"], -32602, "{refused}");
     }
+    let mut peer = Peer::serve(agent(&work, &home, |_| {}), Settings::new());
+    let init = peer.request("initialize", json!({"protocolVersion": 2}));
+    assert_eq!(init["result"]["protocolVersion"], 2);
+    assert!(
+        init.pointer("/result/capabilities/session/mcp/stdio")
+            .is_none()
+    );
+    let refused = peer.request(
+        "session/new",
+        json!({"cwd": work.to_string_lossy(), "mcpServers": [
+            {"type": "stdio", "name": "c", "command": work.join("c").to_string_lossy()}
+        ]}),
+    );
+    assert_eq!(refused["error"]["code"], -32602, "{refused}");
     assert!(support::logged(&home).is_empty(), "Pi was never started");
 }

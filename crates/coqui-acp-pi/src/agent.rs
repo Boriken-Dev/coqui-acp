@@ -229,6 +229,7 @@ impl Harness for PiAgent {
         Takes::new()
             .images(true)
             .embedded_context(true)
+            .mcp_stdio(false)
             .load(true)
             .additional_directories(true)
             .system_prompt(true)

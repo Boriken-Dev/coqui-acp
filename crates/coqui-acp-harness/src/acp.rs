@@ -194,13 +194,15 @@ impl AgentInfo {
 }
 
 /// What the harness takes, which `initialize` advertises and requests are checked against.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Takes {
     /// Images in a prompt.
     pub images: bool,
     /// Resources' content in a prompt.
     pub embedded_context: bool,
+    /// MCP servers started over standard input and output.
+    pub mcp_stdio: bool,
     /// MCP servers reached over HTTP.
     pub mcp_http: bool,
     /// MCP servers reached over server-sent events, which version 2 does not have.
@@ -213,6 +215,12 @@ pub struct Takes {
     pub system_prompt: bool,
 }
 
+impl Default for Takes {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Takes {
     /// Takes nothing beyond the baseline: text prompts, stdio MCP servers, resume and close.
     #[must_use]
@@ -220,6 +228,7 @@ impl Takes {
         Self {
             images: false,
             embedded_context: false,
+            mcp_stdio: true,
             mcp_http: false,
             mcp_sse: false,
             load: false,
@@ -239,6 +248,13 @@ impl Takes {
     #[must_use]
     pub const fn embedded_context(mut self, takes: bool) -> Self {
         self.embedded_context = takes;
+        self
+    }
+
+    /// MCP servers over standard input and output.
+    #[must_use]
+    pub const fn mcp_stdio(mut self, takes: bool) -> Self {
+        self.mcp_stdio = takes;
         self
     }
 
