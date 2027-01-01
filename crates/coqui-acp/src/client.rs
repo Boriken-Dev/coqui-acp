@@ -444,10 +444,7 @@ impl Builder {
                         "the ACP connection failed: {}",
                         error_text(&error)
                     ))));
-                    after.disconnected(&format!(
-                        "the agent's connection failed: {}",
-                        error_text(&error)
-                    ));
+                    after.disconnected();
                 }
             })
             .map_err(|_| Error::Thread)?;
@@ -686,11 +683,10 @@ impl Shared {
     }
 
     /// The connection ended without this side closing it.
-    fn disconnected(&self, why: &str) {
-        if self.closing.load(Ordering::SeqCst) {
+    fn disconnected(&self) {
+        if self.closing.load(Ordering::SeqCst) || self.lost.swap(true, Ordering::SeqCst) {
             return;
         }
-        self.lost.store(true, Ordering::SeqCst);
         self.flush();
         let finished = self.turn().finished();
         if !self.fail_on_disconnect || finished {
@@ -702,6 +698,7 @@ impl Shared {
             .unwrap_or_else(PoisonError::into_inner)
             .take()
             .and_then(|detail| detail());
+        let why = "the agent closed its connection";
         self.emit(Event::Failed(match detail {
             Some(detail) => format!("{why}: {detail}"),
             None => why.to_owned(),
@@ -1454,7 +1451,7 @@ async fn main_task(
         let command = match future::select(core::pin::pin!(next), closed.as_mut()).await {
             Either::Left((command, _)) => command,
             Either::Right(_) => {
-                shared.disconnected("the agent closed its connection");
+                shared.disconnected();
                 break;
             }
         };
@@ -1468,9 +1465,7 @@ async fn main_task(
                 let _ = reply.send(opened);
             }
             Some(Command::Prompt(text)) => {
-                if let Err(error) = send_prompt(&cx, &shared, &session, text) {
-                    shared.emit(Event::Failed(error_text(&error)));
-                }
+                send_prompt(&cx, &shared, &session, text)?;
             }
             Some(Command::Steer(id, prompt, reply)) => {
                 let request: crate::steer::Request = crate::steer::Request {

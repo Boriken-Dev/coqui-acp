@@ -1287,7 +1287,7 @@ fn an_agent_with_no_such_extension_is_not_asked_what_ends_a_turn() {
 }
 
 #[test]
-fn a_lost_agents_failure_says_what_became_of_it() {
+fn a_lost_agents_failure_says_what_became_of_it_after_a_send() {
     let transport = agent_leaving_at_prompt(json!({}), |_, _| {});
     let session = Client::builder("/w")
         .disconnect_detail(|| Some("it exited with status 3".to_owned()))
@@ -1300,6 +1300,39 @@ fn a_lost_agents_failure_says_what_became_of_it() {
             "the agent closed its connection: it exited with status 3".to_owned()
         ))
     );
+}
+
+#[test]
+fn a_lost_agents_failure_says_what_became_of_it_before_a_send() {
+    let (mut agent, transport) = Agent::pair();
+    let (exited, exit) = mpsc::channel();
+    let actor = thread::spawn(move || {
+        for _ in 0..2 {
+            let message = agent.read().unwrap();
+            agent.reply(
+                &message["id"],
+                &plain(message["method"].as_str().unwrap()).unwrap(),
+            );
+        }
+        drop(agent.from_client);
+        exited.send(()).unwrap();
+        // The agent can no longer read, but EOF has yet to reach the connection.
+        agent.to_client
+    });
+    let session = Client::builder("/w")
+        .disconnect_detail(|| Some("it exited with status 3".to_owned()))
+        .connect(transport)
+        .unwrap();
+    exit.recv_timeout(WAIT).unwrap();
+    let unread_eof = actor.join().unwrap();
+    session.send("go").unwrap();
+    assert_eq!(
+        session.next_event(WAIT),
+        Some(Event::Failed(
+            "the agent closed its connection: it exited with status 3".to_owned()
+        ))
+    );
+    drop(unread_eof);
 }
 
 #[test]

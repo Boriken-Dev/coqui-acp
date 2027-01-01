@@ -211,6 +211,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The Rust client's lost-connection event uses the same failure message for a write failure and incoming EOF.
+
 - Claude's hook listener sends the HTTP refusal before draining unread bytes from a rejected request.
 
 - Grok accepts `initialize_timeout_ms` and `request_timeout_ms` for startup and other request replies. A turn may still wait for tool results.
