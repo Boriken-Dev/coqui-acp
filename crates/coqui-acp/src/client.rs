@@ -1622,7 +1622,9 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// The session cannot steer, the agent refused the write, or the connection timed out or closed.
+    /// [`Error::Unsupported`] when the session cannot steer and [`Error::Refused`] when the agent refused: the
+    /// message was not written. After [`Error::Timeout`] or [`Error::Closed`] it may have been, so after a timeout
+    /// the [`Event::Steered`] of this id says what became of it, and may still come.
     pub fn steer(
         &self,
         id: impl Into<String>,

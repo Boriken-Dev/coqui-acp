@@ -8,9 +8,10 @@
 use std::io::{BufRead, BufReader, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+use coqui_acp_harness::acp::SteerOutcome;
 use coqui_acp_harness::event::{
     ChildRef, Event, OptionKind, Outcome, PermissionOption, PermissionRequest, Responder, Stop,
     ToolCall, TurnEnd,
@@ -43,6 +44,10 @@ enum Mode {
     ToolChunks,
     /// A turn of the harness's own ends while the prompt is taken, and the prompt's own a moment later.
     EndsItsOwn,
+    /// A steer ends the running turn and stays unread. The next prompt waits for it until an interrupt returns it.
+    SteerWaits,
+    /// The same, with the steer read by a turn of the harness's own, which the interrupt ends.
+    SteerRuns,
 }
 
 #[derive(Clone)]
@@ -61,9 +66,15 @@ struct Fake {
     stuck_prompt: Duration,
     /// Asking for its name does not return for this long.
     info_delay: Duration,
+    /// The id of a steer the next prompt waits for.
+    steered: Arc<(Mutex<Option<String>>, Condvar)>,
 }
 
 impl Fake {
+    fn steers(&self) -> bool {
+        matches!(self.mode, Mode::SteerWaits | Mode::SteerRuns)
+    }
+
     fn new(mode: Mode) -> Self {
         Self {
             mode,
@@ -76,6 +87,7 @@ impl Fake {
             open_chunks: 0,
             stuck_prompt: Duration::ZERO,
             info_delay: Duration::ZERO,
+            steered: Arc::default(),
         }
     }
 }
@@ -101,6 +113,10 @@ impl Harness for Fake {
 
     fn takes(&self) -> Takes {
         Takes::new().additional_directories(true)
+    }
+
+    fn steers(&self) -> bool {
+        Self::steers(self)
     }
 
     fn open(
@@ -140,6 +156,12 @@ impl Conversation for FakeConversation {
                 .send(Event::OwnTurnEnd(TurnEnd::stopped(Stop::EndTurn)));
         }
         std::thread::sleep(self.fake.stuck_prompt);
+        let (steered, read) = &*self.fake.steered;
+        let waiting = steered.lock().unwrap();
+        if waiting.is_some() {
+            self.fake.log.lock().unwrap().push("waiting".into());
+        }
+        drop(read.wait_while(waiting, |id| id.is_some()).unwrap());
         self.fake.log.lock().unwrap().push("prompt".into());
         let sink = self.sink.clone();
         let interrupted = Arc::clone(&self.interrupted);
@@ -189,7 +211,7 @@ impl Conversation for FakeConversation {
                     fake.sent.store(number + 1, Ordering::SeqCst);
                 }
             }
-            Mode::Hangs => {}
+            Mode::Hangs | Mode::SteerWaits | Mode::SteerRuns => {}
             Mode::EndsItsOwn => {
                 std::thread::sleep(Duration::from_millis(300));
                 sink.send(Event::TurnEnd(TurnEnd::stopped(Stop::MaxTokens)));
@@ -286,8 +308,45 @@ impl Conversation for FakeConversation {
         Ok(())
     }
 
+    fn can_steer(&self) -> bool {
+        self.fake.steers()
+    }
+
+    fn steer(
+        &self,
+        id: &str,
+        content: Vec<coqui_acp_harness::event::Content>,
+    ) -> Result<(), HarnessError> {
+        *self.fake.steered.0.lock().unwrap() = Some(id.into());
+        if self.fake.mode == Mode::SteerRuns {
+            self.sink.send(Event::OwnTurnStart);
+            self.sink.send(Event::Steered {
+                id: id.into(),
+                outcome: SteerOutcome::AfterTurn,
+                content,
+            });
+        }
+        self.sink
+            .send(Event::TurnEnd(TurnEnd::stopped(Stop::EndTurn)));
+        Ok(())
+    }
+
     fn interrupt(&self) -> Result<(), HarnessError> {
         self.fake.log.lock().unwrap().push("interrupt".into());
+        if self.fake.steers() {
+            let steered = self.fake.steered.0.lock().unwrap().take();
+            let cancelled = TurnEnd::stopped(Stop::Cancelled);
+            self.sink.send(match (steered, self.fake.mode) {
+                (None, _) => Event::TurnEnd(cancelled),
+                (Some(_), Mode::SteerRuns) => Event::OwnTurnEnd(cancelled),
+                (Some(id), _) => Event::Steered {
+                    id,
+                    outcome: SteerOutcome::NotTaken,
+                    content: Vec::new(),
+                },
+            });
+            self.fake.steered.1.notify_all();
+        }
         self.interrupted.store(true, Ordering::SeqCst);
         std::thread::sleep(self.fake.stuck_interrupt);
         Ok(())
@@ -407,6 +466,15 @@ fn cwd() -> String {
     std::env::temp_dir().to_string_lossy().into_owned()
 }
 
+/// Waits until the harness has logged `entry`.
+fn reaches(log: &Mutex<Vec<String>>, entry: &str) {
+    let until = Instant::now() + Duration::from_secs(20);
+    while !log.lock().unwrap().iter().any(|logged| logged == entry) {
+        assert!(Instant::now() < until, "{entry} did not come");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 fn idle(message: &Value) -> bool {
     message["method"] == "session/update"
         && message["params"]["update"]["sessionUpdate"] == "state_update"
@@ -513,6 +581,37 @@ fn a_cancel_right_after_a_prompt_interrupts_that_turn_after_it_was_sent() {
         prompted < interrupted,
         "the interrupt reached the harness before the prompt: {log:?}"
     );
+}
+
+#[test]
+fn a_cancel_stops_steered_words_and_the_prompt_waiting_for_them() {
+    for mode in [Mode::SteerWaits, Mode::SteerRuns] {
+        let fake = Fake::new(mode);
+        let log = Arc::clone(&fake.log);
+        let mut settings = Settings::new();
+        // Long enough that only the interrupts can end the prompt.
+        settings.cancel_grace = Duration::from_secs(60);
+        let mut client = Client::serve(fake, settings);
+        let session = client.open(1);
+        let prompt = json!([{"type": "text", "text": "go"}]);
+        let params = json!({"sessionId": session, "prompt": prompt});
+        let first = client.request("session/prompt", params.clone());
+        reaches(&log, "prompt");
+        let steer = client.request(
+            coqui_acp::steer::METHOD,
+            json!({"sessionId": session, "id": "one", "prompt": prompt}),
+        );
+        assert!(client.answer(steer).get("error").is_none());
+        assert_eq!(client.answer(first)["result"]["stopReason"], "end_turn");
+        let second = client.request("session/prompt", params);
+        reaches(&log, "waiting");
+        client.notify("session/cancel", json!({"sessionId": session}));
+        assert_eq!(client.answer(second)["result"]["stopReason"], "cancelled");
+        assert_eq!(
+            *log.lock().unwrap(),
+            ["prompt", "waiting", "interrupt", "prompt", "interrupt"]
+        );
+    }
 }
 
 #[test]

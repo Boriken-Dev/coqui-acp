@@ -101,6 +101,12 @@ A successful request means the harness wrote the message to the running agent. T
 notification can arrive before the request's reply and comes once per successful
 write, including on stop, process exit and session close.
 
+An error reply means the message was not written, and no notification follows. A
+client that stops waiting for the reply does not know: the message may have been
+written, and the notification for its id can still come and decides. Rust's
+`Session::steer` returns `Error::Refused` or `Error::Unsupported` for a message not
+written, and `Error::Timeout` or `Error::Closed` when that is unknown.
+
 - `now` means the running turn took the message. Codex counts its acceptance here, including when interrupted immediately afterward. Codex cuts the answer it is writing when it accepts a steer.
 - `afterTurn` means a later turn took the message.
 - `notTaken` returns the words to the caller.

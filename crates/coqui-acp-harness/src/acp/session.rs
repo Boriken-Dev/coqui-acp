@@ -482,26 +482,24 @@ impl Session {
     /// Interrupts the running turn, and answers it as cancelled if it has not ended within the grace. A turn whose
     /// prompt has not reached the harness yet is interrupted once it has.
     pub(crate) fn cancel(self: &Arc<Self>, shared: &Arc<Shared>) {
-        let (number, sent) = {
+        let (number, interrupt) = {
             let mut state = self.state();
-            if state.turn.is_none() || state.own_turn.is_some() {
-                let has_steers = state.steers > 0 || state.own_turn.is_some();
-                drop(state);
-                if has_steers && let Some(conversation) = self.conversation() {
-                    Self::interrupt(shared, &conversation);
+            // Steered words run before a prompt still waiting for them, so they are stopped without it.
+            let steered = state.own_turn.is_some() || state.steers > 0;
+            match state.turn.as_mut().filter(|turn| !turn.cancelling) {
+                Some(turn) => {
+                    turn.cancelling = true;
+                    (Some(turn.number), steered || turn.sent)
                 }
-                return;
+                None => (None, steered),
             }
-            let Some(turn) = state.turn.as_mut().filter(|turn| !turn.cancelling) else {
-                return;
-            };
-            turn.cancelling = true;
-            (turn.number, turn.sent)
         };
-        if sent && let Some(conversation) = self.conversation() {
+        if interrupt && let Some(conversation) = self.conversation() {
             Self::interrupt(shared, &conversation);
         }
-        self.grace(shared, number);
+        if let Some(number) = number {
+            self.grace(shared, number);
+        }
     }
 
     fn interrupt(shared: &Arc<Shared>, conversation: &Arc<dyn Conversation>) {
