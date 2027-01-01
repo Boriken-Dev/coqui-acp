@@ -568,6 +568,9 @@ class ChatSession extends ChatNotifier {
   /// User messages sent here whose id the agent has not yet given.
   final List<ChatMessage> _unacked = [];
 
+  /// The user messages a host can put back before replaying from a cursor.
+  Map<(DateTime, String), Queue<ChatMessage>>? _replayUsers;
+
   /// How many updates were applied, to tell whether a prompt that failed got any answer at all.
   int _applied = 0;
 
@@ -754,7 +757,14 @@ class ChatSession extends ChatNotifier {
 
   /// Puts a message the host holds in the conversation, such as what a kept copy of it says, at [at] when it is given.
   void addMessage(MessageRole role, String text, {DateTime? at}) {
-    _add(_entry(role, text, at: at));
+    final held = role == MessageRole.user && at != null
+        ? (_replayUsers?[(at, text)])
+        : null;
+    _add(
+      held != null && held.isNotEmpty
+          ? held.removeFirst()
+          : _entry(role, text, at: at),
+    );
     _trim();
     notifyListeners();
   }
@@ -920,7 +930,6 @@ class ChatSession extends ChatNotifier {
     _status = ChatStatus.disconnected;
     _closeTurn(TurnOutcome.failed);
     _deferredEnd = null;
-    _unacked.clear();
     _v1Awaiting.clear();
     _takeBackWritten();
     _withdraw();
@@ -1090,6 +1099,12 @@ class ChatSession extends ChatNotifier {
       plan: _plan,
       reportedMode: _reportedMode,
     );
+    final users = _replayUsers = {};
+    for (final message in held.messages) {
+      if (message.role == MessageRole.user) {
+        (users[(message.at, message.text)] ??= Queue()).addLast(message);
+      }
+    }
     void restore() {
       _messages
         ..clear()
@@ -1137,6 +1152,7 @@ class ChatSession extends ChatNotifier {
         rethrow;
       }
       if (!opened.replayed) restore();
+      _unacked.removeWhere((message) => !_messages.contains(message));
       applyOpened(opened);
       // A turn the agent says is still running (someone joined it) has its tools running too.
       if (currentTurn == null) {
@@ -1172,6 +1188,7 @@ class ChatSession extends ChatNotifier {
       opened0 = true;
       return opened;
     } finally {
+      _replayUsers = null;
       _replaying = false;
       _opening = false;
       _keepMode();
@@ -1476,7 +1493,15 @@ class ChatSession extends ChatNotifier {
         : MessageRole.agent;
     final id = update.messageId;
     if (text != null) {
+      final meta = update.raw['_meta'];
+      final sentBy =
+          role == MessageRole.user &&
+              meta is Map &&
+              meta[_clientMetaKey] is String
+          ? shortText(meta[_clientMetaKey], limits)
+          : null;
       ChatMessage? existing;
+      var echoed = false;
       if (id != null) {
         for (final message in _messages) {
           if (message.messageId == id && message.role == role) {
@@ -1485,15 +1510,21 @@ class ChatSession extends ChatNotifier {
           }
         }
       }
-      // A message this chat sent and the agent echoes before it has answered the prompt is the same message.
+      // Match a visible pending prompt once. A full replay has no restored prefix to match.
       if (existing == null && id != null && role == MessageRole.user) {
         final mine = _unacked
-            .where((message) => message.text.trim() == text.trim())
+            .where(
+              (message) =>
+                  message.text.trim() == text.trim() &&
+                  (sentBy == null || message.sentBy == sentBy) &&
+                  _messages.contains(message),
+            )
             .firstOrNull;
         if (mine != null) {
           _unacked.remove(mine);
           mine._messageId = id;
           existing = mine;
+          echoed = true;
         }
       }
       // Words given to a running turn come back as a message of their own, even right after the one that began it.
@@ -1511,24 +1542,15 @@ class ChatSession extends ChatNotifier {
           !_unacked.contains(_messages.last)) {
         existing = _messages.last;
       }
-      final meta = update.raw['_meta'];
-      final sentBy =
-          role == MessageRole.user &&
-              meta is Map &&
-              meta[_clientMetaKey] is String
-          ? shortText(meta[_clientMetaKey], limits)
-          : null;
       if (existing != null) {
-        if (chunk) {
+        if (chunk && !echoed) {
           existing._text.append(text);
         } else {
           existing._text.set(text);
         }
         existing._sentBy ??= sentBy;
       } else if (text.isNotEmpty) {
-        _add(
-          _entry(role, text, messageId: id, sentBy: sentBy ?? given?.from),
-        );
+        _add(_entry(role, text, messageId: id, sentBy: sentBy ?? given?.from));
       }
     }
     // A replayed message carries its attachments as content blocks, which have no text of their own.
@@ -2408,7 +2430,9 @@ class ChatSession extends ChatNotifier {
     final ended = _deferredEnd;
     if (_written.isNotEmpty || _delivering || ended == null) return;
     _deferredEnd = null;
-    if (_status != ChatStatus.working) _queueAfter(ended.outcome, ended.steered);
+    if (_status != ChatStatus.working) {
+      _queueAfter(ended.outcome, ended.steered);
+    }
   }
 
   /// The agent can no longer say whether it took what was written to it: that waits in the queue for the person.
@@ -2730,6 +2754,9 @@ class ChatSession extends ChatNotifier {
     String? from,
   ) async {
     await _applyPending();
+    if (!identical(_connection, connection) || connection.isClosed) {
+      throw StateError('A connected ACP peer is required');
+    }
     onPrompt?.call(text, attachments);
     final names = [for (final item in attachments) item.name];
     final v1 = connection.protocolVersion == 1;
@@ -2770,7 +2797,10 @@ class ChatSession extends ChatNotifier {
         _dropV1Prompt(force: true);
         _status = ChatStatus.connected;
         _closeTurn(TurnOutcome.failed);
-      } else if (local != null && _unacked.remove(local)) {
+      } else if (local != null &&
+          identical(_connection, connection) &&
+          !connection.isClosed &&
+          _unacked.remove(local)) {
         _messages.remove(local);
       }
       notifyListeners();
@@ -2823,7 +2853,7 @@ class ChatSession extends ChatNotifier {
       rollback();
       rethrow;
     }
-    if (local != null && _unacked.remove(local) && messageId != null) {
+    if (local != null && messageId != null && _unacked.remove(local)) {
       final other = _messages
           .where(
             (m) =>

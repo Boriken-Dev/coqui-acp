@@ -36,6 +36,9 @@ other session uses it), `dispose()`.
 
 ## ChatSession (extends `ChatNotifier`)
 
+During `reopen`, a host replaying from a cursor can put back the prior user messages with `addMessage` and their original
+timestamps. This retains their message ids and any pending prompt, which its first echo resolves even across a disconnect.
+
 `ChatSession({required id, title, agent, peerId, sessionId, cwd, limits, recorder, hostNoticesKey, clock, agentNames = true})`.
 Host-owned plain fields: `agent`, `peerId`, `sessionId`, `cwd`, `unread`; hooks `onChange`, `onAttention`, `onModeKept(mode, bypass)`.
 

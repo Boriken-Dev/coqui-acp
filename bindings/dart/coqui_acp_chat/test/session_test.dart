@@ -1,5 +1,6 @@
 // What a conversation builds from the updates an agent sends: messages, tool calls with diffs and terminals, plans, notices,
 // compactions, commands, options and usage, and the bounds on each.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:coqui_acp/coqui_acp.dart';
@@ -19,6 +20,43 @@ ChatSession fresh({ChatLimits limits = const ChatLimits(), String? key}) =>
 void main() {
   _grouping();
   group('messages', () {
+    test(
+      'cursor replay resolves a pending prompt across a dropped link',
+      () async {
+        final (:store, :session, :agent) = started();
+        await session.send('Again');
+        final sent = Completer<void>();
+        final ack = Completer<String?>();
+        agent.onPrompt = (_) {
+          sent.complete();
+          return ack.future;
+        };
+        final handingOver = session.send('Again');
+        final lost = expectLater(handingOver, throwsA(isA<AcpFailure>()));
+        await sent.future;
+        await agent.drop();
+        ack.completeError(const AcpFailure('Connection closed'));
+        await lost;
+
+        final held = session.messages.toList();
+        expect(held.map((m) => m.messageId), ['m1', null]);
+        session.attach(FakeConnection());
+        await session.reopen(() async {
+          for (final message in held) {
+            session.addMessage(message.role, message.text, at: message.at);
+          }
+          feed(session, text('user_message', 'Again', id: 'm1'));
+          feed(session, text('user_message_chunk', 'Again', id: 'm2'));
+          return AcpOpenedSession('s1', {}, replayed: true);
+        });
+        expect(session.messages.map((m) => (m.messageId, m.text)), [
+          ('m1', 'Again'),
+          ('m2', 'Again'),
+        ]);
+        store.dispose();
+      },
+    );
+
     test(
       'a v1 chunk continues the last message of its role, and a new role starts another',
       () {
