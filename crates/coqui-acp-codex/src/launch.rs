@@ -322,16 +322,20 @@ fn pairs(pairs: &[(String, String)]) -> Value {
     )
 }
 
-/// A server as Codex's `mcp_servers` entry: `{command, args, env}` or `{url, http_headers}`. Codex has no SSE
-/// transport.
+/// Give session-supplied tools time to wait for a person's answer.
+const MCP_TOOL_TIMEOUT_SECS: u64 = 3600;
+
+/// A server as Codex's `mcp_servers` entry. Codex has no SSE transport.
 fn mcp_server(transport: &McpTransport) -> Option<Value> {
     match transport {
-        McpTransport::Stdio { command, args, env } => {
-            Some(json!({"command": command, "args": args, "env": pairs(env)}))
-        }
-        McpTransport::Http { url, headers } => {
-            Some(json!({"url": url, "http_headers": pairs(headers)}))
-        }
+        McpTransport::Stdio { command, args, env } => Some(json!({
+            "command": command, "args": args, "env": pairs(env),
+            "tool_timeout_sec": MCP_TOOL_TIMEOUT_SECS,
+        })),
+        McpTransport::Http { url, headers } => Some(json!({
+            "url": url, "http_headers": pairs(headers),
+            "tool_timeout_sec": MCP_TOOL_TIMEOUT_SECS,
+        })),
         _ => None,
     }
 }
@@ -486,6 +490,12 @@ mod tests {
         assert_eq!(params["threadId"], "t-1");
         assert_eq!(params["excludeTurns"], false);
         assert_eq!(params["developerInstructions"], "- a bullet");
+        for server in ["files", "docs"] {
+            assert_eq!(
+                params["config"]["mcp_servers"][server]["tool_timeout_sec"],
+                3600
+            );
+        }
         assert_eq!(
             params["config"]["mcp_servers"]["files"]["env"]["TOKEN"],
             "t"

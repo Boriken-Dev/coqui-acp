@@ -203,6 +203,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Codex gives session-supplied MCP tools up to an hour to finish, so tools can wait for a person's answer.
+
 - An account dialog can offer an action beside an unavailable sign-in method and refresh the catalog in place, keeping the account name already typed.
 - Hosts can supply their own words to `SecretShowCard`, including its reveal, copy and confirmation controls.
 - When a window joins a running conversation, a replayed mode update gives it the current mode even before it receives the option list.

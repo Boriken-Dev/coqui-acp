@@ -50,7 +50,7 @@ pub fn valid_config_key(key: &str) -> bool;  pub fn toml_value(value: &Value) ->
 pub fn valid_thread_id(id: &str) -> bool       // letters, digits and dashes, 1 to 128
 ```
 
-The command line holds only `app-server` and the overrides, each one argument `--config=<key>=<value>`: a key part that is not letters, digits, `_` and `-` is a quoted TOML string, and every value is TOML written here (strings with quotes, backslashes and control characters escaped, arrays, objects as inline tables, `null` as `""`), so no value can end its own or start another. MCP servers are `config.mcp_servers.<name>`: `{command, args, env}` for stdio, `{url, http_headers}` for HTTP; Codex has no SSE.
+The command line holds only `app-server` and the overrides, each one argument `--config=<key>=<value>`: a key part that is not letters, digits, `_` and `-` is a quoted TOML string, and every value is TOML written here (strings with quotes, backslashes and control characters escaped, arrays, objects as inline tables, `null` as `""`), so no value can end its own or start another. MCP servers are `config.mcp_servers.<name>`: `{command, args, env}` for stdio, `{url, http_headers}` for HTTP; Codex has no SSE. Session-supplied servers set `tool_timeout_sec` to 3600 so a tool can wait for a person.
 
 ## Session (`CodexSession`)
 
