@@ -859,6 +859,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('usage-empty')), findsOneWidget);
     });
+
+    testWidgets('shows why a usage reading failed', (tester) async {
+      const reason = 'The usage service did not answer.';
+      final report = UsageReport.parse({'supported': true, 'read_failure': reason})!.withSpend(null);
+      await pumpUsage(tester, report);
+      await tester.tap(find.byKey(const Key('usage')));
+      await tester.pumpAndSettle();
+      expect(find.text(reason), findsOneWidget);
+      expect(find.byKey(const Key('usage-empty')), findsNothing);
+      expect(report.toJson()['read_failure'], reason);
+    });
   });
 }
 

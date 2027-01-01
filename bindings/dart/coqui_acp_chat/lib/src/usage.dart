@@ -304,11 +304,12 @@ final class UsageSpend {
 }
 
 /// What an account has used: [supported] false is a real answer (this agent reports none); supported with no buckets is
-/// another, nothing reported yet.
+/// another, nothing reported yet unless the last reading failed.
 final class UsageReport {
   const UsageReport({
     required this.supported,
     this.unsupportedBecause,
+    this.readFailure,
     this.sources = const [],
     this.account,
     this.revision = 0,
@@ -320,6 +321,9 @@ final class UsageReport {
 
   final bool supported;
   final String? unsupportedBecause;
+
+  /// Why the last reading failed, in words safe to show to the person.
+  final String? readFailure;
 
   /// Which kinds of figure the agent can give at all: `reported` and `inferred`.
   final List<String> sources;
@@ -338,6 +342,7 @@ final class UsageReport {
   Map<String, Object?> toJson() => {
     'supported': supported,
     if (unsupportedBecause != null) 'unsupported_because': unsupportedBecause,
+    if (readFailure != null) 'read_failure': readFailure,
     'sources': sources,
     if (account != null) 'account': account,
     'revision': revision,
@@ -351,6 +356,7 @@ final class UsageReport {
   UsageReport withSpend(UsageSpend? spend) => UsageReport(
     supported: supported,
     unsupportedBecause: unsupportedBecause,
+    readFailure: readFailure,
     sources: sources,
     account: account,
     revision: revision,
@@ -370,6 +376,7 @@ final class UsageReport {
     return UsageReport(
       supported: json['supported'] as bool,
       unsupportedBecause: _text(json['unsupported_because'], limits),
+      readFailure: _text(json['read_failure'], limits),
       sources: _texts(json['sources'], limits),
       account: _text(json['account'], limits),
       revision: _count(json['revision']) ?? 0,

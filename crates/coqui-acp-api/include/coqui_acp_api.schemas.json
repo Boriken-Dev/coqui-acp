@@ -1532,6 +1532,13 @@
         ],
         "description": "Why not, when `supported` is false."
       },
+      "read_failure": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "What prevented the last reading, in words safe to show to the person."
+      },
       "sources": {
         "type": "array",
         "items": {

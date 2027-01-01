@@ -200,6 +200,16 @@ fn an_unsupported_report_and_an_empty_one_are_different_answers() {
     assert!(UsageSupport::new(vec![Source::Reported], false).reports());
 }
 
+#[test]
+fn a_failed_reading_round_trips_on_both_wires() {
+    let mut report = UsageReport::new();
+    report.read_failure = Some("The usage service did not answer.".into());
+    let json = write_json(&report);
+    assert_eq!(json, write_value(&report));
+    assert_eq!(read_json::<UsageReport>(&json).unwrap(), report);
+    assert_eq!(read_value::<UsageReport>(&json).unwrap(), report);
+}
+
 /// The names a client and an agent match as text, in every language.
 #[test]
 fn the_extension_names_are_pinned() {

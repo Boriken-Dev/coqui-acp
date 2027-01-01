@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatf
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'cards.dart' show plainText;
 import 'look.dart';
 import 'usage_text.dart';
 
@@ -1069,7 +1070,11 @@ class UsagePill extends StatelessWidget {
     final report = this.report;
     final headline = report == null ? null : headlineOf(report, at);
     final level = headline == null ? UsageLevel.calm : levelOf(headline, at, warnPermille: warnPermille);
-    final text = report == null ? 'No usage yet' : pillText(report, at);
+    final text = switch (report) {
+      null => 'No usage yet',
+      UsageReport(:final readFailure) when headline == null && readFailure != null => 'Usage reading failed',
+      _ => pillText(report, at),
+    };
     return MenuAnchor(
       menuChildren: [UsageMenu(report: report, now: at)],
       builder: (context, controller, _) => InkWell(
@@ -1116,7 +1121,10 @@ class UsageMenu extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (buckets.isEmpty) Text('Nothing reported yet', key: const Key('usage-empty'), style: small),
+              if (report?.readFailure case final reason?)
+                Text(plainText(reason), key: const Key('usage-read-failure'), style: small)
+              else if (buckets.isEmpty)
+                Text('Nothing reported yet', key: const Key('usage-empty'), style: small),
               for (final bucket in buckets)
                 Padding(
                   key: Key('usage-bucket ${bucket.id}'),

@@ -278,7 +278,7 @@ A session's `cwd` and every one of its `additionalDirectories`, on `session/new`
 How much of each usage allowance an account has used, how it refills and when: one model, one ACP extension, one kind method. Counts and money are integers (millionths of a US dollar), times are Unix seconds, lengths are Guatiao's `Duration` (JSON `[seconds, nanoseconds]`); no float appears. The model derives Guatiao's `ToValue`, `FromValue` and `Schema` and serde's `Serialize` and `Deserialize`, with one spelling on both wires: an absent optional is left out (a reader also takes `null`), a list is always written, even empty. `vectors/usage.json` holds every reader to it, and the schemas in `include/coqui_acp_api.schemas.json` are the contract for other languages. A request model (`StartRequest`) refuses a key it does not declare; every answer is read leniently.
 
 ```rust
-#[non_exhaustive] pub struct UsageReport { pub supported: bool, pub unsupported_because: Option<String>, pub sources: Vec<Source>,
+#[non_exhaustive] pub struct UsageReport { pub supported: bool, pub unsupported_because: Option<String>, pub read_failure: Option<String>, pub sources: Vec<Source>,
     pub account: Option<String>, pub revision: u64, pub observed_at: i64, pub buckets: Vec<Bucket>, pub limit: Option<LimitHit>,
     pub spend: Option<Spend> }
 UsageReport::new();  UsageReport::unsupported(reason);  UsageReport::fraction_permille(&Bucket) -> Option<u16>

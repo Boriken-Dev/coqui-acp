@@ -346,6 +346,7 @@ fn every_models_keys_are_pinned() {
                 "buckets",
                 "limit",
                 "observed_at",
+                "read_failure",
                 "revision",
                 "sources",
                 "spend",

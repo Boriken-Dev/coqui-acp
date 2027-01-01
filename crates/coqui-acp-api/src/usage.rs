@@ -584,7 +584,7 @@ impl Spend {
 /// What an account has used, as of the newest of its buckets.
 ///
 /// `supported: false` is a real answer: this harness reports no usage. `supported` with no buckets
-/// is a different one, nothing reported yet.
+/// means nothing reported yet unless the last reading failed.
 #[derive(ToValue, FromValue, Schema, Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[map(crate = ::guatiao)]
 #[non_exhaustive]
@@ -594,6 +594,9 @@ pub struct UsageReport {
     /// Why not, when `supported` is false.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unsupported_because: Option<String>,
+    /// What prevented the last reading, in words safe to show to the person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_failure: Option<String>,
     /// Which kinds of figure it can give at all, so a host knows an agent never reports figures.
     #[map(default)]
     #[serde(default)]
@@ -625,6 +628,7 @@ impl UsageReport {
         Self {
             supported: true,
             unsupported_because: None,
+            read_failure: None,
             sources: Vec::new(),
             account: None,
             revision: 0,
