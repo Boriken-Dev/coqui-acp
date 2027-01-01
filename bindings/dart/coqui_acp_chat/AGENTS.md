@@ -90,7 +90,8 @@ Host-owned plain fields: `agent`, `peerId`, `sessionId`, `cwd`, `unread`; hooks 
   changes while `opening`: `chooseMode`, `cycleMode` and `setBypass` do nothing then, so the kept mode holds (`leaveBypass` still leaves the chat's own Bypass, which only makes requests asked, and the ledger hears of it once it is open). `modeEntries(option)`, `nextMode`, `modeOrder`, `isBypassMode`, `bypassAnswer`, `ownBypass`.
 - **Reopening**: `reopen(open, {keptMode, keptBypass}) -> Future<AcpOpenedSession>`: when the agent sends the conversation it
   replaces what is held (nothing twice); when it only resumes, what is held stays; history is not news; open tool lines become
-  `stopped`, unless what was sent leaves a turn running; the kept mode and Bypass are put back before anything is sent. A second `reopen` while one is under way throws
+  `stopped`, unless what was sent leaves a turn running. A mode update from the replay can name the current mode before the agent lists its options.
+  The kept mode and Bypass are put back before anything is sent. A second `reopen` while one is under way throws
   `StateError`. A turn running when it starts ends as cancelled (a `TurnEvent`) and holds the queue; a queue the person held stays
   held, and so does one behind a kept mode the agent did not take (it is then in `refusedModes`, and `chosenMode` follows the agent)
   or that could not be put back; only otherwise are messages written while it opened sent.

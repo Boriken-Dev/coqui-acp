@@ -726,6 +726,14 @@ void main() {
       () async {
         final (:store, :session, :agent) = started();
         await session.reopen(() async {
+          feed(session, {
+            'sessionUpdate': 'session_info_update',
+            'title': 'Edit the notes',
+          });
+          feed(session, {
+            'sessionUpdate': 'current_mode_update',
+            'currentModeId': 'plan',
+          });
           feed(session, state('running'));
           feed(session, {
             'sessionUpdate': 'tool_call',
@@ -747,6 +755,8 @@ void main() {
         ToolStatus of(String id) => session.toolEntries[id]!.tool!.status;
         expect(session.currentTurn, isNotNull);
         expect((of('w1'), of('w2')), (ToolStatus.pending, ToolStatus.running));
+        expect(session.title, 'Edit the notes');
+        expect(session.mode, 'plan');
         store.dispose();
       },
     );

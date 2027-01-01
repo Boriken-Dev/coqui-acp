@@ -203,6 +203,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- When a window joins a running conversation, a replayed mode update gives it the current mode even before it receives the option list.
 - A conversation's usage menu can show why the last reading failed. `UsageReport.read_failure` carries the reason, separate from whether the provider supports usage.
 - `coqui-acp-harness`: a login its harness renewed is no longer refused as another account's, and the used-up one put back, because the
   renewed file states a name the kept one did not. `accounts::another_account(kept, now)`, which compares a name both files state, takes the

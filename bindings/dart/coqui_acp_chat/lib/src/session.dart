@@ -586,6 +586,7 @@ class ChatSession extends ChatNotifier {
   /// The turns of v1 prompts whose answer has not come, oldest first: an end the connection reports belongs to the first of them.
   final List<ChatTurn> _v1Awaiting = [];
   bool _replaying = false;
+  String? _reportedMode;
 
   /// Whether a message is being handed to the agent.
   bool _delivering = false;
@@ -1053,6 +1054,7 @@ class ChatSession extends ChatNotifier {
       named: Set.of(_attachmentsNamed),
       turns: List.of(_turns),
       plan: _plan,
+      reportedMode: _reportedMode,
     );
     void restore() {
       _messages
@@ -1074,6 +1076,7 @@ class ChatSession extends ChatNotifier {
         ..clear()
         ..addAll(held.turns);
       _plan = held.plan;
+      _reportedMode = held.reportedMode;
     }
 
     _messages.clear();
@@ -1084,6 +1087,7 @@ class ChatSession extends ChatNotifier {
     _attachmentsNamed.clear();
     _turns.clear();
     _plan = const [];
+    _reportedMode = null;
     _replaying = true;
     _opening = true;
     _bypass = keptBypass;
@@ -1361,8 +1365,9 @@ class ChatSession extends ChatNotifier {
         _agentChangedMode(before);
         onOptions?.call();
       case Rendering.choices:
-        if (update.raw['currentModeId'] case final String mode) {
+        if (shortText(update.raw['currentModeId'], limits) case final mode?) {
           final before = modeOptionIn(_options)?.current;
+          _reportedMode = mode;
           for (final option in _options) {
             if (option.isMode) _setCurrent(option.id, mode);
           }
@@ -1872,13 +1877,13 @@ class ChatSession extends ChatNotifier {
 
   // Bypass, modes and options.
 
-  /// The mode shown: the chat's own Bypass, else a choice still waiting, else the agent's mode option.
+  /// The mode shown: the chat's own Bypass, a choice still waiting, or the mode the agent reported.
   String? get mode {
     if (_bypass) return ownBypass;
     final waiting = _pending.values
         .where((choice) => choice.role == OptionRole.mode)
         .firstOrNull;
-    return waiting?.value ?? modeOptionIn(_options)?.current;
+    return waiting?.value ?? modeOptionIn(_options)?.current ?? _reportedMode;
   }
 
   /// The agent's own mode, which the chat's Bypass sits on top of: what the agent says it is in now, never a choice waiting.
