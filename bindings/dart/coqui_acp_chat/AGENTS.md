@@ -54,9 +54,12 @@ Host-owned plain fields: `agent`, `peerId`, `sessionId`, `cwd`, `unread`; hooks 
 - **Prompts**: `send(text, {attachments, from}) -> Future<void>` completes when the agent has been handed the message (v2: its
   acknowledgement; v1: the prompt is under way and was not refused at once). The message is in the conversation before the agent can
   answer, takes its id from the acknowledgement or its echo, and a prompt that is refused leaves nothing behind (a v1 prompt the agent fails before it said anything too; one it echoed in v2 stays). Queued while a turn
-  runs, another message is being handed over, or the conversation is being opened (sent after the kept mode is back; held if it did not open); throws `StateError` past `queued`. `steer(text) -> QueuedMessage?` goes first, even past `queued`, and with a turn running
-  cancels the turn; it returns the message, whose `handedOver` completes when the agent has it, and a steer that cannot be asked of the agent (it throws) or cannot be sent after the turn
+  runs, another message is being handed over, or the conversation is being opened (sent after the kept mode is back; held if it did not open); throws `StateError` past `queued`. `steer(text) -> QueuedMessage?` goes first, even past `queued`; it returns
+  the message, whose `handedOver` completes when the agent has it. With a turn running, `canSteerTurn` says which of two things it does. True (the agent takes words during a turn): the message is written to the turn, which goes on.
+  It is in `steering` until the agent says it has it, and the transcript shows it where the agent took it; one the agent did not take goes to the front of `queue`, and a connection that ends before the agent said puts it there too, held.
+  False: the turn is cancelled and the message sent after it, and a steer that cannot be asked of the agent (it throws) or cannot be sent after the turn
   ended (`handedOver` fails with the reason, also when the turn ended any other way than cancelled) leaves the queue, for the host to give back to the person.
+  A `ChatConnection` of a host's own says it can steer through `canSteer`, `steer` and `steered`; the defaults say it cannot.
   `send` and `steer` take `origin`, kept on the `QueuedMessage` for the host (never read here).
   `steerQueued`, `sendQueued([m])`, `editQueued`, `removeQueued([m])`, `cancel({from})`.
   `beforeQueued` (`Future<void> Function()?`) is awaited before a queued message is handed over, by the queue's own going on or by `sendQueued`, while no other message is taken directly; when it throws the message stays first and the queue is held with the reason.

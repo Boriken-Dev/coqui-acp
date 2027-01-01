@@ -19,7 +19,7 @@ prompts, the queue, answers.
   withdrawn** and its tool line marked `stopped`, never answered. A host takes one back itself with `withdraw`
   (`withdrawQuestion` for a form), saying why.
 - **The prompt queue**: messages written during a turn go when it ends, held (not dropped) after a stop or a failure; **steer**
-  puts one ahead and ends the turn.
+  puts one ahead: given to the running turn when the agent takes words during one, else the turn is ended for it.
 - **Several attached clients**: each prompt is stamped with the client that sent it, **the first answer to a request wins** and the
   others see it settled. (`replay()` for a client that attaches late is experimental, in `package:coqui_acp_chat/experimental.dart`.)
 - **Turns** with their start, end, duration and outcome.

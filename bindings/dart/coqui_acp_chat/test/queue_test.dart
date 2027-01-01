@@ -260,6 +260,181 @@ void main() {
     );
   });
 
+  group('an agent that takes messages during a turn', () {
+    Map<String, Object?> shown(String text, {String? id}) => {
+      'sessionUpdate': 'user_message_chunk',
+      'messageId': ?id,
+      'content': {'type': 'text', 'text': text},
+    };
+
+    test('is given a steer without its turn ending', () async {
+      final (:store, :session, :agent) = started();
+      agent.steers = true;
+      await session.send('long job');
+      expect(session.canSteerTurn, isFalse, reason: 'no turn runs yet');
+      feed(session, state('running'));
+      expect(session.canSteerTurn, isTrue);
+      await session.send('later');
+      final message = (await session.steer('change course'))!;
+      expect(agent.cancels, isEmpty);
+      expect(agent.given.single.$2, 'change course');
+      expect(session.steering.single.text, 'change course');
+      expect(session.queue.single.text, 'later');
+      feed(session, shown('change course', id: 'u9'));
+      agent.outcome(agent.given.single.$1, AcpSteerOutcome.now);
+      await message.handedOver;
+      await settle();
+      expect(session.steering, isEmpty);
+      expect(_users(session), ['long job', 'change course']);
+      feed(session, state('idle', reason: 'end_turn'));
+      await settle();
+      expect(agent.prompts, ['long job', 'later']);
+      store.dispose();
+    });
+
+    test('is given a message already queued', () async {
+      final (:store, :session, :agent) = started();
+      agent.steers = true;
+      await session.send('job');
+      feed(session, state('running'));
+      await session.send('a');
+      await session.send('b');
+      await session.steerQueued(session.queue.last);
+      expect(agent.given.single.$2, 'b');
+      expect(session.queue.single.text, 'a');
+      expect(agent.cancels, isEmpty);
+      store.dispose();
+    });
+
+    test('may say what became of it before it answers', () async {
+      final (:store, :session, :agent) = started();
+      agent
+        ..steers = true
+        ..onSteer = (id) async {
+          agent.outcome(id, AcpSteerOutcome.now);
+          await settle();
+        };
+      await session.send('job');
+      feed(session, state('running'));
+      final message = (await session.steer('now'))!;
+      await message.handedOver;
+      expect(session.steering, isEmpty);
+      expect(session.queue, isEmpty);
+      store.dispose();
+    });
+
+    test(
+      'that ends its turn first keeps the queue until it has answered, and its own turn goes before the queue',
+      () async {
+        final (:store, :session, :agent) = started();
+        agent.steers = true;
+        await session.send('job');
+        feed(session, state('running'));
+        await session.send('later');
+        await session.steer('one more thing');
+        feed(session, state('idle', reason: 'end_turn'));
+        await settle();
+        expect(agent.prompts, ['job'], reason: 'the steer is not settled');
+        feed(session, state('running'));
+        agent.outcome(agent.given.single.$1, AcpSteerOutcome.afterTurn);
+        await settle();
+        expect(agent.prompts, ['job'], reason: 'its own turn runs');
+        feed(session, state('idle', reason: 'end_turn'));
+        await settle();
+        expect(agent.prompts, ['job', 'later']);
+        store.dispose();
+      },
+    );
+
+    test(
+      'and did not take them has them first in the queue, in the order written',
+      () async {
+        final (:store, :session, :agent) = started();
+        agent.steers = true;
+        await session.send('job');
+        feed(session, state('running'));
+        await session.send('later');
+        await session.steer('one');
+        await session.steer('two');
+        feed(session, state('idle', reason: 'end_turn'));
+        for (final (id, _) in agent.given) {
+          agent.outcome(id, AcpSteerOutcome.notTaken);
+        }
+        await settle();
+        expect(agent.prompts, ['job', 'one']);
+        expect(session.queue.map((m) => m.text), ['two', 'later']);
+        expect(session.queueHeld, isNull);
+        store.dispose();
+      },
+    );
+
+    test('and was stopped holds what it did not take', () async {
+      final (:store, :session, :agent) = started();
+      agent.steers = true;
+      await session.send('job');
+      feed(session, state('running'));
+      await session.steer('one');
+      await session.cancel();
+      feed(session, state('idle', reason: 'cancelled'));
+      agent.outcome(agent.given.single.$1, AcpSteerOutcome.notTaken);
+      await settle();
+      expect(agent.prompts, ['job']);
+      expect(session.queue.single.text, 'one');
+      expect(session.queueHeld, 'the turn was stopped');
+      store.dispose();
+    });
+
+    test('and refuses one leaves it first in the queue', () async {
+      final (:store, :session, :agent) = started();
+      agent
+        ..steers = true
+        ..onSteer = (_) async =>
+            throw const AcpFailure('no turn runs', code: -32600);
+      await session.send('job');
+      feed(session, state('running'));
+      await session.send('later');
+      await session.steer('one');
+      expect(session.steering, isEmpty);
+      expect(session.queue.map((m) => m.text), ['one', 'later']);
+      expect(agent.cancels, isEmpty);
+      feed(session, state('idle', reason: 'end_turn'));
+      await settle();
+      expect(agent.prompts, ['job', 'one']);
+      store.dispose();
+    });
+
+    test('and goes away leaves them for the person', () async {
+      final (:store, :session, :agent) = started();
+      agent.steers = true;
+      await session.send('job');
+      feed(session, state('running'));
+      await session.steer('one');
+      session.detach();
+      expect(session.steering, isEmpty);
+      expect(session.queue.single.text, 'one');
+      expect(session.queueHeld, contains('the connection ended'));
+      store.dispose();
+    });
+
+    test('shows it under v1 as a message of its own', () async {
+      final (:store, :session, :agent) = started(version: 1);
+      final turn = Completer<String?>();
+      agent
+        ..steers = true
+        ..onPrompt = (_) => turn.future;
+      await session.send('job');
+      await session.steer('one');
+      feed(session, shown('one'));
+      agent.outcome(agent.given.single.$1, AcpSteerOutcome.now);
+      await settle();
+      expect(_users(session), ['job', 'one']);
+      agent.event(const AcpCompleted('end_turn', sessionId: 's1'));
+      turn.complete(null);
+      await settle();
+      store.dispose();
+    });
+  });
+
   group('steering', () {
     test(
       'puts a message ahead of the queue and ends the turn, which then goes on with it first',

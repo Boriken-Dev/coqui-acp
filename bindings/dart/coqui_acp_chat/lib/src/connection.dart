@@ -35,6 +35,21 @@ abstract class ChatConnection {
   /// Asks the agent to end the running turn.
   Future<void> cancel(String sessionId);
 
+  /// Whether [steer] can add words to a running turn of [sessionId]. It can turn true once the session has begun a turn.
+  bool canSteer(String sessionId) => false;
+
+  /// Gives the running turn more words under [id], and answers once the agent was given them. Throws [AcpFailure] when it was
+  /// not. [steered] says what became of them.
+  Future<void> steer(
+    String sessionId,
+    String id,
+    String text, {
+    List<AcpAttachment> attachments = const [],
+  }) => throw UnsupportedError('This connection cannot steer');
+
+  /// What became of each message [steer] gave, which can arrive before [steer] answers.
+  Stream<AcpSteered> get steered => const Stream.empty();
+
   /// `session/set_mode`.
   Future<void> setMode(String sessionId, String modeId);
 
@@ -110,6 +125,17 @@ final class AcpChatConnection extends ChatConnection {
 
   @override
   Future<void> cancel(String sessionId) => client.cancel(sessionId);
+  @override
+  bool canSteer(String sessionId) => client.canSteer(sessionId);
+  @override
+  Future<void> steer(
+    String sessionId,
+    String id,
+    String text, {
+    List<AcpAttachment> attachments = const [],
+  }) => client.steer(sessionId, id, text, attachments: attachments);
+  @override
+  Stream<AcpSteered> get steered => client.steered;
   @override
   Future<void> setMode(String sessionId, String modeId) =>
       client.setMode(sessionId, modeId);

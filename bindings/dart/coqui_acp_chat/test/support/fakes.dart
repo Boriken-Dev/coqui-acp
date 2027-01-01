@@ -12,12 +12,18 @@ final class FakeConnection extends ChatConnection {
   final _updates = StreamController<AcpSessionUpdate>.broadcast();
   final _events = StreamController<AcpEvent>.broadcast();
   final _notices = StreamController<UsageNotice>.broadcast();
+  final _steered = StreamController<AcpSteered>.broadcast();
   bool closed = false;
 
   /// Every prompt sent, as its text.
   final prompts = <String>[];
   final attachmentNames = <List<String>>[];
   final cancels = <String>[];
+
+  /// Whether the agent takes words during a turn, and each it was given, as its id and text.
+  bool steers = false;
+  final given = <(String, String)>[];
+  Future<void> Function(String id)? onSteer;
   final modes = <String>[];
   final configs = <(String, String)>[];
 
@@ -66,6 +72,27 @@ final class FakeConnection extends ChatConnection {
   }
 
   @override
+  bool canSteer(String sessionId) => steers;
+  @override
+  Stream<AcpSteered> get steered => _steered.stream;
+
+  @override
+  Future<void> steer(
+    String sessionId,
+    String id,
+    String text, {
+    List<AcpAttachment> attachments = const [],
+  }) {
+    given.add((id, text));
+    calls.add('steer:$text');
+    return onSteer?.call(id) ?? Future.value();
+  }
+
+  /// Says what became of the words given under [id].
+  void outcome(String id, AcpSteerOutcome outcome, {String session = 's1'}) =>
+      _steered.add(AcpSteered(session, id, outcome));
+
+  @override
   Future<void> setMode(String sessionId, String modeId) {
     modes.add(modeId);
     calls.add('mode:$modeId');
@@ -99,6 +126,7 @@ final class FakeConnection extends ChatConnection {
     await _updates.close();
     await _events.close();
     await _notices.close();
+    await _steered.close();
   }
 
   /// Ends the connection as a dropped channel does: its updates end, and it is closed.
