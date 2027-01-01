@@ -5,6 +5,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::time::Duration;
 use std::sync::mpsc::Receiver;
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
@@ -20,6 +21,9 @@ use super::{CHILD_META_KEY, Conversation, HarnessError, Settings};
 use crate::event::{
     Content, Event, Outcome, PermissionRequest, Severity, Stop, ToolCall, TurnEnd, Usage,
 };
+
+/// How long a closing session waits for the harness to say what became of the steers it took.
+const STEER_LIMIT: Duration = Duration::from_secs(5);
 
 /// What goes through a session's channel: the harness's events, an answer that has to follow them, and the word that
 /// the session's own answer has gone, before which nothing of it is told.
@@ -584,7 +588,7 @@ impl Session {
         // A client may disconnect as soon as it sees the close reply.
         drop(
             self.steer_done
-                .wait_while(self.state(), |state| state.steers > 0)
+                .wait_timeout_while(self.state(), STEER_LIMIT, |state| state.steers > 0)
                 .unwrap_or_else(PoisonError::into_inner),
         );
     }

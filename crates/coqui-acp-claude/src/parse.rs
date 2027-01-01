@@ -1325,12 +1325,16 @@ impl Parser {
             events.push(Event::Denied(denied));
         }
         let named = named_messages(value);
-        let follow_up = named.iter().any(|uuid| self.follow_up.contains(*uuid));
+        // A result may name no message. Unless a background task began its turn, it ends the one that runs.
+        let running = named.is_empty()
+            && value.pointer("/origin/kind").and_then(Value::as_str) != Some("task-notification");
+        let follow_up = running && !self.follow_up.is_empty()
+            || named.iter().any(|uuid| self.follow_up.contains(*uuid));
         if follow_up {
             self.follow_up.clear();
         }
         let own = follow_up || self.lifecycle && self.naming && !self.running;
-        if !follow_up && !self.answers_prompt(&named) {
+        if !follow_up && !self.answers_prompt(&named, running) {
             // A turn Claude Code began by itself: what a stop, a limit and an error line left stays for ours. Its words
             // came as messages, except an error's, which only the `result` holds; a stop's own is no news.
             let aborted = value
@@ -1393,15 +1397,16 @@ impl Parser {
     }
 
     /// Whether this `result` ends a turn of ours, taking off the prompts it answers. With no prompt written with a
-    /// `uuid`, or a Claude Code that does not report delivery, every `result` does.
-    fn answers_prompt(&mut self, named: &[&str]) -> bool {
+    /// `uuid`, or a Claude Code that does not report delivery, every `result` does; `running` says it ends the turn that
+    /// runs, whose prompts have started.
+    fn answers_prompt(&mut self, named: &[&str], running: bool) -> bool {
         if !self.lifecycle || self.prompts.is_empty() {
             self.prompts.clear();
             return true;
         }
         let before = self.prompts.len();
         self.prompts
-            .retain(|prompt| !named.contains(&prompt.uuid.as_str()));
+            .retain(|prompt| !(named.contains(&prompt.uuid.as_str()) || running && prompt.started));
         self.prompts.len() < before
     }
 }

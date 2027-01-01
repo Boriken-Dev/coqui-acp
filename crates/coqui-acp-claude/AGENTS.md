@@ -146,8 +146,9 @@ pub fn version(&self) -> Option<&str>;  pub fn session(&self) -> Option<&str>
 | `control_response` | kept for `answers`, never an event |
 
 Where `init` lists `msg_lifecycle_v1`, a `result` ends a named prompt only when
-`user_message_uuids` (or `user_message_uuid`) names it. Other results still report the program's own
-words, usage and denials. Without named prompts or message lifecycle support, every result ends the turn.
+`user_message_uuids` (or `user_message_uuid`) names it, or when it names no message, the prompt has started
+and no background task began the turn (`origin.kind` `task-notification`). Other results still report the
+program's own words, usage and denials. Without named prompts or message lifecycle support, every result ends the turn.
 
 `steer` uses default priority with a fresh Claude UUID and the same blocks as `prompt`. It requires
 `msg_lifecycle_v1`. The message's `started` reports `Now` before the result of the turn it was sent to,

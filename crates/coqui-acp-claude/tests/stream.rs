@@ -2089,7 +2089,7 @@ fn nameless(origin: Option<&str>) -> Value {
 }
 
 #[test]
-fn steer_a_result_that_names_no_prompt_cannot_end_ours_after_it_started() {
+fn a_result_that_names_no_prompt_is_ours_only_once_ours_started_and_no_task_began_it() {
     let (mut parser, _) = parser();
     parser.prompting_as("ours");
     let before = [
@@ -2100,12 +2100,9 @@ fn steer_a_result_that_names_no_prompt_cannot_end_ours_after_it_started() {
         nameless(None),
         lifecycle("ours", "started"),
         nameless(Some("task-notification")),
-        nameless(None),
     ];
     assert!(turns_of(&mut parser, &before).is_empty());
-    let named = json!({"type": "result", "subtype": "success", "user_message_uuids": ["ours"],
-        "origin": {"kind": "task-notification"}});
-    assert_eq!(turns_of(&mut parser, &[named]).len(), 1);
+    assert_eq!(turns_of(&mut parser, &[nameless(None)]).len(), 1);
 }
 
 #[test]
