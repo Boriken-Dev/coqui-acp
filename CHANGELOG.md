@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The Dart packages steer too. `coqui_acp`: `AcpClient.canSteer`, `steer` and `steered`. `coqui_acp_chat`: `ChatSession.steer` and `steerQueued` write to the running turn when the agent takes words during one (`canSteerTurn`), and `steering` lists what it has not said it took; any other agent is stopped first, as before. `coqui_acp_chat_ui`: the Steer button no longer says that the turn stops.
 - Claude transcript replay and export retain steered messages stored as queued commands and deduplicate their user lines.
 
+- `coqui-acp-api`: `DEFAULT_LIMIT_PHRASES` takes "402 Payment Required" and "balance exhausted", the words of a Grok plan that is used up.
 - `coqui-acp-api`: `infer_limit` reads a reset written as `regain access on 2026-12-01 at 00:00 UTC`, and `coqui-acp-claude`
   takes it as the reset of an API key refused at its spending limit.
 - `coqui-acp-harness`: a Grok turn's result states its tokens and cost as the standard `usage`, read from Grok's own `_meta`. `StdioDef` has a new field, `turn_usage` (`TurnUsage`), which a harness defined outside the

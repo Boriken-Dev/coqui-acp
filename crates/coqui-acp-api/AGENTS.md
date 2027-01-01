@@ -283,7 +283,7 @@ How much of each usage allowance an account has used, how it refills and when: o
     pub spend: Option<Spend> }
 UsageReport::new();  UsageReport::unsupported(reason);  UsageReport::fraction_permille(&Bucket) -> Option<u16>
 UsageReport::inferred(LimitHit) -> UsageReport     // a host's report for an agent that reports nothing: sources [inferred], one exhausted `inferred` bucket of unknown coverage, no figures
-pub const DEFAULT_LIMIT_PHRASES: &[&str];                     // RESOURCE_EXHAUSTED, "Resource has been exhausted", "exhausted your capacity", "Error 429", "rate limit", "usage limit", "quota", throttling_error
+pub const DEFAULT_LIMIT_PHRASES: &[&str];                     // RESOURCE_EXHAUSTED, "Resource has been exhausted", "exhausted your capacity", "Error 429", "402 Payment Required", "balance exhausted", "rate limit", "usage limit", "quota", throttling_error
 pub fn infer_limit(text: &str, phrases: &[&str]) -> Option<LimitHit>   // a failed turn's text read as a limit; see "Inferred limits"
 pub fn rfc3339_seconds(text: &str) -> Option<i64>   // Unix seconds; `Z` or an offset, a fraction dropped
 #[non_exhaustive] pub struct Bucket { pub id: String, pub label: Option<String>, pub group: Option<String>, pub models: Coverage,

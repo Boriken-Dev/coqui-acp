@@ -749,14 +749,17 @@ impl UsageSupport {
 /// sets none of its own. A host's list replaces these; it does not extend them.
 ///
 /// They cover Antigravity's Google errors (`RESOURCE_EXHAUSTED`, "Resource has been exhausted",
-/// "exhausted your capacity"), an HTTP 429 ("Error 429"), a LiteLLM gateway's `throttling_error`
-/// and the plain words "rate limit", "usage limit" and "quota". Antigravity's 503 "No capacity
+/// "exhausted your capacity"), an HTTP 429 ("Error 429"), an HTTP 402 ("402 Payment Required") and Grok's
+/// "balance exhausted", a LiteLLM gateway's `throttling_error` and the plain words "rate limit",
+/// "usage limit" and "quota". Antigravity's 503 "No capacity
 /// available" is a shortage of capacity, not a quota, and matches none of them.
 pub const DEFAULT_LIMIT_PHRASES: &[&str] = &[
     "RESOURCE_EXHAUSTED",
     "Resource has been exhausted",
     "exhausted your capacity",
     "Error 429",
+    "402 Payment Required",
+    "balance exhausted",
     "rate limit",
     "usage limit",
     "quota",

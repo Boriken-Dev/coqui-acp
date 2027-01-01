@@ -88,6 +88,15 @@ fn each_default_phrase_matches_in_any_case_and_names_itself() {
 }
 
 #[test]
+fn a_used_up_balance_is_a_limit_of_credit() {
+    let hit =
+        defaults("API error (status 402 Payment Required): Grok Build usage balance exhausted")
+            .expect("a limit");
+    assert_eq!(hit.kind, Some(LimitKind::Credit));
+    assert_eq!(hit.resets_at, None);
+}
+
+#[test]
 fn an_unrelated_failure_is_no_limit() {
     for text in [
         "",
