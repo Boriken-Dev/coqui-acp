@@ -213,6 +213,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The Dart Changes pane builds diff rows as they scroll into view.
+
 - Dart chat keeps pending prompts across disconnects and merges their echoes when replaying from a saved cursor.
 
 - Pi advertises that it declines client-provided MCP servers in ACP v1 and v2. The harness exposes `Takes::mcp_stdio` for adapters that decline stdio servers.

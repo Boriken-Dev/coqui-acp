@@ -272,6 +272,7 @@ itself, whatever `focusNode` it is given; `paste()` is public.
 `ChangesPane({files, isViewed, onViewed, onComment, onClose, color, dialog})`: files as the agent sent them, a mark of viewed per file
 version, and a comment on a line written into the message. `FileChange.lines` contains Caney's `DiffLine` values, with
 `oldNumber` and `newNumber` in place of `ChangeLine.old` and `now`.
+The pane builds rows as they approach the visible portion of each file and keeps a single horizontal scroll per file.
 
 Import `package:caney/diff.dart` for `DiffView.inline(diff: ..., path: ..., wrap: ..., contextLines: ...)`. Use `compareTexts` and
 `readDiff` from that library or from plain Dart's `package:caney_core/diff.dart` in place of `diffLines` and `patchLines`. Set

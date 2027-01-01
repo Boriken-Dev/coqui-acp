@@ -1,6 +1,9 @@
 import 'package:caney/diff.dart';
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -86,6 +89,55 @@ void main() {
       expect(find.byKey(const ValueKey('line src/new.js new 1')), findsOneWidget);
     });
 
+    testWidgets('builds only nearby rows of a 10,000-line diff and scrolls both ways', (tester) async {
+      final file = FileChange('large.txt')
+        ..whole = true
+        ..after = List.generate(10000, (i) => 'row ${i + 1}${i == 0 ? 'x' * 160 : ''}\n').join();
+      final built = <String>{};
+      final look = theme().extension<ChatLook>()!.copyWith(
+        codeSpans: (line, _, style) {
+          built.add(line);
+          return TextSpan(text: line, style: style);
+        },
+      );
+      await tester.pumpWidget(host(ChangesPane(
+        files: [file],
+        isViewed: (_) => false,
+        onViewed: (_, _) {},
+        onComment: (_) {},
+      ), look: look));
+      expect(file.added, 10000);
+      expect(built.length, lessThan(100));
+      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(find.byKey(const ValueKey('line large.txt new 1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('line large.txt new 10000')), findsNothing);
+
+      final list = find.descendant(of: find.byType(SingleChildScrollView), matching: find.byType(ListView));
+      final vertical = tester.state<ScrollableState>(find.descendant(of: list, matching: find.byType(Scrollable))).position;
+      final horizontal = Scrollable.of(tester.element(list), axis: Axis.horizontal).position;
+      expect(horizontal.maxScrollExtent, greaterThan(0));
+      horizontal.jumpTo(horizontal.maxScrollExtent);
+      await tester.pump();
+      expect(horizontal.pixels, greaterThan(0));
+      vertical.jumpTo(2000);
+      await tester.pumpAndSettle();
+      expect(built.length, lessThan(200));
+      expect(built.any((line) => line == 'row 120'), isTrue);
+    });
+
+    testWidgets('a short diff in a message takes only its content height', (tester) async {
+      await tester.pumpWidget(host(ToolCard(tool: tool(
+        'edit',
+        title: 'Edit file',
+        content: [diff('file.txt', 'old\n', 'new\n')],
+      ))));
+      await tester.tap(find.text('Edit file'));
+      await tester.pumpAndSettle();
+      final inline = find.byType(DiffView);
+      expect(tester.getSize(inline).height, lessThan(100));
+      expect(find.textContaining('new', findRichText: true), findsWidgets);
+    });
+
     testWidgets('the checkbox marks a file viewed and folds it', (tester) async {
       final log = <String>[];
       await tester.pumpWidget(pane(log: log));
@@ -104,6 +156,41 @@ void main() {
       await tester.tap(find.text('Add to message'));
       await tester.pumpAndSettle();
       expect(comment, 'src/calc.js:2: `2`\nuse a name\n');
+    });
+
+    testWidgets('a diff row can be selected with the mouse and activated from the keyboard', (tester) async {
+      String? selected;
+      await tester.pumpWidget(host(SelectionArea(
+        onSelectionChanged: (selection) => selected = selection?.plainText,
+        child: ChangesPane(
+          files: changesOf(edits()),
+          isViewed: (_) => false,
+          onViewed: (_, _) {},
+          onComment: (_) {},
+        ),
+      )));
+      final row = find.byKey(const ValueKey('line src/new.js new 1'));
+      final text = find.descendant(of: row, matching: find.byType(RichText));
+      final paragraph = tester.renderObject<RenderParagraph>(text);
+      final word = paragraph.getBoxesForSelection(
+        const TextSelection(baseOffset: 7, extentOffset: 12),
+      ).single.toRect();
+      final from = paragraph.localToGlobal(Offset(word.left / 2, word.center.dy));
+      final mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      await mouse.moveBy(Offset(word.left / 2, 0));
+      await tester.pump();
+      await mouse.moveBy(Offset(word.width + 2, 0));
+      await tester.pumpAndSettle();
+      expect(selected, contains('fresh'));
+      await mouse.up();
+
+      Focus.of(tester.element(text)).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('Comment on src/new.js:1'), findsOneWidget);
     });
 
     testWidgets('a removed line is named by its old number, and an empty comment adds nothing', (tester) async {

@@ -1,10 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:caney/diff.dart';
 import 'package:coqui_acp_chat/coqui_acp_chat.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'entry.dart';
 import 'look.dart';
-
 
 /// One file a session's tools changed, as the agent reported it: what it showed before the first change and after the last, and
 /// any patches it wrote. Built from ACP updates alone, so it is what the agent sent, never the file on disk.
@@ -227,6 +228,7 @@ class _FileViewState extends State<_FileView> {
   late bool _open = !widget.viewed;
   late List<DiffLine?> _rows;
   late DiffLimit? _limit;
+  late int _columns;
 
   @override
   void initState() {
@@ -244,6 +246,15 @@ class _FileViewState extends State<_FileView> {
     final file = widget.file;
     _rows = _shown(file.lines);
     _limit = file._wholeDiff.limit ?? file._patchDiffs.map((patch) => patch.limit).nonNulls.firstOrNull;
+    _columns = 1;
+    for (final line in _rows.nonNulls) {
+      final number = line.newNumber ?? line.oldNumber;
+      var columns = math.max(4, '${number ?? ''}'.length) + 3;
+      for (final unit in line.text.codeUnits) {
+        columns += unit == 9 ? 8 : (unit < 128 ? 1 : 2);
+      }
+      _columns = math.max(_columns, columns);
+    }
   }
 
   @override
@@ -293,42 +304,72 @@ class _FileViewState extends State<_FileView> {
           margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
           constraints: const BoxConstraints(maxHeight: 480),
           decoration: BoxDecoration(color: look.code, borderRadius: BorderRadius.circular(look.radius / 2)),
-          child: SingleChildScrollView(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (final line in _rows)
-                  if (line == null || line.kind == DiffKind.gap)
-                    Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text('⋯', style: mono.copyWith(color: look.muted)))
-                  else if (line.kind == DiffKind.other)
-                    // No part of the patch counts it, so it has no line number to comment on. It is still what was sent.
-                    Padding(padding: const EdgeInsets.only(right: 8), child: codeLine(look, ' ' * 7, line.text, mono, path: file.path))
-                  else
-                    InkWell(
-                      key: ValueKey('line ${file.path} ${line.newNumber != null ? 'new ${line.newNumber}' : 'old ${line.oldNumber}'}'),
-                      onTap: () => widget.onComment(line),
-                      child: Container(
-                        color: switch (line.kind) {
-                          DiffKind.added => look.added,
-                          DiffKind.removed => look.removed,
-                          _ => null,
-                        },
-                        padding: const EdgeInsets.only(right: 8),
-                        child: codeLine(
-                          look,
-                          '${'${line.newNumber ?? ''}'.padLeft(4)} ${switch (line.kind) { DiffKind.added => '+', DiffKind.removed => '-', _ => ' ' }} ',
-                          line.text,
-                          mono,
-                          path: file.path,
-                        ),
-                      ),
-                    ),
-              ]),
-            ),
+          child: LayoutBuilder(
+            builder: (context, room) {
+              // Give the vertical viewport its width without building rows to measure it.
+              final cell = TextPainter(
+                text: TextSpan(text: '0', style: mono),
+                textDirection: TextDirection.ltr,
+                textScaler: MediaQuery.textScalerOf(context),
+              )..layout();
+              final width = math.max(room.maxWidth, _columns * cell.width + 16);
+              cell.dispose();
+              final viewport = SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: width,
+                  child: ListView.builder(
+                    primary: false,
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    itemCount: _rows.length,
+                    itemBuilder: (context, index) => _row(_rows[index], look, mono),
+                  ),
+                ),
+              );
+              return SelectionContainer.maybeOf(context) == null
+                  ? SelectionArea(child: viewport)
+                  : viewport;
+            },
           ),
         ),
       ],
     ]);
+  }
+
+  Widget _row(DiffLine? line, ChatLook look, TextStyle mono) {
+    if (line == null || line.kind == DiffKind.gap) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Text('⋯', style: mono.copyWith(color: look.muted)),
+      );
+    }
+    final path = widget.file.path;
+    if (line.kind == DiffKind.other) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: codeLine(look, ' ' * 7, line.text, mono, path: path),
+      );
+    }
+    final sign = switch (line.kind) {
+      DiffKind.added => '+',
+      DiffKind.removed => '-',
+      _ => ' ',
+    };
+    final prefix = '${'${line.newNumber ?? ''}'.padLeft(4)} $sign ';
+    return InkWell(
+      key: ValueKey('line $path ${line.newNumber != null ? 'new ${line.newNumber}' : 'old ${line.oldNumber}'}'),
+      onTap: () => widget.onComment(line),
+      child: Container(
+        color: switch (line.kind) {
+          DiffKind.added => look.added,
+          DiffKind.removed => look.removed,
+          _ => null,
+        },
+        padding: const EdgeInsets.only(right: 8),
+        child: codeLine(look, prefix, line.text, mono, path: path),
+      ),
+    );
   }
 
   /// The changed lines with three around each, a null where lines are left out.
