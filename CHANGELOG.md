@@ -203,6 +203,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Grok reports its local login as signed out when its default home's login file has been cleared.
+
 - Codex gives session-supplied MCP tools up to an hour to finish, so tools can wait for a person's answer.
 
 - An account dialog can offer an action beside an unavailable sign-in method and refresh the catalog in place, keeping the account name already typed.

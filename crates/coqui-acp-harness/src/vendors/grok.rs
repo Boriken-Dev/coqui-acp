@@ -18,7 +18,7 @@ use coqui_acp_api::{
     ASK, AUTH, Credentials, LoginForm, LoginMethodInfo, LoginOutcome, LoginPrompter, LoginRequest,
     MODEL_API, OPEN_URL, OpenUrl, PROXY, ProcessSpawner, USER_CODE,
 };
-use coqui_acp_api::{Environment, SignedInCheck, SignedInState};
+use coqui_acp_api::{Environment, SignedInCheck};
 
 use coqui_acp_api::standard;
 
@@ -283,22 +283,34 @@ const SIGN_IN_VARIABLES: &[&str] = &["XAI_API_KEY", "GROK_CODE_XAI_API_KEY"];
 /// [`SIGN_IN_VARIABLES`]. Without `GROK_HOME` the home is assumed to be `.grok` below the user's home, which was not measured,
 /// so a file missing there is unknown, not signed out.
 fn signed_in(environment: &Environment, _wait: Duration) -> SignedInCheck {
+    use signed_in::FileState;
+
+    if let Some(found) = signed_in::by_variable(environment, SIGN_IN_VARIABLES) {
+        return found;
+    }
     let named = signed_in::value(environment, "GROK_HOME").map(PathBuf::from);
     let assumed = named.is_none();
     let home = named.or_else(|| signed_in::home(environment).map(|home| home.join(".grok")));
-    let path = home.map(|home| home.join(AUTH_FILE));
-    let answer = signed_in::answer_for_file(
-        environment,
-        SIGN_IN_VARIABLES,
-        path.as_deref(),
-        "Grok's auth.json",
-    );
-    if assumed && answer.state == SignedInState::SignedOut {
+    let Some(home) = home else {
         return SignedInCheck::unknown(
-            "Grok's auth.json is not in the folder Grok is assumed to keep it in (.grok below the home), which was not measured, and GROK_HOME is not set",
+            "the folder Grok's auth.json is kept in could not be worked out",
         );
+    };
+    let no_login = |why| {
+        SignedInCheck::signed_out(alloc::format!(
+            "Grok's auth.json {why}{}",
+            signed_in::variables_note(SIGN_IN_VARIABLES)
+        ))
+    };
+    match signed_in::file_state(&home.join(AUTH_FILE)) {
+        FileState::Present => SignedInCheck::signed_in(),
+        FileState::Empty => no_login("holds no login"),
+        FileState::Missing if assumed => SignedInCheck::unknown(
+            "Grok's auth.json is not in the folder Grok is assumed to keep it in (.grok below the home), which was not measured, and GROK_HOME is not set",
+        ),
+        FileState::Missing => no_login("is not there"),
+        FileState::Unreadable => SignedInCheck::unknown("Grok's auth.json could not be read"),
     }
-    answer
 }
 
 /// How the stdio provider runs it.
@@ -587,6 +599,34 @@ mod tests {
     #[test]
     fn the_table_is_well_formed() {
         assert_eq!(TARGET.well_formed(), Ok(()));
+    }
+
+    #[test]
+    fn groks_emptied_login_in_the_default_home_is_signed_out() {
+        use coqui_acp_api::SignedInState;
+
+        let home = std::env::temp_dir().join(alloc::format!(
+            "coqui-acp-grok-empty-login-{}",
+            std::process::id()
+        ));
+        let grok = home.join(".grok");
+        std::fs::create_dir_all(&grok).expect("a test home");
+        let home_text = home.to_str().expect("a text path");
+        let environment = Environment::from_iter([
+            ("HOME", home_text),
+            ("USERPROFILE", home_text),
+            ("GROK_HOME", ""),
+            ("XAI_API_KEY", ""),
+            ("GROK_CODE_XAI_API_KEY", ""),
+        ]);
+        let path = grok.join(AUTH_FILE);
+        std::fs::write(&path, "{}").expect("a cleared login file");
+        let cleared = signed_in(&environment, Duration::ZERO);
+        std::fs::remove_file(path).expect("remove the cleared login file");
+        let missing = signed_in(&environment, Duration::ZERO);
+        std::fs::remove_dir_all(home).expect("remove the test home");
+        assert_eq!(cleared.state, SignedInState::SignedOut);
+        assert_eq!(missing.state, SignedInState::Unknown);
     }
 
     #[test]
