@@ -1,9 +1,11 @@
 //! What the operations take and answer.
 
+use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::time::Duration;
 
+use coqui_acp_pool::Member;
 use guatiao::{FromValue, Schema, Timestamp, ToValue};
 
 use crate::error::Error;
@@ -97,6 +99,40 @@ pub struct Room {
     pub now: Timestamp,
     /// One per candidate, in the candidates' order.
     pub accounts: Vec<Occupancy>,
+    pub(crate) members: Option<BTreeMap<String, usize>>,
+}
+
+impl Room {
+    /// Keys pool occupancy by member id. Supply ids in the same order as the candidate accounts.
+    #[must_use]
+    pub fn with_member_ids(mut self, ids: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.members = Some(
+            ids.into_iter()
+                .take(self.accounts.len())
+                .enumerate()
+                .map(|(at, id)| (id.into(), at))
+                .collect(),
+        );
+        self
+    }
+
+    fn occupancy(&self, id: &str) -> Option<&Occupancy> {
+        match &self.members {
+            Some(members) => self.accounts.get(*members.get(id)?),
+            None => self.accounts.iter().find(|entry| entry.account == id),
+        }
+    }
+}
+
+impl<T> coqui_acp_pool::Occupancy<T> for Room {
+    /// The snapshot already reflects any run excluded when it was read.
+    fn active(&self, member: &Member<T>, _excluding: Option<&str>) -> u32 {
+        self.occupancy(&member.id).map_or(0, |entry| entry.active)
+    }
+
+    fn last_used(&self, member: &Member<T>) -> Option<i64> {
+        Some(self.occupancy(&member.id)?.last_taken?.seconds())
+    }
 }
 
 /// One account's live seats and last use.
@@ -191,5 +227,33 @@ mod tests {
         assert!(matches!(lifetime.after(last), Err(Error::TtlOutOfRange)));
         let long = Lifetime::new(Duration::MAX, Duration::ZERO).unwrap();
         assert!(matches!(long.after(at), Err(Error::TtlOutOfRange)));
+    }
+
+    #[test]
+    fn room_answers_pool_occupancy_by_account_or_member_id() {
+        use coqui_acp_pool::Occupancy as _;
+
+        let now = Timestamp::from_unix(42, 0).unwrap();
+        let account = Occupancy {
+            account: "shared".into(),
+            active: 3,
+            last_taken: Some(now),
+        };
+        let room = Room {
+            now,
+            accounts: alloc::vec![account.clone(), account],
+            members: None,
+        };
+        let shared = Member::new("shared", ());
+        assert_eq!(room.active(&shared, None), 3);
+        assert_eq!(room.last_used(&shared), Some(42));
+        let room = room.with_member_ids(["one", "two"]);
+        for id in ["one", "two"] {
+            let member = Member::new(id, ());
+            assert_eq!(room.active(&member, Some("already-excluded")), 3);
+            assert_eq!(room.last_used(&member), Some(42));
+        }
+        assert_eq!(room.active(&shared, None), 0);
+        assert_eq!(room.last_used(&shared), None);
     }
 }

@@ -123,6 +123,11 @@ Holder::new(id: impl Into<String>, host: impl Into<String>, pid: u32, pid_starte
 
 ## Example: a pool's decision as `choose`
 
+`Room` implements `coqui_acp_pool::Occupancy<T>` for any member payload. Pass it to `Switchboard::occupancy`.
+Member ids default to account ids. When they differ, use `room.with_member_ids(ids)` with one id per candidate in the order
+supplied to `counts` or `take`. The room answers its snapshot as read, so use `take` when the asking run must be excluded.
+Unknown ids have zero live seats and no last-use time.
+
 ```rust
 use core::time::Duration;
 

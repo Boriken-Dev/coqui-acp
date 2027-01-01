@@ -149,7 +149,11 @@ mod read {
                     last_taken: taken.get(account).copied().flatten(),
                 })
                 .collect();
-            Ok(Room { now, accounts })
+            Ok(Room {
+                now,
+                accounts,
+                members: None,
+            })
         }
     }
 }

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A seat `Room` supplies pool occupancy directly. Use `with_member_ids` when pool member ids differ from account ids.
+
 - Claude and Codex sessions can take a steer during a running turn. ACP v1 and v2 report delivery or return the words to the caller, and the Rust client offers the extension.
 - The Dart packages steer too. `coqui_acp`: `AcpClient.canSteer`, `steer` and `steered`. `coqui_acp_chat`: `ChatSession.steer` and `steerQueued` write to the running turn when the agent takes words during one (`canSteerTurn`), and `steering` lists what it has not said it took; any other agent is stopped first, as before. `coqui_acp_chat_ui`: the Steer button no longer says that the turn stops.
 - Claude transcript replay and export retain steered messages stored as queued commands and deduplicate their user lines.
