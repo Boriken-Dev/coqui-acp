@@ -279,18 +279,17 @@ pub static DEF: HarnessDef = HarnessDef {
 /// The variables Grok signs in by itself with: a key of xAI's API.
 const SIGN_IN_VARIABLES: &[&str] = &["XAI_API_KEY", "GROK_CODE_XAI_API_KEY"];
 
-/// Whether Grok has a login: `auth.json` in its home (`GROK_HOME`) that holds something, or a key in one of
-/// [`SIGN_IN_VARIABLES`]. Without `GROK_HOME` the home is assumed to be `.grok` below the user's home, which was not measured,
-/// so a file missing there is unknown, not signed out.
+/// Whether Grok has a login: `auth.json` in its home (`GROK_HOME`, else `.grok` below the user's home) that holds something,
+/// or a key in one of [`SIGN_IN_VARIABLES`].
 fn signed_in(environment: &Environment, _wait: Duration) -> SignedInCheck {
     use signed_in::FileState;
 
     if let Some(found) = signed_in::by_variable(environment, SIGN_IN_VARIABLES) {
         return found;
     }
-    let named = signed_in::value(environment, "GROK_HOME").map(PathBuf::from);
-    let assumed = named.is_none();
-    let home = named.or_else(|| signed_in::home(environment).map(|home| home.join(".grok")));
+    let home = signed_in::value(environment, "GROK_HOME")
+        .map(PathBuf::from)
+        .or_else(|| signed_in::home(environment).map(|home| home.join(".grok")));
     let Some(home) = home else {
         return SignedInCheck::unknown(
             "the folder Grok's auth.json is kept in could not be worked out",
@@ -305,9 +304,6 @@ fn signed_in(environment: &Environment, _wait: Duration) -> SignedInCheck {
     match signed_in::file_state(&home.join(AUTH_FILE)) {
         FileState::Present => SignedInCheck::signed_in(),
         FileState::Empty => no_login("holds no login"),
-        FileState::Missing if assumed => SignedInCheck::unknown(
-            "Grok's auth.json is not in the folder Grok is assumed to keep it in (.grok below the home), which was not measured, and GROK_HOME is not set",
-        ),
         FileState::Missing => no_login("is not there"),
         FileState::Unreadable => SignedInCheck::unknown("Grok's auth.json could not be read"),
     }
@@ -626,7 +622,7 @@ mod tests {
         let missing = signed_in(&environment, Duration::ZERO);
         std::fs::remove_dir_all(home).expect("remove the test home");
         assert_eq!(cleared.state, SignedInState::SignedOut);
-        assert_eq!(missing.state, SignedInState::Unknown);
+        assert_eq!(missing.state, SignedInState::SignedOut);
     }
 
     #[test]

@@ -203,7 +203,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Grok reports its local login as signed out when its default home's login file has been cleared.
+- Grok reports its local login as signed out when its default home has no login file or an emptied one.
 
 - Codex gives session-supplied MCP tools up to an hour to finish, so tools can wait for a person's answer.
 

@@ -93,11 +93,10 @@ fn grok_is_signed_in_by_an_auth_file_in_its_home_and_signed_out_without_one() {
 }
 
 #[test]
-fn grok_with_no_home_named_is_unknown_when_its_default_folder_has_nothing() {
+fn grok_with_no_home_named_is_signed_out_when_its_default_folder_has_nothing() {
     let home = scratch("grok-default");
-    // The default folder is assumed and not measured, so a file missing there is not a signed-out answer.
     let missing = ask(&grok::STDIO, environment(&home, grok_variables(), &[]));
-    assert_eq!(missing.state, SignedInState::Unknown, "{missing:?}");
+    assert_eq!(missing.state, SignedInState::SignedOut, "{missing:?}");
     assert!(!missing.reason.unwrap().contains(&*home.to_string_lossy()));
     std::fs::create_dir_all(home.join(".grok")).unwrap();
     std::fs::write(home.join(".grok").join("auth.json"), "{\"a\":1}").unwrap();
