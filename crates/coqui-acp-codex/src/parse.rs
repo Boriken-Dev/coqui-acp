@@ -10,6 +10,7 @@ use alloc::vec::Vec;
 use std::io;
 
 use coqui_acp_api::usage::{Bucket, LimitHit};
+use coqui_acp_harness::acp::SteerOutcome;
 use coqui_acp_harness::event::{
     ChildRef, Content, Diff, Event, FileChange, Location, OptionKind, Outcome, PermissionOption,
     PermissionRequest, PlanEntry, PlanStatus, Responder, Severity, Stop, Terminal, ToolCall,
@@ -19,6 +20,10 @@ use coqui_acp_harness::lines::one_line;
 use serde_json::{Value, json};
 
 use crate::limits;
+
+#[cfg(test)]
+#[path = "steer_tests.rs"]
+mod steer_tests;
 
 /// Writes one JSON-RPC message, as one line, to the app server.
 pub type Writer = Arc<dyn Fn(&Value) -> io::Result<()> + Send + Sync>;
@@ -81,6 +86,14 @@ fn title_within(max: usize, text: &str) -> String {
     }
 }
 
+fn steer_not_taken(id: String) -> Event {
+    Event::Steered {
+        id,
+        outcome: SteerOutcome::NotTaken,
+        content: Vec::new(),
+    }
+}
+
 fn text<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
     value.pointer(pointer).and_then(Value::as_str)
 }
@@ -114,6 +127,7 @@ pub struct Parser {
     /// The turns given up on: each is interrupted, and its start and end are nobody's.
     abandoned: BTreeSet<String>,
     turn: Option<String>,
+    steers: BTreeMap<String, (String, Vec<Content>)>,
     /// The turn that ended last: `turn/start`'s answer can be handled after that turn's end.
     ended: Option<String>,
     interrupted: bool,
@@ -169,6 +183,7 @@ impl Parser {
             abandoned_request: None,
             abandoned: BTreeSet::new(),
             turn: None,
+            steers: BTreeMap::new(),
             ended: None,
             interrupted: false,
             exhausted: None,
@@ -350,6 +365,17 @@ impl Parser {
                     None => Ok(message.get("result").cloned().unwrap_or(Value::Null)),
                 };
                 let request = id_text(id);
+                if let Some((id, content)) = self.steers.remove(&request) {
+                    return vec![if answer.is_ok() {
+                        Event::Steered {
+                            id,
+                            outcome: SteerOutcome::Now,
+                            content,
+                        }
+                    } else {
+                        steer_not_taken(id)
+                    }];
+                }
                 if self.abandoned_request.as_deref() == Some(request.as_str()) {
                     self.abandoned_request = None;
                     self.abandon_next = false;
@@ -389,6 +415,17 @@ impl Parser {
             (Some(method), None) => self.notification(method, message),
             (None, None) => Vec::new(),
         }
+    }
+
+    pub(crate) fn track_steer(&mut self, request: String, id: &str, content: Vec<Content>) {
+        self.steers.insert(request, (id.into(), content));
+    }
+
+    pub(crate) fn take_undelivered(&mut self) -> Vec<Event> {
+        core::mem::take(&mut self.steers)
+            .into_values()
+            .map(|(id, _)| steer_not_taken(id))
+            .collect()
     }
 
     /// Takes a full `account/rateLimits/read` answer as the account's allowances, in place of what was known, and

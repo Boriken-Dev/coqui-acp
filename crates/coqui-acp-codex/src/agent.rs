@@ -293,6 +293,10 @@ impl Harness for CodexAgent {
             .ok()
     }
 
+    fn steers(&self) -> bool {
+        true
+    }
+
     fn takes(&self) -> Takes {
         Takes::new()
             .images(true)
@@ -466,6 +470,20 @@ impl Conversation for CodexConversation {
 
     fn prompt(&self, content: Vec<coqui_acp_harness::event::Content>) -> Result<(), HarnessError> {
         self.session.prompt(&content).map_err(HarnessError::from)
+    }
+
+    fn can_steer(&self) -> bool {
+        true
+    }
+
+    fn steer(
+        &self,
+        id: &str,
+        content: Vec<coqui_acp_harness::event::Content>,
+    ) -> Result<(), HarnessError> {
+        self.session
+            .steer_running(id, content)
+            .map_err(HarnessError::from)
     }
 
     fn interrupt(&self) -> Result<(), HarnessError> {

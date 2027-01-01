@@ -576,30 +576,29 @@ fn a_turn_can_be_steered_the_client_named_and_arguments_added() {
         .insert("COQUI_ACP_CODEX_ARGS".into(), args.clone().into());
     launch.client_info = coqui_acp_codex::ClientInfo::new("a-host", "9.9");
     launch.extra_args = vec!["--listen=stdio://".into()];
-    let (session, _events) = start(&launch);
+    let (session, events) = start(&launch);
     let session = session.unwrap();
-    session
+    let correction = session
         .steer("turn-1", &[Content::Text("Not that way.".into())])
         .unwrap();
-    let until = std::time::Instant::now() + Duration::from_secs(10);
-    let lines = loop {
-        let lines: Vec<Value> = std::fs::read_to_string(&written)
-            .unwrap_or_default()
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
-        if lines.iter().any(|line| line["method"] == "turn/steer") {
-            break lines;
+    loop {
+        if let Event::Steered { id, outcome, .. } = events
+            .recv_timeout(Duration::from_secs(10))
+            .expect("no steer outcome")
+        {
+            assert_eq!(id, correction);
+            assert_eq!(outcome, coqui_acp::steer::Outcome::Now);
+            break;
         }
-        assert!(std::time::Instant::now() < until, "{lines:?}");
-        std::thread::sleep(Duration::from_millis(20));
-    };
+    }
+    let lines = inputs(&written);
     let steer = lines
         .iter()
         .find(|line| line["method"] == "turn/steer")
         .unwrap();
     assert_eq!(steer["params"]["threadId"], "replay-thread");
     assert_eq!(steer["params"]["expectedTurnId"], "turn-1");
+    assert_eq!(steer["params"]["clientUserMessageId"], correction);
     assert_eq!(steer["params"]["input"][0]["text"], "Not that way.");
     let initialize = lines
         .iter()

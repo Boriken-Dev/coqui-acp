@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Claude and Codex sessions can take a steer during a running turn. ACP v1 and v2 report delivery or return the words to the caller, and the Rust client offers the extension.
+- Claude transcript replay and export retain steered messages stored as queued commands and deduplicate their user lines.
+
 - `coqui-acp-api`: `infer_limit` reads a reset written as `regain access on 2026-12-01 at 00:00 UTC`, and `coqui-acp-claude`
   takes it as the reset of an API key refused at its spending limit.
 - `coqui-acp-harness`: a Grok turn's result states its tokens and cost as the standard `usage`, read from Grok's own `_meta`. `StdioDef` has a new field, `turn_usage` (`TurnUsage`), which a harness defined outside the
@@ -38,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `UnsealedSignInAsk` draws its secrets in hidden fields under the line that says where they go. `SecretRequestCard(words:)` replaces the card's words.
 
 ### Changed
+
+- `CodexSession::steer` returns the written message's id and reports the app server's reply as `Event::Steered`, including when an accepted steer is followed by interrupt.
 
 - `coqui-acp-api`: `rfc3339_seconds` is at the crate's root, without the `reader` feature, and no longer in `reader`.
 - The account providers are called Claude Code, Codex, Anthropic API key, OpenAI API key, LiteLLM, Open WebUI and

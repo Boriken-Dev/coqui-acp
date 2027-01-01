@@ -495,6 +495,7 @@ impl CodexSession {
         let ended = Arc::clone(&stream.ended);
         {
             let parser = Arc::clone(&parser);
+            let ending = Arc::clone(&parser);
             let hold = Arc::clone(&hold);
             stream
                 .read(
@@ -514,7 +515,7 @@ impl CodexSession {
                         drop(gate);
                         Step::new(events, parser.answers())
                     },
-                    Vec::new,
+                    move || locked(&ending).take_undelivered(),
                 )
                 .map_err(ended_with)?;
         }
@@ -1309,17 +1310,43 @@ impl CodexSession {
         self.write(&json!({"id": number, "method": "turn/interrupt", "params": {"threadId": self.thread(), "turnId": turn}}))
     }
 
-    /// Adds to a running turn (`turn/steer`), as after a refusal that should not end it: `turn` is the turn it is meant
-    /// for, as a question's `turnId` names it, and Codex refuses it for any other. Its answer is not awaited.
+    /// Adds to the named running turn (`turn/steer`), for example after declining a tool call.
+    /// Codex cuts the answer it is writing at that moment. Returns the message id when written.
+    /// The app server's reply is read on the output thread and reported as [`Event::Steered`].
     ///
     /// # Errors
     ///
     /// [`Error::Refused`] for a resource Codex cannot read; [`Error::Harness`] when it could not be written.
-    pub fn steer(&self, turn: &str, content: &[Content]) -> Result<(), Error> {
-        let input = self.with_skill(user_input(content)?);
-        let number = self.requests.fetch_add(1, Ordering::SeqCst) + 1;
+    pub fn steer(&self, turn: &str, content: &[Content]) -> Result<String, Error> {
+        let id = uuid::Uuid::new_v4().to_string();
+        self.write_steer(Some(turn), &id, content.to_vec())?;
+        Ok(id)
+    }
+
+    pub(crate) fn steer_running(&self, id: &str, content: Vec<Content>) -> Result<(), Error> {
+        self.write_steer(None, id, content)
+    }
+
+    fn write_steer(
+        &self,
+        turn: Option<&str>,
+        id: &str,
+        content: Vec<Content>,
+    ) -> Result<(), Error> {
+        let input = self.with_skill(user_input(&content)?);
+        let thread = self.thread();
+        let mut parser = locked(&self.parser);
+        if self.closed.load(Ordering::SeqCst) || self.ended.get().is_some() {
+            return Err(Error::Harness("Codex is closed".into()));
+        }
+        let turn = turn
+            .or_else(|| parser.turn())
+            .ok_or_else(|| Error::Refused("no turn is running".into()))?;
+        let number = self.next_request();
         self.write(&json!({"id": number, "method": "turn/steer", "params": {
-            "threadId": self.thread(), "expectedTurnId": turn, "input": input}}))
+            "threadId": thread, "expectedTurnId": turn, "clientUserMessageId": id, "input": input}}))?;
+        parser.track_steer(number.to_string(), id, content);
+        Ok(())
     }
 
     /// Ends the app server and everything it started, and waits up to `close_wait` for it to have gone.
@@ -1327,6 +1354,10 @@ impl CodexSession {
         if !self.closed.swap(true, Ordering::SeqCst) {
             let _ = self.process.kill();
             let _ = exit_text(self.process.as_ref(), self.settings.close_wait);
+            let events = locked(&self.parser).take_undelivered();
+            for event in events {
+                (self.sink)(event);
+            }
         }
     }
 }

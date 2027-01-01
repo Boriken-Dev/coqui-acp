@@ -79,3 +79,33 @@ ACP says what a session can be set to only once one exists, in `session/new`'s a
 ```
 
 `configOptions` is ACP's own `SessionConfigOption` list of the version spoken (`id` in version 1, `configId` in version 2), at the values a session would start with, and `modes` version 1's `SessionModeState`. A part the agent cannot tell is left out, and `unknown` may say why. Nothing in it opens a session. With `session/list`, when the agent offers it, this gives each part one of three answers: known; unknown, with the agent's reason; or not supported, when the agent does not advertise the question and so is not asked. `Exchange::describe` (Rust) and `AcpClient.describe` (Dart) report them, bounded, as `vectors/describe.json` says. A client still sets what a person chose through `session/set_config_option` or `session/set_mode` once the session exists, and an agent refuses a value it did not offer.
+
+## Steer a running turn
+
+Both ACP versions carry the extension. A client offers it for a session when
+`_meta["dev.boriken.coqui.acp/steer"]` is `1`. Codex advertises the key in
+`initialize` under `agentCapabilities._meta` in v1 and `capabilities._meta` in v2.
+A session can also advertise it in its open, load or resume result. Claude Code can
+announce message lifecycle support after the first prompt begins. The harness then
+sends the key in a `session/update` of kind `session_info_update`, in the update's
+`_meta`.
+
+```json
+{"jsonrpc":"2.0","id":7,"method":"_coqui_acp/steer","params":{"sessionId":"session-id","id":"correction-1","prompt":[{"type":"text","text":"Use the shorter example."}]}}
+{"jsonrpc":"2.0","id":7,"result":{}}
+{"jsonrpc":"2.0","method":"_coqui_acp/steered","params":{"sessionId":"session-id","id":"correction-1","outcome":"now"}}
+```
+
+Choose a fresh id for each steer. The blocks follow the same rules as `session/prompt`.
+A successful request means the harness wrote the message to the running agent. The
+notification can arrive before the request's reply and comes once per successful
+write, including on stop, process exit and session close.
+
+- `now` means the running turn took the message. Codex counts its acceptance here, including when interrupted immediately afterward. Codex cuts the answer it is writing when it accepts a steer.
+- `afterTurn` means a later turn took the message.
+- `notTaken` returns the words to the caller.
+
+Delivered blocks appear in the ordinary user-message updates at the point of delivery.
+A Claude follow-up has its own end. A steer sent while idle fails immediately. Rust
+clients can call `Session::can_steer` and `Session::steer`, and receive
+`Event::SteerAvailable` and `Event::Steered`.

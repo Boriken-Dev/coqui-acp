@@ -1,0 +1,4 @@
+{"t": 14.26, "way": "in:steer-wrong-turn", "line": {"id": 4, "method": "turn/steer", "params": {"threadId": "01a2bd73-58fd-7362-bcf5-dd7bbe72cfc4", "expectedTurnId": "not-the-turn", "input": [{"type": "text", "text": "Reply CHERRY."}], "clientUserMessageId": "de1d5201-a732-49da-a2d7-57b531c9d2a2"}}}
+{"t": 14.27, "way": "out", "line": {"error": {"code": -32600, "message": "expected active turn id `not-the-turn` but found `01a2bd73-5a07-7cc3-9181-ab6d9df6a871`"}, "id": 4}}
+{"t": 42.48, "way": "in:steer-after-the-end", "line": {"id": 6, "method": "turn/steer", "params": {"threadId": "01a2bd73-58fd-7362-bcf5-dd7bbe72cfc4", "expectedTurnId": "01a2bd73-5a07-7cc3-9181-ab6d9df6a871", "input": [{"type": "text", "text": "Reply CHERRY."}], "clientUserMessageId": "727a5ac5-2ec8-4b31-9d78-e7c24a4172cd"}}}
+{"t": 42.48, "way": "out", "line": {"error": {"code": -32600, "message": "no active turn to steer"}, "id": 6}}

@@ -117,6 +117,34 @@ fn v2_session(peer: &mut Peer, cwd: &std::path::Path, params: Value) -> Value {
 }
 
 #[test]
+fn steer_codex_advertises_in_both_versions_and_refuses_while_idle() {
+    use coqui_acp::steer::{CAPABILITY, METHOD};
+    for version in [1, 2] {
+        let scratch = Scratch::new("steer-idle");
+        let mut peer = Peer::serve(agent(Some("turn"), None), Settings::new());
+        let init = peer.request("initialize", json!({"protocolVersion": version}));
+        let field = if version == 1 {
+            "agentCapabilities"
+        } else {
+            "capabilities"
+        };
+        assert_eq!(init["result"][field]["_meta"][CAPABILITY], 1);
+        let opened = peer.request("session/new", json!({"cwd": scratch.0}));
+        let session = opened["result"]["sessionId"].as_str().unwrap();
+        let refused = peer.request(
+            METHOD,
+            json!({"sessionId": session, "id": "one",
+            "prompt": [{"type": "text", "text": "Please reconsider"}]}),
+        );
+        assert_eq!(refused["error"]["message"], "no turn is running");
+        assert_eq!(
+            peer.request("session/close", json!({"sessionId": session}))["result"],
+            json!({})
+        );
+    }
+}
+
+#[test]
 fn version_2_runs_a_turn_with_its_own_shapes_and_every_part_applied() {
     let scratch = Scratch::new("v2");
     let written = scratch.0.join("inputs.jsonl");
