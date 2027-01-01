@@ -258,6 +258,59 @@ fn provider(def: &'static StdioDef) -> StdioProvider {
     StdioProvider::new(def, settings)
 }
 
+#[test]
+fn grok_bounds_unanswered_startup_requests() {
+    struct Closed(mpsc::Sender<String>);
+
+    impl ChannelSink for Closed {
+        fn receive(&mut self, _bytes: &[u8]) -> Result<(), ProviderError> {
+            Ok(())
+        }
+
+        fn closed(&mut self, _status: u32, reason: &str) {
+            let _ = self.0.send(reason.to_owned());
+        }
+    }
+
+    for (method, setting) in [
+        ("initialize", "initialize_timeout_ms"),
+        ("session/new", "request_timeout_ms"),
+    ] {
+        let dir = scratch(method.replace('/', "-").as_str());
+        let (sender, received) = mpsc::channel();
+        let settings = Map::from_iter([
+            ("executable", Value::from(fake())),
+            (setting, Value::from(50_u64)),
+        ]);
+        let settings: StdioSettings =
+            coqui_acp_harness::provider::settings_as(&Value::from(settings))
+                .expect("the timeout setting is accepted");
+        let channel = grok::GrokProvider::new(settings)
+            .start(
+                StartRequest::builder()
+                    .environment(Environment::from_iter([(
+                        "COQUI_ACP_FAKE_UNANSWERED",
+                        method,
+                    )]))
+                    .build(),
+                LocalSpawner::new().files(&dir).into_object(),
+                Closed(sender).into_object(),
+            )
+            .expect("the stand-in starts");
+        let request = serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": method,
+            "params": {"cwd": dir, "mcpServers": [], "protocolVersion": 1}
+        });
+        channel.send(request.to_string().as_bytes()).expect("sent");
+        let reason = received
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the channel closed");
+        assert_eq!(reason, format!("the agent did not answer {method} in time"));
+        drop(channel);
+        std::fs::remove_dir_all(dir).expect("remove the stand-in's folder");
+    }
+}
+
 /// Starts a connection, initializes it and closes it, so that the stand-in has logged its start.
 fn start_and_close(provider: &StdioProvider, request: StartRequest, dir: &Path) {
     let (sender, received) = mpsc::channel();

@@ -137,6 +137,7 @@ The one process-wide state of the crate is the list of threads `provider` starte
 pub struct StdioProvider;                     // Debug; one harness as an `acp_harness`: no registered provider itself (a vendor's provider holds one)
 pub fn StdioProvider::new(def: &'static StdioDef, settings: StdioSettings) -> StdioProvider;  .def() -> &'static StdioDef;  .settings() -> &StdioSettings;  .program_name() -> String
 pub struct StdioSettings { pub executable: Option<String>, pub max_acp_version: u64 /* 1 */,
+    pub initialize_timeout_ms: Option<u64>, pub request_timeout_ms: Option<u64>,
     pub max_requests: u64 /* 32 */, pub max_message_bytes: u64 /* 67108864 */,
     pub replay_max_bytes: u64 /* 0: no replay */, pub replay_max_item_bytes: u64 /* 4096 */, pub replay_redact_patterns: Vec<String> /* [] */,
     pub replay_waiting_secs: u64 /* 3600 */, pub replay_remembered_ids: u64 /* 4096 */, pub replay_waiting_max: u64 /* 64 */ }   // ToValue, FromValue, Schema, Default; StdioSettings::new()

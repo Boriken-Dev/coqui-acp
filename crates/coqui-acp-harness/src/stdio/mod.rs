@@ -63,6 +63,11 @@ pub struct StdioSettings {
     /// answers.
     #[map(default = 32)]
     pub max_requests: u64,
+    /// How long the program may take to answer `initialize`, in milliseconds. Absent leaves the wait to the client.
+    pub initialize_timeout_ms: Option<u64>,
+    /// How long the program may take to answer another request, in milliseconds, except for prompts that run a turn.
+    /// Absent leaves the wait to the client.
+    pub request_timeout_ms: Option<u64>,
     /// The largest message a connection takes, in bytes; one more ends it.
     #[map(default = 67_108_864)]
     pub max_message_bytes: u64,
@@ -101,6 +106,8 @@ impl StdioSettings {
             executable: None,
             max_acp_version: 1,
             max_requests: 32,
+            initialize_timeout_ms: None,
+            request_timeout_ms: None,
             max_message_bytes: 64 * 1024 * 1024,
             replay_max_bytes: 0,
             replay_max_item_bytes: 4096,
@@ -312,6 +319,11 @@ impl AcpHarness for StdioProvider {
             max_message_bytes: usize::try_from(self.settings.max_message_bytes)
                 .unwrap_or(usize::MAX),
             max_requests: usize::try_from(self.settings.max_requests).unwrap_or(usize::MAX),
+            initialize_timeout: self
+                .settings
+                .initialize_timeout_ms
+                .map(Duration::from_millis),
+            request_timeout: self.settings.request_timeout_ms.map(Duration::from_millis),
             roots: WorkingRoots::new(request.working_roots.clone()),
             hold,
             replays: Arc::clone(&self.replays),

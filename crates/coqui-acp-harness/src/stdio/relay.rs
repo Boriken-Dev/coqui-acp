@@ -53,6 +53,8 @@ pub(crate) struct Params {
     pub sink: Object<dyn ChannelSink>,
     pub max_message_bytes: usize,
     pub max_requests: usize,
+    pub initialize_timeout: Option<Duration>,
+    pub request_timeout: Option<Duration>,
     pub roots: WorkingRoots,
     /// The account's hold, which the end of the connection lets go of.
     pub hold: Option<Hold>,
@@ -224,6 +226,8 @@ struct State {
     pending: BTreeMap<String, Turn>,
     /// Requests the host sent whose answers the sink has not taken.
     in_flight: usize,
+    /// Deadlines of forwarded requests whose answers have not reached the relay.
+    deadlines: BTreeMap<String, (Instant, String)>,
     /// Requests sent by the host, tracked for model selection and to keep the relay's own request ids distinct.
     model_requests: BTreeMap<String, Option<Opening>>,
     model_changes: BTreeMap<String, ChangingModel>,
@@ -241,6 +245,8 @@ struct Shared {
     roots: WorkingRoots,
     max_message_bytes: usize,
     max_requests: usize,
+    initialize_timeout: Option<Duration>,
+    request_timeout: Option<Duration>,
     replays: Arc<Replays>,
     /// The sessions of this connection opened from an import, and their ids.
     mapping: Mutex<Mapping>,
@@ -380,7 +386,11 @@ impl Shared {
             .filter(|object| !object.contains_key("method"))
             .and_then(|object| object.get("id"))
             .map(Value::to_string);
-        let Some(turn) = id.and_then(|id| state.pending.remove(&id)) else {
+        let Some(id) = id else {
+            return false;
+        };
+        state.deadlines.remove(&id);
+        let Some(turn) = state.pending.remove(&id) else {
             return false;
         };
         let counted = self.turn_usage.is_some_and(|read| state_usage(value, read));
@@ -638,6 +648,20 @@ impl Channel for Link {
             } => {
                 if request {
                     state.in_flight += 1;
+                    if let Some(method) = value.get("method").and_then(Value::as_str) {
+                        let timeout = match method {
+                            "initialize" => shared.initialize_timeout,
+                            "session/prompt" => None,
+                            _ => shared.request_timeout,
+                        };
+                        if let Some(by) = timeout.and_then(|wait| Instant::now().checked_add(wait))
+                            && let Some(id) = value.get("id")
+                        {
+                            state
+                                .deadlines
+                                .insert(id.to_string(), (by, method.to_owned()));
+                        }
+                    }
                 }
                 if let Some((key, id, session)) = prompt {
                     let turn = Turn {
@@ -692,6 +716,18 @@ fn read_output(shared: &Shared) {
     let mut buffer: Vec<u8> = Vec::new();
     let mut chunk = vec![0u8; 16 * 1024];
     'reading: loop {
+        let overdue = {
+            let state = shared.lock();
+            let now = Instant::now();
+            state.deadlines.values().find_map(|(by, method)| {
+                (!state.ended && now >= *by)
+                    .then(|| alloc::format!("the agent did not answer {method} in time"))
+            })
+        };
+        if let Some(reason) = overdue {
+            shared.end(Status::GUATIAO_ERR_INTERNAL.into(), &reason);
+            break;
+        }
         let n = match shared.process.read(&mut chunk, 200) {
             Ok(READ_TIMED_OUT | READ_LINK_DOWN) => continue,
             Ok(n) if n > 0 => usize::try_from(n).unwrap_or(0),
@@ -924,6 +960,8 @@ pub(crate) fn open(params: Params) -> Result<Object<dyn Channel>, ProviderError>
         sink,
         max_message_bytes,
         max_requests,
+        initialize_timeout,
+        request_timeout,
         roots,
         hold,
         replays,
@@ -949,6 +987,8 @@ pub(crate) fn open(params: Params) -> Result<Object<dyn Channel>, ProviderError>
         roots,
         max_message_bytes,
         max_requests,
+        initialize_timeout,
+        request_timeout,
         replays,
         mapping: Mutex::new(session_ids.map_or_else(Mapping::default, Mapping::keeping)),
         model,

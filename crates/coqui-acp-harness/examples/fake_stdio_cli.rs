@@ -664,6 +664,7 @@ fn agent() -> ! {
             }
         };
         match method {
+            method if std::env::var("COQUI_ACP_FAKE_UNANSWERED").as_deref() == Ok(method) => {}
             "initialize" => reply(json!({
                 "protocolVersion": params["protocolVersion"].as_u64().unwrap_or(1),
                 "agentCapabilities": if store().is_some() {
