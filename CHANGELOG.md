@@ -211,6 +211,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Claude's hook listener sends the HTTP refusal before draining unread bytes from a rejected request.
+
 - Grok accepts `initialize_timeout_ms` and `request_timeout_ms` for startup and other request replies. A turn may still wait for tool results.
 - `coqui-acp-codex`: a refused account has only its full limits exhausted. A full five-hour window no longer marks the weekly one too, which
   made the account look used up until the week's end.

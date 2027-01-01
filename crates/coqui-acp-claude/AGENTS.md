@@ -92,6 +92,8 @@ A resumed or chosen session stops with `Event::Exited` ("Claude Code reported se
 
 ## Hook plugin (`coqui_acp_claude::plugin`)
 
+For a refusal before the entire request was read, the receiver finishes writing the response, then drains up to 64 KiB within the request's existing time limits.
+
 Off unless `ClaudeSettings::hooks` is `Some(HookSettings)` (the provider's `hook_plugin: true`, with `hook_wait_ms` and `hook_max_body_bytes`). `ClaudeSession::start` then makes a plugin named `coqui-acp` in a new private directory of the temporary directory, removed with the session, passes it as `--plugin-dir`, and starts a loopback listener whose address the plugin's `http` hooks name (a hook's `url` takes no variable, so the file is per session) and whose secret reaches the hooks as the header `X-Coqui-Token` from `COQUI_ACP_HOOK_TOKEN` in Claude Code's environment, never in a file. Nothing is written to the person's settings. A process that runs elsewhere cannot reach the listener: no hook fires and the session behaves as without the plugin.
 
 ```rust

@@ -19,7 +19,7 @@ use core::net::{Ipv4Addr, SocketAddr};
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use core::time::Duration;
 use std::io::{self, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -648,7 +648,9 @@ fn serve(
         pause: settings.read_timeout,
         whole: settings.request_timeout,
     };
-    let status = match read_request(&mut stream, settings.max_body) {
+    let request = read_request(&mut stream, settings.max_body);
+    let unread = request.is_err();
+    let status = match request {
         Err(status) => status,
         Ok((request, body)) => {
             if request.method != "POST" || request.path != "/hook" {
@@ -675,7 +677,14 @@ fn serve(
     stream
         .stream
         .set_write_timeout(Some(settings.read_timeout))?;
-    stream.stream.write_all(answer.as_bytes())
+    stream.stream.write_all(answer.as_bytes())?;
+    if unread {
+        // Close the response first. Unread request bytes can otherwise reset the connection and erase the refusal.
+        stream.stream.shutdown(Shutdown::Write)?;
+        // Reuse the request's deadline and discard at most 64 KiB, regardless of the declared body size.
+        let _ = io::copy(&mut stream.take(64 * 1024), &mut io::sink());
+    }
+    Ok(())
 }
 
 /// A connection whose reads end when it has been silent for `pause`, or when `whole` has passed since it was accepted.
@@ -898,6 +907,7 @@ mod tests {
             body.len()
         )
         .unwrap();
+        stream.shutdown(Shutdown::Write).unwrap();
         let mut answer = String::new();
         stream.read_to_string(&mut answer).unwrap();
         answer
@@ -948,7 +958,7 @@ mod tests {
         let mut settings = HookSettings::new();
         settings.max_body = 64;
         let receiver = HookReceiver::start(&settings, |_| panic!("told")).unwrap();
-        let big = format!(r#"{{"hook_event_name":"X","pad":"{}"}}"#, "a".repeat(200));
+        let big = format!(r#"{{"hook_event_name":"X","pad":"{}"}}"#, "a".repeat(8192));
         assert!(post(&receiver, receiver.token(), &big).starts_with("HTTP/1.1 413"));
     }
 
