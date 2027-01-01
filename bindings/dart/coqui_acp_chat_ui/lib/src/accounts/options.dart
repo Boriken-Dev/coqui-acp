@@ -50,6 +50,7 @@ final class AccountOptions {
     this.suggestName,
     this.taken,
     this.more,
+    this.unavailableAction,
     this.inputs,
     this.ask,
   });
@@ -75,6 +76,11 @@ final class AccountOptions {
   /// The application's own part of the form, under "More"; null draws no "More". It is built again as the draft changes, so what
   /// it holds the application keeps, or keys.
   final Widget? Function(BuildContext context, AccountDraft draft)? more;
+
+  /// An action beside a reachable method the catalog marks unavailable. After the action succeeds, call [reload] to
+  /// read that provider's catalog again and keep the name in the form.
+  final Widget? Function(BuildContext context, AccountProviderInfo provider, LoginMethodInfo method, Future<void> Function() reload)?
+  unavailableAction;
 
   /// The application's form for what a method asks before it runs, in place of the screens' own; null for a method leaves the
   /// screens' form. [onChanged] takes the values, or null while they cannot be sent; call it from an event or after a frame,

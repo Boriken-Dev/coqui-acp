@@ -203,6 +203,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An account dialog can offer an action beside an unavailable sign-in method and refresh the catalog in place, keeping the account name already typed.
 - Hosts can supply their own words to `SecretShowCard`, including its reveal, copy and confirmation controls.
 - When a window joins a running conversation, a replayed mode update gives it the current mode even before it receives the option list.
 - A conversation's usage menu can show why the last reading failed. `UsageReport.read_failure` carries the reason, separate from whether the provider supports usage.

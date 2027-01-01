@@ -61,6 +61,35 @@ void main() {
         expect(find.text('Works only on the computer the sign-in runs on'), findsNothing);
       });
 
+      testWidgets('an unavailable method has an action that reloads it in place', (tester) async {
+        final host = FakeHost();
+        final available = _only(const {});
+        host.own['alpha'] = AccountCatalog.fromJson({
+          ...available,
+          'logins': [
+            {...(available['logins']! as List<Map<String, Object?>>).single, 'unavailable': 'Program missing'},
+          ],
+        });
+        await openDialog(tester, host, size: size, options: AccountOptions(
+          unavailableAction: (_, provider, method, reload) => TextButton(
+            onPressed: () async {
+              host.own[provider.id] = AccountCatalog.fromJson(available);
+              await reload();
+            },
+            child: const Text('Install'),
+          ),
+        ));
+        const name = Key('account-name');
+        await tester.enterText(find.byKey(name), 'personal name');
+        await tester.pump();
+        expect(enabled(tester, 'account-start'), isFalse);
+        await tester.tap(find.text('Install'));
+        await frames(tester);
+        expect(find.text('Install'), findsNothing);
+        expect(tester.widget<TextField>(find.byKey(name)).controller!.text, 'personal name');
+        expect(enabled(tester, 'account-start'), isTrue);
+      });
+
       testWidgets('waits for the catalog, and says when it or the providers cannot be had', (tester) async {
         final host = FakeHost()..hold = Future<void>.delayed(const Duration(seconds: 5));
         await openDialog(tester, host, size: size);

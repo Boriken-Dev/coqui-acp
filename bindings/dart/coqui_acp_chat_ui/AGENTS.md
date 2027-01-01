@@ -215,7 +215,9 @@ await showAccountDialog(context, host: myHost, signIn: running);                
   `destination` line, then the schema's fields with each secret one hidden as `SecretRequestCard`'s are, with no default; a
   secret picked from options cannot be hidden, so it is not asked. Send answers with `UnsealedSignInReply(plain, secret)`; the
   fields are emptied when it is sent, when the sign-in is cancelled and when another ask takes its place).
-- `AccountOptions({words, providerIcon, methodIcon, standardTitle, suggestName, taken, more, inputs, ask})`, each optional:
+- `AccountOptions({words, providerIcon, methodIcon, standardTitle, suggestName, taken, more, unavailableAction, inputs, ask})`, each optional:
+  `unavailableAction(context, provider, method, reload)` draws beside a reachable method the catalog marks unavailable.
+  Call `reload()` after the action succeeds to reread the same provider and keep the typed name.
   `providerIcon(context, provider)` and `methodIcon(context, provider, method)` are widgets (none are drawn without them: the
   package names no service); `standardTitle(id)` words a kind's `provides`; `suggestName(provider)` starts a name (the id,
   then `-2`, `-3` while `taken(name)`); `more(context, AccountDraft(provider, name, method))` is the app's part under "More"

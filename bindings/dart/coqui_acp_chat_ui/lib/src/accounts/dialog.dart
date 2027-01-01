@@ -157,7 +157,7 @@ class _AccountDialogState extends State<AccountDialog> {
     if (_provider != null && _provider!.unavailable == null) unawaited(_loadCatalog());
   }
 
-  Future<void> _loadCatalog() async {
+  Future<void> _loadCatalog({String? restoredMethod}) async {
     final turn = ++_turn;
     setState(() {
       _catalog = null;
@@ -175,14 +175,14 @@ class _AccountDialogState extends State<AccountDialog> {
     }
     if (!mounted || turn != _turn) return;
     final offered = _offered(catalog).where(_usable).toList();
-    final wanted = offered.where((each) => each.id == widget.method).firstOrNull;
+    final wanted = offered.where((each) => each.id == (restoredMethod ?? widget.method)).firstOrNull;
     setState(() {
       _catalog = catalog;
       final preferred = catalog.preferred(away: widget.away);
       final shown = widget.again != null ? null : offered.where((each) => each.id == preferred?.id).firstOrNull;
       _method = (wanted ?? shown ?? offered.firstOrNull)?.id;
     });
-    if (widget.again != null && wanted != null && wanted.inputFields.isEmpty) _begin(wanted, const {});
+    if (restoredMethod == null && widget.again != null && wanted != null && wanted.inputFields.isEmpty) _begin(wanted, const {});
   }
 
   /// The methods for this dialog: signing in again, only those that make an account of its kind.
@@ -513,18 +513,32 @@ class _AccountDialogState extends State<AccountDialog> {
       if (method.unavailable case final why?) Text(plainText(why), style: _whyStyle(context)),
       if (!reachable) Text(words.notFromHere, style: _whyStyle(context)),
     ]);
-    if (alone) {
-      return ListTile(key: key, contentPadding: EdgeInsets.zero, dense: true, enabled: _usable(method), leading: icon, title: title, subtitle: subtitle);
-    }
-    return RadioListTile<String>(
-      key: key,
-      contentPadding: EdgeInsets.zero,
-      dense: true,
-      value: method.id,
-      enabled: _usable(method),
-      secondary: icon,
-      title: title,
-      subtitle: subtitle,
+    final tile = alone
+        ? ListTile(key: key, contentPadding: EdgeInsets.zero, dense: true, enabled: _usable(method), leading: icon, title: title, subtitle: subtitle)
+        : RadioListTile<String>(
+            key: key,
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: method.id,
+            enabled: _usable(method),
+            secondary: icon,
+            title: title,
+            subtitle: subtitle,
+          );
+    if (method.unavailable == null || !reachable) return tile;
+    final turn = _turn;
+    final action = widget.options.unavailableAction?.call(context, provider, method, () async {
+      if (mounted && _turn == turn && _signIn == null && _asking == null) {
+        await _loadCatalog(restoredMethod: method.id);
+      }
+    });
+    if (action == null) return tile;
+    return Row(
+      children: [
+        Expanded(flex: 2, child: tile),
+        const SizedBox(width: 8),
+        Flexible(child: action),
+      ],
     );
   }
 
