@@ -238,7 +238,6 @@ fn snapshot_buckets(snapshot: &Value, allowed: Option<bool>) -> Vec<Bucket> {
         (None, _) if id == DEFAULT_LIMIT => (Coverage::All, Vec::new()),
         (None, _) => (Coverage::Unknown, Vec::new()),
     };
-    let blocked = allowed == Some(false);
     let mut buckets: Vec<Bucket> = ["primary", "secondary"]
         .iter()
         .filter_map(|position| {
@@ -255,7 +254,6 @@ fn snapshot_buckets(snapshot: &Value, allowed: Option<bool>) -> Vec<Bucket> {
             }
             bucket.status = match used {
                 Some(percent) if percent >= 100.0 => Status::Exhausted,
-                _ if blocked => Status::Exhausted,
                 Some(_) => Status::Ok,
                 None => Status::Unknown,
             };
@@ -287,7 +285,7 @@ fn snapshot_buckets(snapshot: &Value, allowed: Option<bool>) -> Vec<Bucket> {
         let reached = snapshot.get("spendControlReached").and_then(Value::as_bool) == Some(true)
             || remaining.is_some_and(|percent| percent <= 0.0);
         bucket.status = match remaining {
-            _ if reached || blocked => Status::Exhausted,
+            _ if reached => Status::Exhausted,
             Some(_) => Status::Ok,
             None => Status::Unknown,
         };
@@ -296,6 +294,17 @@ fn snapshot_buckets(snapshot: &Value, allowed: Option<bool>) -> Vec<Bucket> {
             resets_at: cap.get("resetsAt").and_then(Value::as_i64),
         };
         buckets.push(bucket);
+    }
+    // A refusal says that some limit is reached, not which one: the limits that are full answer
+    // for it, and only when none is does it count against each of them.
+    if allowed == Some(false)
+        && !buckets
+            .iter()
+            .any(|bucket| bucket.status == Status::Exhausted)
+    {
+        for bucket in &mut buckets {
+            bucket.status = Status::Exhausted;
+        }
     }
     buckets
 }

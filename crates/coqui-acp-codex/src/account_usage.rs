@@ -405,4 +405,29 @@ mod tests {
         let none = report_of(&json!({"plan_type": "free"}), 1);
         assert!(!none.supported);
     }
+
+    #[test]
+    fn a_disallowed_account_has_only_its_full_window_exhausted() {
+        let report = report_of(
+            &json!({"rate_limit": {
+                "allowed": false,
+                "limit_reached": true,
+                "primary_window": {"used_percent": 100, "limit_window_seconds": 18000, "reset_at": 5},
+                "secondary_window": {"used_percent": 16, "limit_window_seconds": 604800, "reset_at": 9},
+            }}),
+            1,
+        );
+        let statuses: Vec<_> = report
+            .buckets
+            .iter()
+            .map(|bucket| bucket.status.clone())
+            .collect();
+        assert_eq!(
+            statuses,
+            [
+                coqui_acp_api::usage::Status::Exhausted,
+                coqui_acp_api::usage::Status::Ok
+            ]
+        );
+    }
 }

@@ -203,6 +203,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `coqui-acp-codex`: a refused account has only its full limits exhausted. A full five-hour window no longer marks the weekly one too, which
+  made the account look used up until the week's end.
+
 - Grok reports its local login as signed out when its default home has no login file or an emptied one.
 
 - Codex gives session-supplied MCP tools up to an hour to finish, so tools can wait for a person's answer.
