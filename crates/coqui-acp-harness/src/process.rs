@@ -367,6 +367,23 @@ pub fn set_program_dirs(dirs: fn() -> Vec<PathBuf>) {
     *PROGRAM_DIRS.lock().unwrap_or_else(PoisonError::into_inner) = Some(dirs);
 }
 
+/// What a process is given beyond its [`Launch`]: `Some` sets a variable, `None` removes it.
+pub type LaunchVariables = Vec<(OsString, Option<OsString>)>;
+
+type LaunchEnvironment = fn(&Launch) -> LaunchVariables;
+
+static LAUNCH_ENVIRONMENT: Mutex<Option<LaunchEnvironment>> = Mutex::new(None);
+
+/// Names a function asked, on the thread that starts it, what each process this crate starts itself is given beyond its
+/// [`Launch`]: a variable with `Some` is set, one with `None` removed, both over what the launch says. For a host whose
+/// programs need what neither its own environment nor the caller knows, such as the proxy of the network it is on. A
+/// [`Starter`] starts its processes its own way and is not asked through this.
+pub fn set_launch_environment(environment: fn(&Launch) -> LaunchVariables) {
+    *LAUNCH_ENVIRONMENT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Some(environment);
+}
+
 /// `program` where this process finds it when `env` sets `PATH`, else as given. The system looks a bare name up on the child's
 /// own `PATH` when the environment it is started with sets one, which would let a folder put first by a profile decide which
 /// program an agent is; a name with a directory, and one this process cannot find, are left to the system.
@@ -534,6 +551,15 @@ pub(crate) fn start(launch: &Launch, errors: ErrorStream) -> io::Result<Spawned>
         command.env_remove(name);
     }
     command.envs(&launch.env);
+    let environment = *LAUNCH_ENVIRONMENT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    for (name, value) in environment.map_or_else(Vec::new, |asked| asked(launch)) {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
     if let Some(cwd) = &launch.cwd {
         command.current_dir(cwd);
     }

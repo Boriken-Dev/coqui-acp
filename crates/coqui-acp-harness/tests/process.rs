@@ -1,6 +1,7 @@
 //! A plain process ends with everything it started.
 #![allow(clippy::std_instead_of_core, clippy::std_instead_of_alloc)]
 
+use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::time::{Duration, Instant};
 
@@ -552,6 +553,42 @@ fn a_bare_program_is_found_on_this_processs_path_and_not_on_one_the_launch_sets(
     let _ = direct_out.read_to_string(&mut listed);
     assert!(listed.contains("a_bare_program_is_found"), "{listed}");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// What the host adds to a launch of this file's that asks for it, and to no other.
+fn added(launch: &Launch) -> Vec<(OsString, Option<OsString>)> {
+    if launch.env.contains_key(OsStr::new("ACP_ASKS_FOR_MORE")) {
+        vec![
+            ("ACP_GIVEN".into(), Some("by-the-host".into())),
+            ("ACP_TAKEN".into(), None),
+        ]
+    } else {
+        Vec::new()
+    }
+}
+
+#[test]
+fn a_process_starts_with_what_the_host_adds_to_its_launch() {
+    coqui_acp_harness::set_launch_environment(added);
+    let launch = if cfg!(windows) {
+        Launch::new("cmd").args(["/d", "/c", "echo [%ACP_GIVEN%] [%ACP_TAKEN%]"])
+    } else {
+        Launch::new("sh").args(["-c", "echo \"[$ACP_GIVEN] [$ACP_TAKEN]\""])
+    };
+    let launch = launch.env("ACP_TAKEN", "the-launchs-own");
+    let said = |launch: &Launch| {
+        let spawned = PlainSpawn.spawn(launch).unwrap();
+        let mut said = String::new();
+        let mut stdout = spawned.stdout;
+        stdout.read_to_string(&mut said).unwrap();
+        said
+    };
+    let asked = said(&launch.clone().env("ACP_ASKS_FOR_MORE", "1"));
+    assert!(asked.contains("[by-the-host]"), "{asked}");
+    assert!(!asked.contains("the-launchs-own"), "{asked}");
+    let plain = said(&launch);
+    assert!(!plain.contains("by-the-host"), "{plain}");
+    assert!(plain.contains("[the-launchs-own]"), "{plain}");
 }
 
 /// A program that ends the moment it starts is sometimes already gone when it would join its job, which the system refuses:

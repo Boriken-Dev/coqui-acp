@@ -59,8 +59,9 @@ pub use acp::{
 pub use event::{Event, Outcome, PermissionRequest, Responder};
 pub use mode::Mode;
 pub use process::{
-    ErrorStream, Exit, Launch, LineWriter, PlainSpawn, Process, Spawn, Spawned, Starter,
-    ending_once, exit_text, line_writer, set_program_dirs, set_starter, watch_exit,
+    ErrorStream, Exit, Launch, LaunchVariables, LineWriter, PlainSpawn, Process, Spawn, Spawned,
+    Starter, ending_once, exit_text, line_writer, set_launch_environment, set_program_dirs,
+    set_starter, watch_exit,
 };
 pub use settings::{ConnectionSettings, SessionLimits};
 #[cfg(feature = "kind")]
