@@ -323,7 +323,7 @@ void main() {
       await tester.tap(find.byTooltip('Stop'));
       expect(log, ['steer', 'queue', 'stop']);
       expect(find.byTooltip('Queue: send this when the turn ends (Enter)'), findsOneWidget);
-      expect(find.byTooltip('Steer: stop the turn and send this first (Alt+Enter)'), findsOneWidget);
+      expect(find.byTooltip('Steer: give this to the agent now (Alt+Enter)'), findsOneWidget);
     });
 
     testWidgets('Enter queues and Alt+Enter steers by default', (tester) async {
@@ -359,7 +359,7 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
       expect(log, ['steer', 'queue']);
-      expect(find.byTooltip('Steer: stop the turn and send this first (Enter)'), findsOneWidget);
+      expect(find.byTooltip('Steer: give this to the agent now (Enter)'), findsOneWidget);
       expect(find.byTooltip('Queue: send this when the turn ends (Alt+Enter)'), findsOneWidget);
     });
 

@@ -258,7 +258,7 @@ class Composer extends StatefulWidget {
   /// Whether a turn is running: Send becomes Queue (and Steer), and Stop appears.
   final bool working;
 
-  /// Stops the turn and sends the message first. With it, a turn running shows Steer beside Queue and Stop; [onSend] is Queue.
+  /// Gives the agent the message ahead of the queue, during the turn or by ending it, as the agent allows. With it, a turn running shows Steer beside Queue and Stop; [onSend] is Queue.
   /// Enter does one of the two and Alt+Enter the other, as [enterSteers] says.
   final VoidCallback? onSteer;
 
@@ -777,7 +777,7 @@ class _Trailing extends StatelessWidget {
               IconButton(
                 key: const Key('composer-steer'),
                 tooltip: widget.steerTooltip ??
-                    (widget.enterSteers ? 'Steer: stop the turn and send this first (Enter)' : 'Steer: stop the turn and send this first (Alt+Enter)'),
+                    (widget.enterSteers ? 'Steer: give this to the agent now (Enter)' : 'Steer: give this to the agent now (Alt+Enter)'),
                 onPressed: widget.enabled ? widget.onSteer : null,
                 icon: const Icon(Icons.bolt),
               ),
