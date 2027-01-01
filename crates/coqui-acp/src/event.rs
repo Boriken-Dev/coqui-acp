@@ -58,6 +58,10 @@ pub enum Event {
     },
     /// The agent's list of commands, in full: each `available_commands_update` replaces the one before.
     Commands(Vec<AdvertisedCommand>),
+    /// The session confirmed steer support after opening.
+    SteerAvailable,
+    /// The disposition of a written steer.
+    Steered(crate::steer::Steered),
     /// Something worth telling a person that ends nothing.
     Notice(String),
     /// A permission request was answered.

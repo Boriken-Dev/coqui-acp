@@ -14,6 +14,7 @@ use std::sync::mpsc;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 
+use coqui_acp::steer;
 use coqui_acp_api::NoticeKind;
 use coqui_acp_api::usage::{Bucket, LimitHit, Spend};
 use coqui_acp_api::{USAGE_CAPABILITY, USAGE_METHOD, USAGE_NOTIFICATION, USAGE_VERSION};
@@ -292,6 +293,8 @@ impl Shared {
             | "session/close" => {
                 self.work(id, method, params, None);
             }
+            // Like taking a prompt's turn, write the steer before a later input can start a different turn.
+            steer::METHOD => self.steer(&id, &params),
             _ => self.respond_error(&id, METHOD_NOT_FOUND, "method not found"),
         }
     }
@@ -473,6 +476,9 @@ impl Shared {
             if let Some(usage) = self.usage_capability() {
                 capabilities["_meta"] = json!({ USAGE_CAPABILITY: usage });
             }
+            if self.harness.steers() {
+                capabilities["_meta"][steer::CAPABILITY] = Value::from(steer::VERSION);
+            }
             self.respond(id, json!({"protocolVersion": 2, "info": info, "capabilities": capabilities, "authMethods": []}));
             return;
         }
@@ -493,6 +499,9 @@ impl Shared {
         });
         if let Some(usage) = self.usage_capability() {
             capabilities["_meta"] = json!({ USAGE_CAPABILITY: usage });
+        }
+        if self.harness.steers() {
+            capabilities["_meta"][steer::CAPABILITY] = Value::from(steer::VERSION);
         }
         self.respond(
             id,
@@ -643,6 +652,39 @@ impl Shared {
             .ok_or_else(|| format!("no session {id} on this connection"))
     }
 
+    fn steer(&self, id: &Value, params: &Value) {
+        let session = match self.session(params) {
+            Ok(session) => session,
+            Err(why) => return self.respond_error(id, INVALID_PARAMS, &why),
+        };
+        let Some(conversation) = session.conversation() else {
+            return self.respond_error(id, INVALID_PARAMS, "the session is closed");
+        };
+        if !conversation.can_steer() {
+            return self.respond_error(id, METHOD_NOT_FOUND, "this session cannot steer");
+        }
+        if params["prompt"].to_string().len() > self.settings.max_prompt_bytes {
+            return self.respond_error(id, INVALID_PARAMS, "the prompt is larger than the limit");
+        }
+        let Ok(request) = guatiao_serde::from_deserializer::<
+            steer::Request<guatiao_serde::Serde<Vec<Value>>>,
+            _,
+        >(params, guatiao_serde::Presentation::new()) else {
+            return self.respond_error(
+                id,
+                INVALID_PARAMS,
+                "steer requires a sessionId, id and prompt",
+            );
+        };
+        match parse::prompt_blocks(&request.prompt, self.harness.takes()) {
+            Ok(content) => match session.steer(conversation.as_ref(), &request.id, content) {
+                Ok(()) => self.respond(id, json!({})),
+                Err(error) => self.refuse(id, &error),
+            },
+            Err(why) => self.respond_error(id, INVALID_PARAMS, &why),
+        }
+    }
+
     fn refuse(&self, id: &Value, error: &HarnessError) {
         match error {
             HarnessError::Refused(why) => self.respond_error(id, INVALID_PARAMS, why),
@@ -760,6 +802,7 @@ impl Shared {
         };
         let session_id = conversation.session_id();
         let options = shape::config_options(&conversation.options(), version);
+        let steers = conversation.can_steer();
         session.set(session_id.clone(), conversation);
         {
             let mut sessions = self.sessions();
@@ -777,11 +820,14 @@ impl Shared {
                 .open
                 .insert(session_id.clone(), Arc::clone(&session));
         }
-        let result = if new {
+        let mut result = if new {
             json!({"sessionId": session_id, "configOptions": options})
         } else {
             json!({"configOptions": options})
         };
+        if steers {
+            result["_meta"][steer::CAPABILITY] = Value::from(steer::VERSION);
+        }
         if replays {
             // After the replayed history, which the harness has queued.
             let _ = sender.send(Item::Reply {

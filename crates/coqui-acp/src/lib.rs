@@ -15,6 +15,7 @@ pub mod lines;
 #[cfg(feature = "secret")]
 pub mod secret;
 mod state;
+pub mod steer;
 
 pub use agent_client_protocol as sdk;
 pub use client::{Authenticate, Builder, Client, Exchange, LIMIT_META_KEY, RpcFailure, Session};

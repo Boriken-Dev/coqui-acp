@@ -298,6 +298,7 @@ A responder answers once; one dropped unanswered answers `Outcome::Cancelled`, s
 pub trait Harness: Send + Sync + 'static {
     fn info(&self) -> AgentInfo;
     fn takes(&self) -> Takes;
+    fn steers(&self) -> bool { false }
     fn usage(&self) -> UsageSupport { UsageSupport::none() }     // the default is a true answer
     fn read_usage(&self) -> Option<Vec<Bucket>> { None }          // the account's usage with no session and no turn
     fn open(&self, request: OpenRequest, events: EventSink) -> Result<Box<dyn Conversation>, HarnessError>;
@@ -306,6 +307,8 @@ pub trait Conversation: Send + Sync {
     fn session_id(&self) -> String;
     fn options(&self) -> Vec<ConfigOption>;
     fn prompt(&self, content: Vec<Content>) -> Result<(), HarnessError>;
+    fn can_steer(&self) -> bool { false }
+    fn steer(&self, id: &str, content: Vec<Content>) -> Result<(), HarnessError>;  // default refuses
     fn interrupt(&self) -> Result<(), HarnessError>;
     fn set_option(&self, id: &str, value: &str) -> Result<Vec<ConfigOption>, HarnessError>;
     fn close(&self);
@@ -324,6 +327,13 @@ pub const PLAN_ID: &str = "plan";
 ```
 
 `open` returns once the session's id is known; for `Open::Load` it sends the history to `events` first. A turn's events and its `TurnEnd` go to the sink. Any `Conversation` method may be called while another runs.
+
+`steer` accepts the same content as `prompt` during a running turn. A successful write gets one
+`Event::Steered { id, outcome, content }`, including on stop, process exit and close. `acp::SteerOutcome`
+has `Now`, `AfterTurn` and `NotTaken`. Delivered content becomes a user message in the live updates.
+`Harness::steers` advertises the extension at initialize. `Conversation::can_steer` advertises it in the
+session answer, and `Event::SteerAvailable` announces it if support is learned during the session.
+`OwnTurnStart` and `OwnTurnEnd` mark a harness-started follow-up. The latter ends no prompt.
 
 `OpenRequest` (`new(cwd)`): `cwd`, `open: Open` (`New`, `Resume(id)`, `Load(id)`), `mcp_servers: Vec<McpServer>` (`name`, `transport: McpTransport` of `Stdio { command, args, env }`, `Http { url, headers }`, `Sse { url, headers }`; `Debug` shows names, never values), `system_prompt`, `additional_directories`, `meta` (the request's `_meta`, the client's, untrusted). `Takes` (`new()` and one setter per field): `images`, `embedded_context`, `mcp_http`, `mcp_sse`, `load`, `additional_directories`, `system_prompt`. `ConfigOption::new(id, name, current, values)` with `category` and `description`; `OptionValue::new(id, name, description)` (`meta` for `_meta`, `selectable`, true unless `in_use_only()`: a value listed only because it is in use, told as `_meta[acp::SELECTABLE_META_KEY] = false`, which `mode::option` does for the current mode when it is not offered). `AgentInfo::new(name, title, version)`. `HarnessError`: `Refused(String)` is answered invalid params, `Failed(String)` internal error.
 

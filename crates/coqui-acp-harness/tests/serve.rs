@@ -414,6 +414,32 @@ fn idle(message: &Value) -> bool {
 }
 
 #[test]
+fn steer_is_absent_for_a_harness_that_cannot() {
+    use coqui_acp::steer::{CAPABILITY, METHOD};
+    for version in [1, 2] {
+        let mut client = Client::serve(Fake::new(Mode::Hangs), Settings::new());
+        let init = client.request("initialize", json!({"protocolVersion": version}));
+        let init = client.answer(init);
+        let field = if version == 1 {
+            "agentCapabilities"
+        } else {
+            "capabilities"
+        };
+        assert!(init["result"][field]["_meta"].get(CAPABILITY).is_none());
+        let opened = client.request("session/new", json!({"cwd": cwd()}));
+        let opened = client.answer(opened);
+        assert!(opened["result"]["_meta"].get(CAPABILITY).is_none());
+        let session = &opened["result"]["sessionId"];
+        let request = client.request(
+            METHOD,
+            json!({"sessionId": session, "id": "one",
+            "prompt": [{"type": "text", "text": "hello"}]}),
+        );
+        assert_eq!(client.answer(request)["error"]["code"], -32601);
+    }
+}
+
+#[test]
 fn a_childs_question_carries_the_childs_mark_and_its_answer_reaches_it() {
     for version in [1, 2] {
         let fake = Fake::new(Mode::ChildAsks);

@@ -23,6 +23,7 @@ pub(crate) mod shape;
 mod usage;
 
 pub use connection::serve;
+pub use coqui_acp::steer::Outcome as SteerOutcome;
 
 /// The `session/update` payloads of `events` in ACP `version` (1 or 2), as a connection sends them, in order. For a test that
 /// checks what a client receives from a harness's recorded output.
@@ -591,6 +592,12 @@ pub trait Harness: Send + Sync + 'static {
     /// What it takes.
     fn takes(&self) -> Takes;
 
+    /// Whether every session can steer. A harness that learns this per session uses
+    /// [`Conversation::can_steer`] and can announce it later with [`Event::SteerAvailable`].
+    fn steers(&self) -> bool {
+        false
+    }
+
     /// What usage it reports. When it reports any, `initialize` advertises the usage extension and
     /// `_coqui_acp/usage` is answered from the [`Event::Buckets`], [`Event::Usage`]'s spend and
     /// [`TurnEnd::Limited`](crate::event::TurnEnd::Limited) it sends. The default, for a harness
@@ -640,6 +647,21 @@ pub trait Conversation: Send + Sync {
     ///
     /// The prompt could not be sent, or holds what the harness does not take.
     fn prompt(&self, content: Vec<Content>) -> Result<(), HarnessError>;
+
+    /// Whether this session has confirmed steer support.
+    fn can_steer(&self) -> bool {
+        false
+    }
+
+    /// Writes a message to the running turn. Every successful write gets exactly one
+    /// [`Event::Steered`] with the caller's id, including on stop, process exit and close.
+    ///
+    /// # Errors
+    ///
+    /// Steering is unavailable, no turn is running, or the content could not be sent.
+    fn steer(&self, _id: &str, _content: Vec<Content>) -> Result<(), HarnessError> {
+        Err(HarnessError::Refused("this harness cannot steer".into()))
+    }
 
     /// Interrupts the running turn, which then ends as cancelled; nothing when none runs.
     ///

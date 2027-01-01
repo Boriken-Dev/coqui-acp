@@ -365,6 +365,8 @@ impl Builder {
         let (ready_tx, ready_rx) = mpsc::channel();
         let on_close = self.on_close.take();
         let shared = Arc::new(Shared {
+            init_steer: AtomicBool::new(false),
+            can_steer: AtomicBool::new(false),
             events: events_tx,
             pending: AtomicUsize::new(0),
             max_pending: self.max_pending_events,
@@ -471,6 +473,11 @@ impl Builder {
 }
 
 enum Command {
+    Steer(
+        String,
+        Vec<agent_client_protocol::schema::v1::ContentBlock>,
+        mpsc::Sender<Result<(), Error>>,
+    ),
     NewSession(mpsc::Sender<Result<String, Error>>),
     Prompt(String),
     Notify(String, Value),
@@ -494,6 +501,8 @@ struct Shared {
     lost: AtomicBool,
     closing: AtomicBool,
     extension: AtomicBool,
+    init_steer: AtomicBool,
+    can_steer: AtomicBool,
     suppress: AtomicBool,
     session: Mutex<Option<String>>,
     /// `session/update`s that named no known session when they arrived, newest last, held until [`Shared::adopt`] names one.
@@ -578,6 +587,9 @@ impl Shared {
     }
 
     fn update(&self, params: &Value) {
+        if offers_steer(&params["update"]) && !self.can_steer.swap(true, Ordering::SeqCst) {
+            self.push(Event::SteerAvailable);
+        }
         if self.suppress.load(Ordering::SeqCst) || self.extension.load(Ordering::SeqCst) {
             return;
         }
@@ -603,6 +615,15 @@ impl Shared {
                     early.pop_front();
                 }
                 early.push_back(params.clone());
+            }
+        } else if method == crate::steer::NOTIFICATION {
+            if self.is_mine(message.params())
+                && let Ok(steered) = guatiao_serde::from_deserializer(
+                    message.params(),
+                    guatiao_serde::Presentation::new(),
+                )
+            {
+                self.emit(Event::Steered(steered));
             }
         } else if method == OUTPUT_LOST {
             let count = |key: &str| {
@@ -1139,6 +1160,10 @@ fn initialize_params(name: &str, version: &str, elicits: bool) -> Value {
     params
 }
 
+fn offers_steer(answer: &Value) -> bool {
+    answer["_meta"][crate::steer::CAPABILITY].as_u64() == Some(u64::from(crate::steer::VERSION))
+}
+
 /// initialize, authenticate, new or resume, config options. The session id.
 async fn open(
     cx: &ConnectionTo<Agent>,
@@ -1156,6 +1181,9 @@ async fn open(
         options.initialize_timeout,
     )
     .await?;
+    let steers = offers_steer(&init["agentCapabilities"]);
+    shared.init_steer.store(steers, Ordering::SeqCst);
+    shared.can_steer.store(steers, Ordering::SeqCst);
     let init: InitializeResponse = serde_json::from_value(init)
         .map_err(|_| Error::Refused("initialize: unreadable answer".to_owned()))?;
     #[allow(clippy::needless_borrows_for_generic_args)]
@@ -1221,6 +1249,9 @@ async fn open(
             )
             .await
             .map_err(described)?;
+            if offers_steer(&answer) {
+                shared.can_steer.store(true, Ordering::SeqCst);
+            }
             let new: NewSessionResponse = serde_json::from_value(answer)
                 .map_err(|_| Error::Refused("session/new: unreadable answer".to_owned()))?;
             (
@@ -1234,7 +1265,7 @@ async fn open(
                     "the agent cannot load a session".to_owned(),
                 ));
             }
-            call(
+            let answer = call(
                 cx,
                 "session/load",
                 session_params(options, Some(id)),
@@ -1242,6 +1273,9 @@ async fn open(
             )
             .await
             .map_err(described)?;
+            if offers_steer(&answer) {
+                shared.can_steer.store(true, Ordering::SeqCst);
+            }
             (id.clone(), Vec::new())
         }
         Opening::Resume(id) => {
@@ -1264,6 +1298,9 @@ async fn open(
             .await;
             shared.suppress.store(false, Ordering::SeqCst);
             let answer = answer.map_err(described)?;
+            if offers_steer(&answer) {
+                shared.can_steer.store(true, Ordering::SeqCst);
+            }
             // An agent may name the session by a key of its own.
             let named = answer
                 .get("sessionId")
@@ -1345,6 +1382,10 @@ async fn new_session(
         options.request_timeout,
     )
     .await?;
+    shared.can_steer.store(
+        shared.init_steer.load(Ordering::SeqCst) || offers_steer(&answer),
+        Ordering::SeqCst,
+    );
     let new: NewSessionResponse = serde_json::from_value(answer)
         .map_err(|_| Error::Refused("session/new: unreadable answer".to_owned()))?;
     let session = new.session_id.0.to_string();
@@ -1430,6 +1471,25 @@ async fn main_task(
                 if let Err(error) = send_prompt(&cx, &shared, &session, text) {
                     shared.emit(Event::Failed(error_text(&error)));
                 }
+            }
+            Some(Command::Steer(id, prompt, reply)) => {
+                let request: crate::steer::Request = crate::steer::Request {
+                    session_id: session.clone(),
+                    id,
+                    prompt: guatiao_serde::Serde::new(prompt),
+                };
+                let result = if !shared.can_steer.load(Ordering::SeqCst) {
+                    Err(Error::Unsupported("this session cannot steer".into()))
+                } else if let Ok(params) =
+                    serde_json::to_value(guatiao_serde::Walked::from(&request))
+                {
+                    call(&cx, crate::steer::METHOD, params, options.request_timeout)
+                        .await
+                        .map(|_| ())
+                } else {
+                    Err(Error::Refused("the steer could not be encoded".into()))
+                };
+                let _ = reply.send(result);
             }
             Some(Command::Notify(method, params)) => {
                 if let Ok(message) = UntypedMessage::new(method.as_str(), params) {
@@ -1549,6 +1609,30 @@ impl Session {
         self.commands
             .unbounded_send(Command::Prompt(text.into()))
             .map_err(|_| Error::Closed)
+    }
+
+    /// Whether the session advertised the steer extension.
+    #[must_use]
+    pub fn can_steer(&self) -> bool {
+        self.shared.can_steer.load(Ordering::SeqCst)
+    }
+
+    /// Writes prompt blocks to the running turn. Delivery arrives as [`Event::Steered`]
+    /// with the supplied id and can arrive before this call returns.
+    ///
+    /// # Errors
+    ///
+    /// The session cannot steer, the agent refused the write, or the connection timed out or closed.
+    pub fn steer(
+        &self,
+        id: impl Into<String>,
+        prompt: Vec<agent_client_protocol::schema::v1::ContentBlock>,
+    ) -> Result<(), Error> {
+        let (reply, answer) = mpsc::channel();
+        self.commands
+            .unbounded_send(Command::Steer(id.into(), prompt, reply))
+            .map_err(|_| Error::Closed)?;
+        answer.recv().unwrap_or(Err(Error::Closed))
     }
 
     /// Sends a notification, typically an extension's.

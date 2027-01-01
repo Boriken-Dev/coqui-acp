@@ -206,6 +206,10 @@ pub(crate) fn prompt(params: &Value, takes: Takes) -> Result<Vec<Content>, Inval
         .get("prompt")
         .and_then(Value::as_array)
         .ok_or("prompt is not a list")?;
+    prompt_blocks(blocks, takes)
+}
+
+pub(crate) fn prompt_blocks(blocks: &[Value], takes: Takes) -> Result<Vec<Content>, Invalid> {
     let mut content = Vec::new();
     for block in blocks {
         let kind = block.get("type").and_then(Value::as_str).unwrap_or("");

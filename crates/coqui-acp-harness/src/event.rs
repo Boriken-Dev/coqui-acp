@@ -747,6 +747,19 @@ impl Child {
 pub enum Event {
     /// The harness's id for the session, once it has said it.
     SessionId(String),
+    /// This session has confirmed steer support.
+    SteerAvailable,
+    /// The disposition of a written steer. A delivered message carries its content here.
+    Steered {
+        /// The client's correlation id.
+        id: String,
+        /// The provider's disposition.
+        outcome: crate::acp::SteerOutcome,
+        /// The message's blocks when delivered, empty when returned to the caller.
+        content: Vec<Content>,
+    },
+    /// A turn the harness started to deliver queued steers.
+    OwnTurnStart,
     /// Part of a message of the person's, when history is replayed.
     UserChunk {
         /// The message's id.

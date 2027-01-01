@@ -609,6 +609,8 @@ dependencies = [
  "base64 0.22.1",
  "data-encoding",
  "futures",
+ "guatiao",
+ "guatiao-serde",
  "hmac",
  "hpke",
  "p256",

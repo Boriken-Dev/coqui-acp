@@ -6,13 +6,14 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use std::sync::mpsc::Receiver;
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 
 use serde_json::{Map, Value, json};
 
 use super::connection::{INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, Shared};
 use super::shape::{self, Shapes};
+use coqui_acp::steer;
 use coqui_acp_api::NoticeKind;
 
 use super::{CHILD_META_KEY, Conversation, HarnessError, Settings};
@@ -43,6 +44,8 @@ struct Turn {
 struct State {
     shapes: Shapes,
     turn: Option<Turn>,
+    own_turn: Option<u64>,
+    steers: usize,
     turns: u64,
     /// Endings still to come of turns already answered as cancelled: each is dropped when it comes.
     stale_ends: usize,
@@ -57,10 +60,18 @@ struct State {
     questions: usize,
 }
 
+impl State {
+    fn active_number(&self) -> Option<u64> {
+        self.own_turn
+            .or_else(|| self.turn.as_ref().map(|turn| turn.number))
+    }
+}
+
 pub(crate) struct Session {
     id: OnceLock<String>,
     conversation: Mutex<Option<Arc<dyn Conversation>>>,
     state: Mutex<State>,
+    steer_done: Condvar,
 }
 
 impl Session {
@@ -72,6 +83,7 @@ impl Session {
         Self {
             id: known,
             conversation: Mutex::new(None),
+            steer_done: Condvar::new(),
             state: Mutex::new(State {
                 shapes: Shapes::bounded(
                     version,
@@ -80,6 +92,8 @@ impl Session {
                     settings.max_tool_content_items,
                 ),
                 turn: None,
+                own_turn: None,
+                steers: 0,
                 turns: 0,
                 stale_ends: 0,
                 answered_unsent: None,
@@ -161,7 +175,10 @@ impl Session {
                     // A question among them is answered cancelled when it is dropped; how the harness ended is kept.
                     Some(held)
                         if held.len() >= shared.settings.max_queued_events
-                            && !matches!(*event, Event::Exited(_)) =>
+                            && !matches!(
+                                *event,
+                                Event::Exited(_) | Event::SteerAvailable | Event::Steered { .. }
+                            ) =>
                     {
                         dropped += 1;
                     }
@@ -173,15 +190,66 @@ impl Session {
     }
 
     fn event(self: &Arc<Self>, shared: &Arc<Shared>, event: Event) {
-        if self.state().closed {
+        if self.state().closed && !matches!(event, Event::Steered { .. }) {
             // What a closed session's harness says last is nobody's; a question is answered cancelled on drop.
             return;
         }
         match event {
+            Event::SteerAvailable => self.update(
+                shared,
+                json!({"sessionUpdate": "session_info_update",
+                    "_meta": {steer::CAPABILITY: steer::VERSION}}),
+            ),
+            Event::Steered {
+                id,
+                outcome,
+                content,
+            } => {
+                if !content.is_empty() {
+                    let message = uuid::Uuid::new_v4().to_string();
+                    let mut state = self.state();
+                    let updates: Vec<_> = content
+                        .into_iter()
+                        .flat_map(|content| {
+                            state.shapes.updates(&Event::UserChunk {
+                                message: message.clone(),
+                                content,
+                            })
+                        })
+                        .collect();
+                    let end = state.shapes.updates(&Event::UserEnd { message });
+                    drop(state);
+                    for update in updates.into_iter().chain(end) {
+                        self.update(shared, update);
+                    }
+                }
+                let notice = steer::Steered {
+                    session_id: self.id().into(),
+                    id,
+                    outcome,
+                };
+                if let Ok(params) = serde_json::to_value(guatiao_serde::Walked::from(&notice)) {
+                    shared.notify(steer::NOTIFICATION, params);
+                }
+                self.steer_done();
+            }
+            Event::OwnTurnStart => {
+                let mut state = self.state();
+                state.turns += 1;
+                state.own_turn = Some(state.turns);
+                let running = state.shapes.version >= 2 && state.turn.is_none();
+                drop(state);
+                if running {
+                    self.update(
+                        shared,
+                        json!({"sessionUpdate": "state_update", "state": "running"}),
+                    );
+                }
+            }
             Event::Permission(request) => {
                 let turn = {
                     let mut state = self.state();
-                    let Some(turn) = state.turn.as_ref().map(|turn| turn.number) else {
+                    let Some(turn) = state.active_number() else {
                         // Its turn has ended: nobody is there to ask, and dropping it answers cancelled.
                         return;
                     };
@@ -218,10 +286,18 @@ impl Session {
             }
             Event::OwnTurnEnd(end) => {
                 let end = self.stated(shared, end);
-                let version = {
-                    let state = self.state();
-                    state.turn.is_none().then_some(state.shapes.version)
+                let (version, asking) = {
+                    let mut state = self.state();
+                    let asking = if state.own_turn.take().is_some() {
+                        state.shapes.usage = None;
+                        state.shapes.meta.clear();
+                        core::mem::take(&mut state.asking)
+                    } else {
+                        Vec::new()
+                    };
+                    (state.turn.is_none().then_some(state.shapes.version), asking)
                 };
+                shared.withdraw(&asking);
                 if let Some(version) = version {
                     self.own_turn_over(shared, version, &end);
                 }
@@ -279,6 +355,30 @@ impl Session {
         state.shapes.usage = None;
         state.shapes.meta.clear();
         Ok(number)
+    }
+
+    pub(crate) fn steer(
+        &self,
+        conversation: &dyn Conversation,
+        id: &str,
+        content: Vec<Content>,
+    ) -> Result<(), HarnessError> {
+        {
+            let mut state = self.state();
+            if state.closed || state.gone.is_some() || state.active_number().is_none() {
+                return Err(HarnessError::Refused("no turn is running".into()));
+            }
+            state.steers += 1;
+        }
+        conversation
+            .steer(id, content)
+            .inspect_err(|_| self.steer_done())
+    }
+
+    fn steer_done(&self) {
+        let mut state = self.state();
+        state.steers = state.steers.saturating_sub(1);
+        self.steer_done.notify_all();
     }
 
     /// Gives up turn `number` before its prompt was sent. One answered as cancelled meanwhile has no ending to come.
@@ -380,6 +480,14 @@ impl Session {
     pub(crate) fn cancel(self: &Arc<Self>, shared: &Arc<Shared>) {
         let (number, sent) = {
             let mut state = self.state();
+            if state.turn.is_none() || state.own_turn.is_some() {
+                let has_steers = state.steers > 0 || state.own_turn.is_some();
+                drop(state);
+                if has_steers && let Some(conversation) = self.conversation() {
+                    Self::interrupt(shared, &conversation);
+                }
+                return;
+            }
             let Some(turn) = state.turn.as_mut().filter(|turn| !turn.cancelling) else {
                 return;
             };
@@ -473,6 +581,12 @@ impl Session {
         if let Some(conversation) = conversation {
             conversation.close();
         }
+        // A client may disconnect as soon as it sees the close reply.
+        drop(
+            self.steer_done
+                .wait_while(self.state(), |state| state.steers > 0)
+                .unwrap_or_else(PoisonError::into_inner),
+        );
     }
 
     /// A harness that can be read with no turn is read once its session has opened and once each turn has
@@ -504,10 +618,8 @@ impl Session {
 
     /// Tells a version 2 client that the session is idle after a turn no prompt began.
     fn own_turn_over(&self, shared: &Shared, version: u8, end: &TurnEnd) {
-        if version >= 2
-            && let TurnEnd::Stopped { stop, .. } = end
-        {
-            self.update(shared, json!({"sessionUpdate": "state_update", "state": "idle", "stopReason": stop.as_str()}));
+        if version >= 2 {
+            self.idle(shared, end, None, &Map::new());
         }
     }
 
@@ -570,6 +682,48 @@ impl Session {
         self.answer(shared, version, turn, &end, usage.as_ref(), &said);
     }
 
+    fn idle(
+        &self,
+        shared: &Shared,
+        end: &TurnEnd,
+        usage: Option<&Usage>,
+        said: &Map<String, Value>,
+    ) {
+        let mut idle = Map::new();
+        idle.insert("sessionUpdate".into(), json!("state_update"));
+        idle.insert("state".into(), json!("idle"));
+        match end {
+            TurnEnd::Stopped { stop, .. } => {
+                idle.insert("stopReason".into(), json!(stop.as_str()));
+            }
+            TurnEnd::Limited(limit) => {
+                let title = limit
+                    .text
+                    .clone()
+                    .unwrap_or_else(|| "A usage limit stopped the turn".into());
+                self.update(
+                    shared,
+                    json!({"sessionUpdate": "notice", "severity": "warning", "title": title}),
+                );
+                idle.insert("stopReason".into(), json!("refusal"));
+            }
+            TurnEnd::Failed(failure) => {
+                idle.insert("stopReason".into(), json!("error"));
+                idle.insert(
+                    "error".into(),
+                    json!({"code": INTERNAL_ERROR, "message": failure.message}),
+                );
+            }
+        }
+        if let Some(usage) = usage {
+            idle.insert("usage".into(), shape::turn_usage(usage));
+        }
+        if let Some(meta) = shape::answer_meta(end, said) {
+            idle.insert("_meta".into(), meta);
+        }
+        self.update(shared, Value::Object(idle));
+    }
+
     fn answer(
         &self,
         shared: &Shared,
@@ -580,39 +734,7 @@ impl Session {
         said: &Map<String, Value>,
     ) {
         if version >= 2 {
-            let mut idle = Map::new();
-            idle.insert("sessionUpdate".into(), json!("state_update"));
-            idle.insert("state".into(), json!("idle"));
-            match end {
-                TurnEnd::Stopped { stop, .. } => {
-                    idle.insert("stopReason".into(), json!(stop.as_str()));
-                }
-                TurnEnd::Limited(limit) => {
-                    let title = limit
-                        .text
-                        .clone()
-                        .unwrap_or_else(|| "A usage limit stopped the turn".into());
-                    self.update(
-                        shared,
-                        json!({"sessionUpdate": "notice", "severity": "warning", "title": title}),
-                    );
-                    idle.insert("stopReason".into(), json!("refusal"));
-                }
-                TurnEnd::Failed(failure) => {
-                    idle.insert("stopReason".into(), json!("error"));
-                    idle.insert(
-                        "error".into(),
-                        json!({"code": INTERNAL_ERROR, "message": failure.message}),
-                    );
-                }
-            }
-            if let Some(usage) = usage {
-                idle.insert("usage".into(), shape::turn_usage(usage));
-            }
-            if let Some(meta) = shape::answer_meta(end, said) {
-                idle.insert("_meta".into(), meta);
-            }
-            self.update(shared, Value::Object(idle));
+            self.idle(shared, end, usage, said);
             return;
         }
         let Some(id) = turn.request else {
@@ -683,10 +805,7 @@ impl Session {
         let (number, answered) = shared.begin_request("session/request_permission", params);
         {
             let mut state = self.state();
-            let same_turn = state
-                .turn
-                .as_ref()
-                .is_some_and(|running| running.number == turn);
+            let same_turn = state.active_number() == Some(turn);
             if state.closed || !same_turn {
                 drop(state);
                 shared.withdraw(&[number]);
@@ -730,11 +849,10 @@ impl Session {
             );
         }
         if version >= 2 {
-            let running = self
-                .state()
-                .turn
-                .as_ref()
-                .is_some_and(|turn| !turn.cancelling);
+            let state = self.state();
+            let running = state.active_number() == Some(turn)
+                && !state.turn.as_ref().is_some_and(|turn| turn.cancelling);
+            drop(state);
             if running {
                 self.update(
                     shared,
