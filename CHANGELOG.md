@@ -213,6 +213,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `coqui-acp-claude`: a turn refused because the prepaid balance is used up is reported as a credit limit under any HTTP status, not only 402.
 - The Dart Changes pane builds diff rows as they scroll into view.
 
 - Dart chat keeps pending prompts across disconnects and merges their echoes when replaying from a saved cursor.

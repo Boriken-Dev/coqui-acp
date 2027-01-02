@@ -439,6 +439,21 @@ fn a_rejected_rate_limit_event_becomes_a_limit_with_its_reset_time() {
 }
 
 #[test]
+fn a_used_up_balance_is_a_credit_limit_under_any_status() {
+    use coqui_acp_api::LimitKind;
+    for status in [json!(400), json!(403), json!(null)] {
+        let line = json!({"type": "result", "is_error": true, "api_error_status": status,
+            "result": "Credit balance is too low · Add funds: example.com/add-funds"});
+        let hit = coqui_acp_claude::limit_of_line(&line).expect("a limit");
+        assert_eq!(hit.kind, Some(LimitKind::Credit), "{line}");
+        assert_eq!(hit.continuable, Some(true), "{line}");
+    }
+    let quoted = json!({"type": "result", "is_error": true,
+        "result": "The page says: Credit balance is too low"});
+    assert_eq!(coqui_acp_claude::limit_of_line(&quoted), None);
+}
+
+#[test]
 fn a_host_reading_raw_lines_gets_the_limit_with_its_kind_and_continuable_from_limit_of_line() {
     use coqui_acp_api::LimitKind;
     let quota = coqui_acp_claude::limit_of_line(&json!({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 1_790_000_000, "rateLimitType": "five_hour"}}))

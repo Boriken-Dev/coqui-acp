@@ -13,6 +13,9 @@ use coqui_acp_api::usage::{
 use coqui_acp_harness::event::Usage;
 use serde_json::Value;
 
+/// How Claude Code says a prepaid balance is used up, whatever status the service gave.
+const NO_CREDIT: &str = "Credit balance is too low";
+
 /// The words by which Claude Code says a quota stopped it.
 const LIMIT_PHRASES: &[&str] = &["usage limit", "limit reached", "hit your limit"];
 
@@ -62,12 +65,14 @@ pub(crate) fn limit(value: &Value) -> Option<LimitHit> {
         }
         "result" if value.get("is_error").and_then(Value::as_bool) == Some(true) => {
             // Claude Code names these two itself, so they need no reading of words: a prompt over the model's window
-            // (`terminal_reason`) and a prepaid balance used up (HTTP 402).
+            // (`terminal_reason`) and a prepaid balance used up (HTTP 402, or its own fixed words under another status).
             let reported = if value.get("terminal_reason").and_then(Value::as_str)
                 == Some("prompt_too_long")
             {
                 Some((LimitKind::ContextWindow, false))
-            } else if value.get("api_error_status").and_then(Value::as_i64) == Some(402) {
+            } else if value.get("api_error_status").and_then(Value::as_i64) == Some(402)
+                || error_text(value).starts_with(NO_CREDIT)
+            {
                 Some((LimitKind::Credit, true))
             } else {
                 None
@@ -287,7 +292,7 @@ pub(crate) fn line_text(value: &Value) -> String {
 
 /// The limit a line of Claude Code's `--output-format stream-json` states, as the provider reads it: a `rate_limit_event`
 /// whose status is `rejected`, a `result` that is an error naming a limit (the words `usage limit`, `limit reached` or
-/// `hit your limit`, `api_error_status` 402 or 429, or `terminal_reason` `prompt_too_long`), or a `type: error` line whose
+/// `hit your limit`, Claude Code's own `Credit balance is too low`, `api_error_status` 402 or 429, or `terminal_reason` `prompt_too_long`), or a `type: error` line whose
 /// words do. `kind` says what it is (a plan's windows are `UsageQuota`, the `overage` window and money `Credit`, a 429 that
 /// names no usage limit `RateLimit`, a full context window `ContextWindow`, told by `terminal_reason` alone) and `continuable`
 /// says whether another account can take the work: true, but for a context window, which the session takes with it. A reset
