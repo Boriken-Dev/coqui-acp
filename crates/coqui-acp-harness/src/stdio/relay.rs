@@ -31,8 +31,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::replay::{Mapping, Replays};
-use super::said::LastMessage;
-use super::{LimitNotice, SessionIds, TurnUsage};
+use super::said::{HoldAction, LastMessage};
+use super::{FailureNotice, LimitNotice, SessionIds, TurnUsage};
 use crate::account::Hold;
 use crate::acp::shape::turn_usage;
 use crate::provider::track;
@@ -66,6 +66,8 @@ pub(crate) struct Params {
     pub model: Option<String>,
     /// Reads a turn's last message as an allowance used up, when the program says it only so.
     pub limit_notice: Option<LimitNotice>,
+    /// Reads a turn's last message as a failed turn, when the program sends an executor error as a message.
+    pub failure_notice: Option<FailureNotice>,
     /// Reads what a turn used, when the program says it elsewhere than in the result's `usage`.
     pub turn_usage: Option<TurnUsage>,
 }
@@ -76,6 +78,8 @@ struct Turn {
     /// The session as the program names it.
     session: String,
     last: LastMessage,
+    /// Updates held back while the current message still matches `failure_notice.prefix`.
+    held: Vec<Vec<u8>>,
 }
 
 /// An open as the agent sees it, after any session id or replay translation.
@@ -252,6 +256,7 @@ struct Shared {
     mapping: Mutex<Mapping>,
     model: Option<String>,
     limit_notice: Option<LimitNotice>,
+    failure_notice: Option<FailureNotice>,
     turn_usage: Option<TurnUsage>,
 }
 
@@ -358,46 +363,85 @@ impl Shared {
         change.map(|change| change.answer)
     }
 
-    /// Keeps what each turn out says last, from a message of the program before its session id is translated.
-    fn hear(&self, value: &Value) {
-        if self.limit_notice.is_none()
-            || value.get("method").and_then(Value::as_str) != Some("session/update")
-        {
-            return;
+    /// Feeds a `session/update` (already translated for the host in `out_line`) to the turn it belongs to and enqueues
+    /// what is ready for the sink; returns `true` when at least one message was added to `state.outbound`.
+    fn hear_update(
+        &self,
+        state: &mut State,
+        session: &str,
+        update: &Value,
+        out_line: Vec<u8>,
+    ) -> bool {
+        if self.limit_notice.is_none() && self.failure_notice.is_none() {
+            state.outbound.push_back(out_line);
+            return true;
         }
-        let (Some(session), Some(update)) = (
-            value.pointer("/params/sessionId").and_then(Value::as_str),
-            value.pointer("/params/update"),
-        ) else {
-            return;
-        };
-        for turn in self.lock().pending.values_mut() {
+        let matches = state
+            .pending
+            .values()
+            .filter(|turn| turn.session == session)
+            .count();
+        if matches == 1
+            && let Some(turn) = state
+                .pending
+                .values_mut()
+                .find(|turn| turn.session == session)
+        {
+            let prefix = self.failure_notice.map(|notice| notice.prefix);
+            return match turn.last.take(update, prefix) {
+                HoldAction::Hold => {
+                    turn.held.push(out_line);
+                    false
+                }
+                HoldAction::FlushThenHold => {
+                    let had = !turn.held.is_empty();
+                    state.outbound.extend(turn.held.drain(..));
+                    turn.held.push(out_line);
+                    had
+                }
+                HoldAction::FlushAndSend => {
+                    state.outbound.extend(turn.held.drain(..));
+                    state.outbound.push_back(out_line);
+                    true
+                }
+            };
+        }
+        for turn in state.pending.values_mut() {
             if turn.session == session {
-                turn.last.take(update);
+                turn.last.take(update, None);
+                state.outbound.extend(turn.held.drain(..));
             }
         }
+        state.outbound.push_back(out_line);
+        true
     }
 
     /// Takes the turn `value` answers off those still out, states what it used where the program says it elsewhere, and
-    /// rewrites the answer of one a limit refused; says whether it changed the answer.
-    fn answered(&self, state: &mut State, value: &mut Value) -> bool {
+    /// rewrites the answer of one a limit refused or an executor error failed; returns whether `value` changed and any
+    /// held chunks to flush before sending the answer.
+    fn answered(&self, state: &mut State, value: &mut Value) -> (bool, Vec<Vec<u8>>) {
         let id = value
             .as_object()
             .filter(|object| !object.contains_key("method"))
             .and_then(|object| object.get("id"))
             .map(Value::to_string);
         let Some(id) = id else {
-            return false;
+            return (false, Vec::new());
         };
         state.deadlines.remove(&id);
         let Some(turn) = state.pending.remove(&id) else {
-            return false;
+            return (false, Vec::new());
         };
         let counted = self.turn_usage.is_some_and(|read| state_usage(value, read));
         let limited = self
             .limit_notice
             .is_some_and(|notice| turn.last.limited(value, notice));
-        counted || limited
+        let failed = !limited
+            && self
+                .failure_notice
+                .is_some_and(|notice| turn.last.failed(value, notice));
+        let flushed = if failed { Vec::new() } else { turn.held };
+        (counted || limited || failed, flushed)
     }
 
     /// Resolves any relay-owned answer and translates session ids before exposing a message to the host.
@@ -668,6 +712,7 @@ impl Channel for Link {
                         id,
                         session,
                         last: LastMessage::default(),
+                        held: Vec::new(),
                     };
                     state.pending.insert(key, turn);
                 }
@@ -744,17 +789,18 @@ fn read_output(shared: &Shared) {
             let Ok(value) = serde_json::from_slice::<Value>(line) else {
                 continue;
             };
-            shared.hear(&value);
+            let session = (value.get("method").and_then(Value::as_str) == Some("session/update"))
+                .then(|| {
+                    value
+                        .pointer("/params/sessionId")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                })
+                .flatten();
             let Some((mut value, changed)) = shared.output(value) else {
                 continue;
             };
             let mut state = shared.lock();
-            let limited = shared.answered(&mut state, &mut value);
-            let line = if changed || limited {
-                value.to_string().into_bytes()
-            } else {
-                line.to_vec()
-            };
             while state.outbound.len() >= BACKLOG && !state.dead && !state.ended {
                 state = shared
                     .changed
@@ -764,7 +810,28 @@ fn read_output(shared: &Shared) {
             if state.dead {
                 break 'reading;
             }
-            state.outbound.push_back(line);
+            if let Some(session) = session
+                && let Some(update) = value.pointer("/params/update")
+            {
+                let out_line = if changed {
+                    value.to_string().into_bytes()
+                } else {
+                    line.to_vec()
+                };
+                if !shared.hear_update(&mut state, &session, update, out_line) {
+                    drop(state);
+                    continue;
+                }
+            } else {
+                let (rewritten, flushed) = shared.answered(&mut state, &mut value);
+                let out_line = if changed || rewritten {
+                    value.to_string().into_bytes()
+                } else {
+                    line.to_vec()
+                };
+                state.outbound.extend(flushed);
+                state.outbound.push_back(out_line);
+            }
             drop(state);
             shared.changed.notify_all();
         }
@@ -968,6 +1035,7 @@ pub(crate) fn open(params: Params) -> Result<Object<dyn Channel>, ProviderError>
         session_ids,
         model,
         limit_notice,
+        failure_notice,
         turn_usage,
     } = params;
     let process = match spawner.spawn(spec) {
@@ -993,6 +1061,7 @@ pub(crate) fn open(params: Params) -> Result<Object<dyn Channel>, ProviderError>
         mapping: Mutex::new(session_ids.map_or_else(Mapping::default, Mapping::keeping)),
         model,
         limit_notice,
+        failure_notice,
         turn_usage,
     });
     let ending = Ending { spawner, hold };

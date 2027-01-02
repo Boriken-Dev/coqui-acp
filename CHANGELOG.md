@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `coqui-acp-harness`: `antigravity` accepts `gemini-api` key accounts (`api_key`) beside its Google login, starting `agy acp --gemini-dir <DIR>` inside the account's state folder with `antigravity-cli/settings.json` set to `"modelProvider": "gemini"` (keeping other keys), `GEMINI_API_KEY`, and `GOOGLE_GEMINI_BASE_URL` for a non-standard endpoint; `antigravity::failure_notice` reports `agy`'s `"agent executor error: ..."` turns as failed instead of an agent reply. `StdioDef` adds `failure_notice` (`FailureNotice`) and `prepare_account` (`PrepareAccount`), which a harness defined outside the crate sets to `None`.
 - `coqui-acp-gemini` offers `gemini_api_accounts` for `gemini-api-key`: a Gemini API key as an account, with the models it can use.
 - A seat `Room` supplies pool occupancy directly. Use `with_member_ids` when pool member ids differ from account ids.
 

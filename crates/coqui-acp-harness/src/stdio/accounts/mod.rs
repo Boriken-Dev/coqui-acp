@@ -541,7 +541,9 @@ pub fn apply(def: &HarnessDef, grant: &AccountGrant) -> Result<Option<Applied>, 
         }
     }
     for (setting, variable) in kind.setting_variables {
-        if let Some(value) = text_of(setting) {
+        if let Some(value) = text_of(setting)
+            && !is_default_endpoint(kind, setting, value)
+        {
             environment.insert(*variable, value);
         }
     }
@@ -565,6 +567,42 @@ pub fn apply(def: &HarnessDef, grant: &AccountGrant) -> Result<Option<Applied>, 
         watched,
         needs_files: kind.state_dir,
     }))
+}
+
+/// Whether `value` is the standard endpoint `kind.endpoints` already defaults `setting` to (same scheme, host and path,
+/// or the default's origin when the default carries a version path such as `/v1beta`), so the override variable stays
+/// unset.
+fn is_default_endpoint(kind: &KindDef, setting: &str, value: &str) -> bool {
+    kind.endpoints
+        .iter()
+        .filter(|endpoint| endpoint.key == Some(setting))
+        .filter_map(|endpoint| endpoint.default)
+        .any(|default| same_endpoint(value, default))
+}
+
+fn split_url(url: &str) -> Option<(&str, &str, &str)> {
+    let trimmed = url.trim_end_matches('/');
+    let (scheme, rest) = trimmed.split_once("://")?;
+    let (host, path) = rest.split_once('/').map_or((rest, ""), |(h, p)| (h, p));
+    let host = if scheme.eq_ignore_ascii_case("https") {
+        host.strip_suffix(":443").unwrap_or(host)
+    } else if scheme.eq_ignore_ascii_case("http") {
+        host.strip_suffix(":80").unwrap_or(host)
+    } else {
+        host
+    };
+    Some((scheme, host, path))
+}
+
+fn same_endpoint(value: &str, default: &str) -> bool {
+    let (Some((v_scheme, v_host, v_path)), Some((d_scheme, d_host, d_path))) =
+        (split_url(value), split_url(default))
+    else {
+        return false;
+    };
+    v_scheme.eq_ignore_ascii_case(d_scheme)
+        && v_host.eq_ignore_ascii_case(d_host)
+        && (v_path == d_path || v_path.is_empty())
 }
 
 /// Whether `a` and `b` name the same variable: exactly, and on Windows, where the system ignores case, whatever the case.

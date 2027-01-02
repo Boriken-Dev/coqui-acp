@@ -141,7 +141,9 @@ fn opencode_accounts_keep_every_rule_of_the_account_kind_for_each_kind_and_login
 
 #[test]
 fn antigravity_keeps_every_rule_of_the_kind() {
-    run_suite("harness", "antigravity", "harness-login", false);
+    for kind in ["harness-login", antigravity::API_KEY] {
+        run_suite("harness", "antigravity", kind, false);
+    }
 }
 
 #[cfg(feature = "antigravity")]
@@ -1089,6 +1091,298 @@ fn antigravitys_limit_notice_ends_the_turn_as_limited() {
     // A harness with no such notice passes its answers as they are.
     let result = turn_of(&grok::STDIO, &[message(notice)]);
     assert_eq!(result, serde_json::json!({"stopReason": "end_turn"}));
+}
+
+/// Runs one scripted turn and returns every `session/update` delivered to the client alongside the prompt's full
+/// JSON-RPC answer.
+fn turn_messages(
+    def: &'static StdioDef,
+    updates: &[serde_json::Value],
+    environment: Environment,
+) -> (Vec<serde_json::Value>, serde_json::Value) {
+    let dir = scratch("turn");
+    let (sender, received) = mpsc::channel();
+    let channel = provider(def)
+        .start(
+            StartRequest::builder().environment(environment).build(),
+            LocalSpawner::new().files(&dir).into_object(),
+            Sink(sender).into_object(),
+        )
+        .expect("it starts");
+    let script = format!("updates: {}", serde_json::Value::from(updates));
+    channel
+        .send(
+            serde_json::json!({"jsonrpc": "2.0", "id": 7, "method": "session/prompt",
+                "params": {"sessionId": "s", "prompt": [{"type": "text", "text": script}]}})
+            .to_string()
+            .as_bytes(),
+        )
+        .expect("taken");
+    let mut delivered = Vec::new();
+    let answer = loop {
+        let message = received
+            .recv_timeout(Duration::from_secs(30))
+            .expect("an answer");
+        if message.get("method").is_none() {
+            break message;
+        }
+        delivered.push(message);
+    };
+    channel.close(0, "");
+    drop(channel);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(answer["id"], 7, "{answer}");
+    (delivered, answer)
+}
+
+/// `agy` answers a refused Gemini API key with an `agent_message_chunk` starting `agent executor error: ...` and then
+/// `end_turn`: that turn must be reported as failed with the error's words as the reason, and the chunk must not be
+/// delivered as an agent reply.
+#[test]
+fn antigravitys_refused_key_ends_the_turn_as_failed_and_not_as_a_reply() {
+    let chunk = |kind: &str, text: &str| serde_json::json!({"sessionUpdate": kind, "content": {"type": "text", "text": text}});
+    let message = |text: &str| chunk("agent_message_chunk", text);
+    let thought = chunk("agent_thought_chunk", "Thinking.");
+    let refused = "agent executor error: generating and executing: Error 400, Message: API key not valid. Please pass a valid API key., Status: INVALID_ARGUMENT, Details: []";
+
+    // Single chunk: withheld from client updates, reported as a failed turn.
+    let (updates, answer) =
+        turn_messages(&antigravity::STDIO, &[message(refused)], Environment::new());
+    assert!(
+        updates.is_empty(),
+        "the error chunk must not be delivered as an agent reply: {updates:?}"
+    );
+    assert!(answer.get("result").is_none(), "{answer}");
+    assert_eq!(answer["error"]["code"], -32603, "{answer}");
+    assert_eq!(answer["error"]["message"], refused, "{answer}");
+    let failure = &answer["error"]["data"]["_meta"][coqui_acp_api::FAILURE_META_KEY];
+    assert_eq!(failure["message"], refused, "{failure}");
+    assert_eq!(failure["http_status"], 400, "{failure}");
+
+    // Split across two chunks after a thought: only the thought is delivered, error chunks are dropped.
+    let (first, rest) = refused.split_at("agent executor ".len());
+    let (updates, answer) = turn_messages(
+        &antigravity::STDIO,
+        &[thought.clone(), message(first), message(rest)],
+        Environment::new(),
+    );
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert_eq!(
+        updates[0]["params"]["update"]["sessionUpdate"],
+        "agent_thought_chunk"
+    );
+    assert_eq!(answer["error"]["code"], -32603, "{answer}");
+    assert_eq!(answer["error"]["message"], refused, "{answer}");
+
+    // A normal reply that happens to start with a prefix of `agent executor error:` is flushed in order.
+    let (updates, answer) = turn_messages(
+        &antigravity::STDIO,
+        &[message("agent "), message("is ready.")],
+        Environment::new(),
+    );
+    assert_eq!(updates.len(), 2, "{updates:?}");
+    assert_eq!(updates[0]["params"]["update"]["content"]["text"], "agent ");
+    assert_eq!(
+        updates[1]["params"]["update"]["content"]["text"],
+        "is ready."
+    );
+    assert_eq!(
+        answer["result"],
+        serde_json::json!({"stopReason": "end_turn"})
+    );
+
+    // Replies that quote the error or continue on another line stay replies.
+    for script in [
+        vec![message("The log says: "), message(refused)],
+        vec![message(refused), message("\nI replaced the key.")],
+    ] {
+        let (updates, answer) = turn_messages(&antigravity::STDIO, &script, Environment::new());
+        assert_eq!(updates.len(), script.len(), "{updates:?}");
+        assert_eq!(
+            answer["result"],
+            serde_json::json!({"stopReason": "end_turn"})
+        );
+    }
+
+    // A harness without `failure_notice` passes the updates and answer through unchanged.
+    let (updates, answer) = turn_messages(&grok::STDIO, &[message(refused)], Environment::new());
+    assert_eq!(updates.len(), 1, "{updates:?}");
+    assert_eq!(
+        answer["result"],
+        serde_json::json!({"stopReason": "end_turn"})
+    );
+}
+
+/// Starting Antigravity on a `gemini-api` key account passes `--gemini-dir <DIR>` inside `state_dir`, sets
+/// `GEMINI_API_KEY`, writes `antigravity-cli/settings.json` with `"modelProvider": "gemini"` (keeping other keys),
+/// sets `GOOGLE_GEMINI_BASE_URL` only for a non-standard endpoint, never touches `~/.gemini`, and leaves the Google
+/// login unchanged.
+#[test]
+fn antigravity_gemini_key_starts_with_gemini_dir_settings_and_env() {
+    use coqui_acp_api::{HARNESS_LOGIN, standard};
+
+    let root = scratch("agy-gemini-key");
+    let fake_home = root.join("home");
+    let home_settings = fake_home
+        .join(".gemini")
+        .join("antigravity-cli")
+        .join("settings.json");
+    std::fs::create_dir_all(home_settings.parent().expect("parent")).expect("home dir");
+    let sentinel = r#"{"modelProvider":"antigravity","sentinel":"untouched"}"#;
+    std::fs::write(&home_settings, sentinel).expect("home sentinel");
+
+    let state = root.join("state");
+    std::fs::create_dir_all(&state).expect("state dir");
+    let log = root.join("starts.log");
+    let start_with = |grant: AccountGrant, extra_env: &[(&str, &str)]| {
+        let mut environment = Environment::new();
+        environment.insert("HOME", fake_home.to_string_lossy().into_owned());
+        environment.insert("USERPROFILE", fake_home.to_string_lossy().into_owned());
+        environment.insert(
+            "COQUI_ACP_FAKE_STDIO_LOG",
+            log.to_string_lossy().into_owned(),
+        );
+        for (k, v) in extra_env {
+            environment.insert(*k, *v);
+        }
+        let (sender, received) = mpsc::channel();
+        let channel = provider(&antigravity::STDIO)
+            .start(
+                StartRequest::builder()
+                    .environment(environment)
+                    .account(grant)
+                    .build(),
+                LocalSpawner::new().files(&state).into_object(),
+                Sink(sender).into_object(),
+            )
+            .expect("it starts");
+        // Round-trip `initialize` so the stand-in has definitely logged its start before closing.
+        let init = JsonRpcMessage::wrap(Request {
+            id: RequestId::Number(1),
+            method: "initialize".into(),
+            params: Some(
+                serde_json::to_value(InitializeRequest::new(ProtocolVersion::V1))
+                    .expect("initialize"),
+            ),
+        });
+        channel
+            .send(&serde_json::to_vec(&init).expect("init json"))
+            .expect("sent");
+        let answer = received
+            .recv_timeout(Duration::from_secs(30))
+            .expect("initialize answer");
+        assert_eq!(answer["id"], 1, "{answer}");
+        channel.close(0, "");
+        drop(channel);
+    };
+
+    let key_value = "AIza-canary-key-4f8e";
+    let key_grant = || {
+        AccountGrant::new("g-key", "gemini-api-key")
+            .provides([standard::GEMINI_API])
+            .credentials(Credentials::from_iter([("api_key", key_value)]))
+            .state_dir(state.to_string_lossy().into_owned())
+    };
+
+    // 1. Fresh state folder, standard endpoint, stray GOOGLE_GEMINI_BASE_URL in host env.
+    start_with(
+        key_grant(),
+        &[("GOOGLE_GEMINI_BASE_URL", "https://stray.example")],
+    );
+    let settings_path = state
+        .join("gemini")
+        .join("antigravity-cli")
+        .join("settings.json");
+    let written: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(&settings_path).expect("settings.json written"),
+    )
+    .expect("valid JSON");
+    assert_eq!(written, serde_json::json!({"modelProvider": "gemini"}));
+    assert_eq!(
+        std::fs::read_to_string(&home_settings).expect("home sentinel intact"),
+        sentinel
+    );
+
+    // 2. Existing settings.json with other keys + custom endpoint.
+    std::fs::write(
+        &settings_path,
+        r#"{"theme":"dark","modelProvider":"antigravity","nested":{"a":1}}"#,
+    )
+    .expect("seeded settings");
+    start_with(
+        key_grant().settings(coqui_acp_harness::provider::schema(
+            &serde_json::json!({"base_url": "https://gateway.example/gemini"}),
+        )),
+        &[],
+    );
+    let merged: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&settings_path).expect("settings.json"))
+            .expect("valid JSON");
+    assert_eq!(
+        merged,
+        serde_json::json!({"theme": "dark", "modelProvider": "gemini", "nested": {"a": 1}})
+    );
+
+    // 3. Explicit standard Gemini URL does NOT set GOOGLE_GEMINI_BASE_URL.
+    start_with(
+        key_grant().settings(coqui_acp_harness::provider::schema(
+            &serde_json::json!({"base_url": "https://generativelanguage.googleapis.com/v1beta"}),
+        )),
+        &[],
+    );
+
+    // 4. Google login (`harness-login`) is unchanged: no `--gemini-dir`, no settings written to home.
+    start_with(AccountGrant::new("local", HARNESS_LOGIN), &[]);
+
+    let raw_log = std::fs::read_to_string(&log).expect("log");
+    assert!(!raw_log.contains(key_value), "key leaked to log");
+    let entries = logged(&log);
+    assert_eq!(entries.len(), 4, "{entries:?}");
+
+    let expected_dir = state.join("gemini").to_string_lossy().into_owned();
+    for entry in &entries[0..3] {
+        assert_eq!(
+            entry["args"],
+            serde_json::json!(["acp", "--gemini-dir", expected_dir]),
+            "{entry}"
+        );
+        let env_names = entry["env_names"].as_array().expect("env_names");
+        assert!(
+            env_names.iter().any(|name| name == "GEMINI_API_KEY"),
+            "{entry}"
+        );
+    }
+    assert!(
+        entries[0]["endpoints"]
+            .get("GOOGLE_GEMINI_BASE_URL")
+            .is_none(),
+        "stray endpoint was not cleared: {}",
+        entries[0]
+    );
+    assert_eq!(
+        entries[1]["endpoints"]["GOOGLE_GEMINI_BASE_URL"],
+        "https://gateway.example/gemini"
+    );
+    assert!(
+        entries[2]["endpoints"]
+            .get("GOOGLE_GEMINI_BASE_URL")
+            .is_none(),
+        "standard endpoint should not set GOOGLE_GEMINI_BASE_URL: {}",
+        entries[2]
+    );
+    assert_eq!(
+        entries[3]["args"],
+        serde_json::json!(["acp"]),
+        "Google login should keep plain `agy acp`: {}",
+        entries[3]
+    );
+
+    // Nothing outside `state` (in particular `fake_home`) was modified.
+    assert_eq!(
+        std::fs::read_to_string(&home_settings).expect("home sentinel"),
+        sentinel
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// Grok says what a turn used in the `_meta` of its result, the cached tokens inside the input ones: the host is given the

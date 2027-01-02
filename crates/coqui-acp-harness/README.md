@@ -17,8 +17,9 @@ and [`coqui-acp-codex`](https://github.com/Boriken-Dev/coqui-acp/tree/main/crate
 
 - `Launch`, `Spawn` and `PlainSpawn`: a process whose `kill` ends its whole tree, a job object on Windows and a process group on
   Unix (with every descendant on Linux), and whose tree ends with the host. Implement `Spawn` to run the harness elsewhere.
-- Feature `kind`: `LocalSpawner`, the `acp_harness` kind's spawner on this machine, and `ThroughSpawner`, `Spawn` through any
-  host's spawner.
+- Feature `kind`: `LocalSpawner`, the `acp_harness` kind's spawner on this machine, `ThroughSpawner`, `Spawn` through any
+  host's spawner, and the stdio harness providers (`GrokProvider`, `AntigravityProvider`, which accepts its Google login
+  and `gemini-api` API-key accounts, and `OpenCodeProvider`).
 - Feature `antigravity`: `antigravity::AgyLogin`, which reads Antigravity's account, plan and quota from its stored login and Google's service with no `agy` process; `antigravity::AgyQuota`, which reads Antigravity's quota from the loopback port `agy acp` serves it on and gives it as `reported` usage buckets, and `loopback_listeners`, the loopback ports a set of processes listens on.
 - `signed_in` and, with feature `keyring` (on with `antigravity`), `keyring`: what each account provider's `signed_in` is made of. A
   variable counts when it is set and not empty, a login file when it holds something, and a keyring or Keychain entry when it is

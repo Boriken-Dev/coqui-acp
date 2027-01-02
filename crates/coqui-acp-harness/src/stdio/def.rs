@@ -7,15 +7,16 @@ use core::time::Duration;
 
 use coqui_acp_api::guatiao::library::{Object, ProviderError};
 use coqui_acp_api::{
-    Bucket, Environment, ExportPage, ImportReport, LimitHit, LoginMethodInfo, LoginOutcome,
-    LoginPrompter, LoginRequest, ModelListing, ProcessSpawner, SessionExport, SessionImport,
-    SignedInCheck,
+    AccountGrant, Bucket, Environment, ExportPage, ImportReport, LimitHit, LoginMethodInfo,
+    LoginOutcome, LoginPrompter, LoginRequest, ModelListing, ProcessSpawner, SessionExport,
+    SessionImport, SignedInCheck, TurnFailure,
 };
 
 use serde_json::Value;
 
 use super::StdioProvider;
-use super::accounts::HarnessDef;
+use super::accounts::{Applied, HarnessDef};
+use crate::account::Files;
 use crate::event::Usage;
 
 /// A harness's own sign-in: the program, the request, and the host's spawner and prompter.
@@ -82,6 +83,23 @@ pub fn no_logins() -> Vec<LoginMethodInfo> {
 /// Reads a turn's last message as an allowance used up, for a harness that ends such a turn normally.
 pub type LimitNotice = fn(&str) -> Option<LimitHit>;
 
+/// Reads a turn's last message as a failed turn, for a harness that sends an error as an agent message and ends the
+/// turn normally.
+#[derive(Debug, Clone, Copy)]
+pub struct FailureNotice {
+    /// What the error message begins with (after leading white space), used to hold a matching chunk back until the
+    /// turn ends so the error is never delivered as an agent reply.
+    pub prefix: &'static str,
+    /// Reads the turn's last message as a [`TurnFailure`], or `None` when it is an ordinary reply.
+    pub read: fn(&str) -> Option<TurnFailure>,
+}
+
+/// Extra launch preparation a harness performs for an applied account beyond what [`HarnessDef`] puts in the
+/// environment and watches on disk: may write non-secret configuration files through `files` and returns extra
+/// arguments to append to the program's command line.
+pub type PrepareAccount =
+    fn(&AccountGrant, &mut Applied, &Files) -> Result<Vec<String>, ProviderError>;
+
 /// Reads what a turn used from its `session/prompt` result, for a harness that says it in a place of its own.
 pub type TurnUsage = fn(&Value) -> Option<Usage>;
 
@@ -124,12 +142,17 @@ pub struct StdioDef {
     /// Its notice of a used-up allowance, when it says one only in words. A turn whose last message is the notice is
     /// answered as refused by the limit; `None` passes every answer as it is.
     pub limit_notice: Option<LimitNotice>,
+    /// Its notice of a failed turn, when it sends an executor error as a message and ends normally. A matching message
+    /// is withheld from the client and the turn is answered as failed; `None` passes every answer as it is.
+    pub failure_notice: Option<FailureNotice>,
     /// Where it says what a turn used, when that is not the result's `usage`: a result without one is given it. `None`
     /// adds nothing.
     pub turn_usage: Option<TurnUsage>,
     /// What its agent answers of an account outside a session; `None` reports no usage and lists no models before a
     /// session.
     pub reads: Option<&'static AccountReads>,
+    /// Extra launch preparation for an applied account (configuration files in its directory and extra arguments).
+    pub prepare_account: Option<PrepareAccount>,
     /// How it spells the id of a session imported into its store, when it keeps one.
     pub session_ids: Option<SessionIds>,
     /// Writes a session into its store, when it takes one.

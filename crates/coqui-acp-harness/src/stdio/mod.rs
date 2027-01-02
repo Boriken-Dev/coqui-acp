@@ -44,8 +44,8 @@ mod said;
 
 pub use account_provider::{StdioAccountSettings, StdioAccounts};
 pub use def::{
-    AccountReads, ExportSession, ImportSession, LimitNotice, LoginCheck, ModelFlag, ModelSelection,
-    SessionIds, SignIn, StdioDef, TurnUsage, no_logins,
+    AccountReads, ExportSession, FailureNotice, ImportSession, LimitNotice, LoginCheck, ModelFlag,
+    ModelSelection, PrepareAccount, SessionIds, SignIn, StdioDef, TurnUsage, no_logins,
 };
 
 use accounts::{Applied, HarnessDef};
@@ -240,12 +240,12 @@ impl StdioProvider {
         &self,
         environment: &Environment,
         applied: Option<&Applied>,
-        args: &[&str],
+        args: &[String],
     ) -> SpawnSpec {
         let def = self.def.accounts;
         let mut spec = SpawnSpec::new(self.program_name());
         for arg in args {
-            spec = spec.arg(*arg);
+            spec = spec.arg(arg.as_str());
         }
         let mut variables = Environment::new();
         for (name, value) in environment.iter() {
@@ -295,7 +295,7 @@ impl AcpHarness for StdioProvider {
         if let Some(why) = refuse_requirements(&request.requirements)? {
             return Err(ProviderError::unsupported(&why));
         }
-        let applied = match &request.account {
+        let mut applied = match &request.account {
             Some(grant) => Self::applied(grant, self.def.accounts)?,
             None => None,
         };
@@ -304,13 +304,26 @@ impl AcpHarness for StdioProvider {
             (Some(grant), Some(applied)) => self.hold(grant, applied, &spawner)?,
             _ => None,
         };
-        let mut args: Vec<&str> = self.def.accounts.args.to_vec();
+        let extra_args = match (&request.account, applied.as_mut(), self.def.prepare_account) {
+            (Some(grant), Some(applied), Some(prepare)) => {
+                prepare(grant, applied, &Files::new(Arc::clone(&spawner)))?
+            }
+            _ => Vec::new(),
+        };
+        let mut args: Vec<String> = self
+            .def
+            .accounts
+            .args
+            .iter()
+            .map(ToString::to_string)
+            .collect();
         if let (Some(model), Some(ModelSelection::Flag(flag))) =
             (request.model.as_deref(), self.def.model)
         {
             let at = flag.at.min(args.len());
-            args.splice(at..at, [flag.flag, model]);
+            args.splice(at..at, [flag.flag.to_string(), model.to_string()]);
         }
+        args.extend(extra_args);
         let spec = self.spec(request.environment.expose(), applied.as_ref(), &args);
         relay::open(relay::Params {
             spawner,
@@ -329,6 +342,7 @@ impl AcpHarness for StdioProvider {
             replays: Arc::clone(&self.replays),
             session_ids: self.def.session_ids,
             limit_notice: self.def.limit_notice,
+            failure_notice: self.def.failure_notice,
             turn_usage: self.def.turn_usage,
             model: match self.def.model {
                 Some(ModelSelection::AfterNew) => request.model,

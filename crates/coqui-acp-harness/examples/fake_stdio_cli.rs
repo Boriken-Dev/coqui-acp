@@ -50,13 +50,14 @@ use serde_json::{Value, json};
 
 const DIRECTORY_VARIABLES: [&str; 3] = ["GROK_HOME", "PI_CODING_AGENT_DIR", "XDG_DATA_HOME"];
 
-const ENDPOINT_VARIABLES: [&str; 6] = [
+const ENDPOINT_VARIABLES: [&str; 7] = [
     "GROK_CLI_CHAT_PROXY_BASE_URL",
     "GROK_XAI_API_BASE_URL",
     "GROK_MODELS_BASE_URL",
     "GROK_MODELS_LIST_URL",
     "ANTHROPIC_BASE_URL",
     "OPENAI_BASE_URL",
+    "GOOGLE_GEMINI_BASE_URL",
 ];
 
 /// The JSON of the file that `variable` names, or `otherwise`, wrapped as Grok wraps an extension method's answer.
@@ -863,6 +864,13 @@ fn main() {
         ["login", rest @ ..] => login(rest),
         ["models"] => models(),
         ["acp", "--login", path] => agy_login(path),
+        ["acp", "--gemini-dir", dir] => {
+            if !std::path::Path::new(dir).is_dir() {
+                eprintln!("--gemini-dir points to {dir}, which does not exist");
+                exit(3);
+            }
+            agent()
+        }
         ["agent", "stdio"] | ["agent", "-m", _, "stdio"] | ["acp"] => agent(),
         ["auth", "list"] => auth_list(),
         ["auth", "login", rest @ ..] => auth_login(rest),

@@ -763,6 +763,69 @@ mod tests {
     }
 
     #[test]
+    fn a_key_account_never_runs_agy_models_or_reads_the_google_login() {
+        use coqui_acp_api::{AccountGrant, standard};
+        let accounts = AntigravityAccounts::new(AgySettings {
+            executable: Some("coqui-acp-no-such-agy-program".into()),
+            keyring: false,
+            ..AgySettings::default()
+        });
+        for grant in [
+            AccountGrant::new("g", "gemini-api-key")
+                .provides([standard::GEMINI_API])
+                .credentials(Credentials::from_iter([("api_key", "AIza-fake")]))
+                .state_dir("/some/dir"),
+            AccountGrant::new("g", super::super::API_KEY)
+                .credentials(Credentials::from_iter([("api_key", "AIza-fake")]))
+                .state_dir("/some/dir"),
+        ] {
+            // Models: coqui-acp-gemini lists them, not `agy models`.
+            let models_err = accounts
+                .models(
+                    AccountModelsQuery::new(grant.clone()),
+                    crate::LocalSpawner::new().into_object(),
+                    Deaf.into_object(),
+                )
+                .expect_err("a key account is not owned by antigravity_accounts");
+            assert_eq!(
+                u32::from(models_err.status),
+                u32::from(Status::GUATIAO_ERR_BAD_VALUE)
+            );
+
+            // Usage: never reads the Google login for a key account.
+            let usage_err = accounts
+                .usage(
+                    AccountUsageQuery::new(grant.clone()),
+                    crate::LocalSpawner::new().into_object(),
+                    Deaf.into_object(),
+                )
+                .expect_err("a key account has no Google-login usage");
+            assert_eq!(
+                u32::from(usage_err.status),
+                u32::from(Status::GUATIAO_ERR_BAD_VALUE)
+            );
+
+            assert!(accounts.provides(grant.reference()).is_err());
+        }
+
+        // Setting GEMINI_API_KEY in the environment does not count as a Google sign-in.
+        let folder =
+            std::env::temp_dir().join(format!("coqui-acp-agy-key-env-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let accounts = AntigravityAccounts::new(AgySettings {
+            gemini_dir: Some(folder.to_string_lossy().into_owned()),
+            keyring: false,
+            ..AgySettings::default()
+        });
+        let query = SignedInQuery::new()
+            .environment(Environment::from_iter([("GEMINI_API_KEY", "AIza-fake")]));
+        let answer = accounts.signed_in(query).expect("an answer");
+        assert_eq!(answer.state, coqui_acp_api::SignedInState::SignedOut);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
     fn one_reader_is_kept_for_the_same_settings_and_another_for_others() {
         let first = AgySettings {
             home: Some("first-home".into()),

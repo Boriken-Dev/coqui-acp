@@ -1,6 +1,13 @@
-//! The notice `agy` ends a turn with when an allowance is used up. The turn ends normally, so the words are all there is.
+//! The notices `agy` ends a turn with when an allowance is used up or its executor fails. The turn ends normally
+//! (`end_turn`), so the words are all there is.
 
+use alloc::string::String;
+
+use coqui_acp_api::TurnFailure;
 use coqui_acp_api::usage::{LimitHit, infer_limit};
+
+/// What an `agy` turn's message begins with when its executor failed and still ended the turn normally.
+pub const FAILURE_PREFIX: &str = "agent executor error:";
 
 /// The mark `agy` may put before it.
 const WARNING: char = '\u{26a0}';
@@ -73,13 +80,83 @@ fn is_name(name: &str) -> bool {
         })
 }
 
+/// Reads the last message of an `agy` turn as a failed turn: `Some` when the message is `agy`'s executor error
+/// (`agent executor error: ...`) and nothing else, so a reply that quotes or discusses the error stays a reply.
+#[must_use]
+pub fn failure_notice(said: &str) -> Option<TurnFailure> {
+    let said = said.trim();
+    let rest = said.strip_prefix(FAILURE_PREFIX)?.trim();
+    if rest.is_empty() || said.contains('\n') {
+        return None;
+    }
+    let mut failure = TurnFailure::new(said);
+    failure.http_status = http_status_in(rest);
+    Some(failure)
+}
+
+/// The HTTP status in `Error 400, ...` when the executor error names one.
+fn http_status_in(text: &str) -> Option<u16> {
+    let mut rest = text;
+    while let Some((_, after)) = rest.split_once("Error ") {
+        let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+        let trailing = after.as_bytes().get(digits.len());
+        if digits.len() == 3
+            && trailing.is_none_or(|b| matches!(b, b',' | b' ' | b':' | b';' | b'.' | b')'))
+            && let Ok(code) = digits.parse::<u16>()
+            && (400..=599).contains(&code)
+        {
+            return Some(code);
+        }
+        rest = after;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use core::time::Duration;
 
     use coqui_acp_api::usage::LimitKind;
 
-    use super::limit_notice;
+    use super::{failure_notice, limit_notice};
+
+    #[test]
+    fn agys_executor_error_is_a_failure_and_a_reply_quoting_it_is_not() {
+        let refused = "agent executor error: generating and executing: Error 400, Message: API key not valid. Please pass a valid API key., Status: INVALID_ARGUMENT, Details: []";
+        let failure = failure_notice(refused).expect("a failure");
+        assert_eq!(failure.message, refused);
+        assert_eq!(failure.http_status, Some(400));
+
+        let wrapped = format!("\n  {refused}\n");
+        let failure = failure_notice(&wrapped).expect("trimmed");
+        assert_eq!(failure.message, refused);
+        assert_eq!(failure.http_status, Some(400));
+
+        let no_status =
+            failure_notice("agent executor error: connection refused").expect("a failure");
+        assert_eq!(
+            no_status.message,
+            "agent executor error: connection refused"
+        );
+        assert_eq!(no_status.http_status, None);
+
+        let forbidden = failure_notice(
+            "agent executor error: generating and executing: Error 403, Message: Forbidden",
+        )
+        .expect("403");
+        assert_eq!(forbidden.http_status, Some(403));
+
+        for said in [
+            "",
+            "agent executor error:",
+            "agent executor error:   ",
+            "The log says: agent executor error: generating and executing: Error 400, Message: API key not valid.",
+            "agent executor error: generating and executing: Error 400, Message: API key not valid.\nI fixed the key.",
+            "Individual quota reached. Resets in 3h.",
+        ] {
+            assert!(failure_notice(said).is_none(), "{said}");
+        }
+    }
 
     #[test]
     fn agys_quota_notice_is_a_limit_and_a_reply_that_quotes_it_is_not() {

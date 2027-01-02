@@ -32,7 +32,7 @@ mod models;
 mod ports;
 mod status;
 
-pub use crate::agy_limit::limit_notice;
+pub use crate::agy_limit::{FAILURE_PREFIX, failure_notice, limit_notice};
 pub use login::{
     AgyLogin, CONSUMER_SERVICE, Cause, ClientSource, GCP_SERVICE, KEYRING_SERVICE, KEYRING_USER,
     Keyring, KeyringLookup, LoginError, LoginReading, LoginSettings, OAuthClient,
