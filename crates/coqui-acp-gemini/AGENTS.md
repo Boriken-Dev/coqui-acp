@@ -9,7 +9,7 @@ pub const KIND: &str = "gemini-api-key";
 pub const ADDRESS: &str = "https://generativelanguage.googleapis.com/v1beta";
 pub const CREDENTIAL: &str = "api_key";
 pub fn library(host: guatiao::library::Host) -> Option<guatiao::library::LibraryParts>;
-pub struct GeminiAccounts; // AccountProvider, id "gemini_accounts"
+pub struct GeminiAccounts; // AccountProvider, id "gemini_api_accounts"
 ```
 
 `gemini-api-key` provides `gemini-api`, supports portable history, marks itself as a key and has no settings.

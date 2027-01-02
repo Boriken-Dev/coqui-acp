@@ -46,11 +46,11 @@ fn key_of_grant(grant: &AccountGrant) -> Result<&str, ProviderError> {
         .ok_or_else(|| ProviderError::bad_value("the account holds no key"))
 }
 
-/// The `gemini_accounts` provider for keys that provide the Gemini API.
+/// The `gemini_api_accounts` provider for keys that provide the Gemini API.
 #[derive(Default, Debug, Clone, Copy, Provider)]
 #[provider(
     AccountProvider,
-    id = "gemini_accounts",
+    id = "gemini_api_accounts",
     name = "Gemini API key",
     crate = ::coqui_acp_api::guatiao
 )]
@@ -184,7 +184,7 @@ mod name_tests {
         registry
             .register_local("name-test", only_this::library)
             .expect("registers");
-        let provider = registry.provider("gemini_accounts").expect("offered");
+        let provider = registry.provider("gemini_api_accounts").expect("offered");
         assert_eq!(provider.display_name(), "Gemini API key");
     }
 

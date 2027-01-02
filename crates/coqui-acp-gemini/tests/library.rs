@@ -11,7 +11,7 @@ fn the_library_offers_the_provider() {
         .expect("registers");
     assert!(loading.loaded().is_some(), "accepted");
     let accounts = registry
-        .offer::<dyn AccountProvider>("gemini_accounts")
+        .offer::<dyn AccountProvider>("gemini_api_accounts")
         .expect("offered")
         .expect("valid offer")
         .shared()

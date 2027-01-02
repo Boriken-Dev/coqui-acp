@@ -3,7 +3,7 @@
 An account provider for Gemini API keys, made in Google AI Studio or a Google Cloud project. It lists the models the key
 can use.
 
-Register `library` to offer `gemini_accounts` to a host. See [AGENTS.md](AGENTS.md) for the API.
+Register `library` to offer `gemini_api_accounts` to a host. See [AGENTS.md](AGENTS.md) for the API.
 
 ## Development
 
