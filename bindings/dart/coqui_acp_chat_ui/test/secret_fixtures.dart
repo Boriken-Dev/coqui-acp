@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:coqui_acp_chat_ui/coqui_acp_chat_ui.dart';
 
 const now = 1700000000;
 final frontendKey = List<int>.generate(32, (i) => i + 1);

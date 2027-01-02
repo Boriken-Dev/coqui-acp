@@ -4,10 +4,10 @@ import 'dart:async';
 
 import 'package:caney/shell.dart' show ShellDialog, confirmRemoval, showShellDialog;
 import 'package:coqui_acp_chat/accounts.dart';
-import 'package:coqui_acp_chat/coqui_acp_chat.dart' show reasonOf;
+import 'package:coqui_acp_chat/coqui_acp_chat.dart' show reasonOf, shortLine;
 import 'package:material_ui/material_ui.dart';
 
-import '../cards.dart' show plainText, shortLine;
+import '../cards.dart' show plainText;
 import '../look.dart';
 import 'form.dart';
 import 'options.dart';

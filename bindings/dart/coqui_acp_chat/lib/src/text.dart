@@ -47,6 +47,9 @@ String? shortText(Object? value, ChatLimits limits) {
       : clean;
 }
 
+/// [value] as one short line for a person, or null: [shortText] at the default [ChatLimits], for what an agent called something.
+String? shortLine(Object? value) => shortText(value, const ChatLimits());
+
 /// The last [limit] characters of [text].
 String boundedTail(String text, int limit) => _tail(text, limit);
 

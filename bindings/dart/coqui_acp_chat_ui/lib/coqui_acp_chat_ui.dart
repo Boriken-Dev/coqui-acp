@@ -6,7 +6,7 @@ library;
 
 export 'package:caney/markdown.dart' show plainMarkdown;
 
-export 'src/cards.dart' show BypassBanner, PermissionCard, QuestionCard, QueuedLine, QueuePanel, UsageFooter, maxQuestionText, shortLine;
+export 'src/cards.dart' show BypassBanner, PermissionCard, QuestionCard, QueuedLine, QueuePanel, UsageFooter, maxQuestionText;
 export 'src/changes.dart' show ChangesPane, FileChange, changesOf;
 export 'src/composer.dart';
 export 'src/content.dart' show AgentMarkdown, CompactionView, CopyButton, MessageBox, Thought, TranscriptEntry;
@@ -18,7 +18,7 @@ export 'src/working.dart' show ActivityMark, WorkingRow, workingHeadline;
 export 'src/look.dart';
 export 'src/permission.dart' show LastingAnswer, PermissionLayout, PermissionWords;
 export 'src/renderers.dart';
-export 'src/secret_cards.dart' show SecretCardEnvironment, SecretRequestCard, SecretRequestEntry, SecretShowCard, SecretShowEntry, secretRenderers;
+export 'src/secret_cards.dart' show SecretRequestCard, SecretRequestEntry, SecretShowCard, SecretShowEntry, secretRenderers;
 export 'src/secret_words.dart';
 export 'src/tools.dart' show CodeBox, TerminalBlock, ToolBlockView, ToolCard, ToolEntry, toolIcon;
 export 'src/transcript.dart' show ChatTranscript, ChatTranscriptState;

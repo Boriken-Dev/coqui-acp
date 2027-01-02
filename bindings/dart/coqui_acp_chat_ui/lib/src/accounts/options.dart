@@ -4,7 +4,6 @@ import 'package:coqui_acp/secret.dart';
 import 'package:coqui_acp_chat/accounts.dart';
 import 'package:flutter/widgets.dart';
 
-import '../secret_cards.dart' show SecretCardEnvironment;
 import 'words.dart';
 
 /// A sign-in asking for values through the secret-prompt extension: [request] drawn as `SecretRequestCard`, whose sealed reply

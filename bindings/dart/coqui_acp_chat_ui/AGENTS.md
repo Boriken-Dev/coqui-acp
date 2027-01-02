@@ -148,7 +148,7 @@ so a host that passes it as it is has everything drawn again.
 The two cards of the secret-prompt extension (`docs/secrets.md` of coqui-acp, `package:coqui_acp/secret.dart`): a form for values some of which
 the model must never see, and a display of values the person chose to look at. The app supplies the identity; the cards do the sealing.
 
-- `SecretCardEnvironment({prover, verifier, expected, host, now})`: `prover` is this frontend's `AcpSecretProver` (its key stays wherever the app
+- `SecretCardEnvironment({prover, verifier, expected, host, now})`, of `package:coqui_acp/secret.dart`: `prover` is this frontend's `AcpSecretProver` (its key stays wherever the app
   keeps it: the library takes functions), `verifier` an `AcpSecretVerifier` whose `own` is that identity and that knows the host, `expected` the
   host's `AcpIdentityId` (a request from any other identity is refused though the verifier knows it), `host` what the app calls itself, `now` a
   clock in Unix seconds for tests.
@@ -284,8 +284,7 @@ without the diff signs or line numbers.
 ## Also exported
 
 `ToolCard`, `ToolEntry`, `ToolBlockView`, `CodeBox`, `TerminalBlock`, `TranscriptEntry`, `AgentMarkdown` (below), `CopyButton`, `Thought`, `CompactionView`, `MessageBox`, `FoldLine`, `SummaryText`,
-`ToolBurst`, `TurnWork`, `PlanChecklist`, `conversationText(entries, {agentName, terminals})` (the text Select all copies of a verbose transcript, less the plan), `plainMarkdown(text)` (caney's: a block to a line, a table's cells by tab),
-`shortLine(value)`.
+`ToolBurst`, `TurnWork`, `PlanChecklist`, `conversationText(entries, {agentName, terminals})` (the text Select all copies of a verbose transcript, less the plan), `plainMarkdown(text)` (caney's: a block to a line, a table's cells by tab).
 
 ## AgentMarkdown
 

@@ -47,3 +47,4 @@ export 'src/secret.dart'
         acpSecretShowOpenMethod,
         acpSecretsCapability,
         acpSecretsVersion;
+export 'src/secret_environment.dart';

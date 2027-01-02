@@ -1,5 +1,6 @@
 // What the account-screen tests and goldens share: a host of their own, its providers and methods, and the dialog opened over a
 // page at a width.
+import 'package:coqui_acp/secret.dart';
 import 'package:coqui_acp_chat_ui/accounts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

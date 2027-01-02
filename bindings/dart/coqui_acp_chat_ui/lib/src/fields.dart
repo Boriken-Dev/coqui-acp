@@ -2,11 +2,12 @@
 // widget. An agent's question and a sign-in's form draw with it.
 
 import 'package:coqui_acp/coqui_acp.dart';
+import 'package:coqui_acp_chat/coqui_acp_chat.dart' show shortLine;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'cards.dart' show plainText, shortLine;
+import 'cards.dart' show plainText;
 import 'secret_words.dart';
 
 /// The words a form says of its own. An app replaces them by extending this.

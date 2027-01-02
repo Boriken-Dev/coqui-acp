@@ -6,11 +6,6 @@ import 'fields.dart';
 import 'look.dart';
 import 'permission.dart';
 
-const ChatLimits _limits = ChatLimits();
-
-/// [value] as one short line for a person, or null: what an agent called something, with nothing in it that could hide the rest.
-String? shortLine(Object? value) => shortText(value, _limits);
-
 /// The verbs a tool's title may start with, which the question keeps: "Edit calc.js" asks "Allow Claude to edit calc.js?".
 const Set<String> _verbs = {
   'edit', 'write', 'read', 'run', 'delete', 'remove', 'create', 'fetch', 'search', 'move', 'rename', 'copy', 'open', 'list',

@@ -5,9 +5,10 @@ import 'dart:async';
 import 'package:caney/shell.dart' show CopyButton, openAddressText;
 import 'package:caney/text.dart' show showHidden;
 import 'package:coqui_acp_chat/accounts.dart';
+import 'package:coqui_acp_chat/coqui_acp_chat.dart' show shortLine;
 import 'package:material_ui/material_ui.dart';
 
-import '../cards.dart' show plainText, shortLine;
+import '../cards.dart' show plainText;
 import '../look.dart';
 import '../secret_cards.dart' show SecretRequestCard;
 import 'form.dart';

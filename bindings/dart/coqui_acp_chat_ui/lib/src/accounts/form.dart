@@ -3,10 +3,11 @@
 
 import 'package:coqui_acp/coqui_acp.dart';
 import 'package:coqui_acp_chat/accounts.dart';
+import 'package:coqui_acp_chat/coqui_acp_chat.dart' show shortLine;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../cards.dart' show plainText, shortLine;
+import '../cards.dart' show plainText;
 import '../fields.dart';
 import '../look.dart';
 import 'words.dart';

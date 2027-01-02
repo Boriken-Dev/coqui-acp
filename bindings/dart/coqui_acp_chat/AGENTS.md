@@ -156,7 +156,7 @@ Adding an account and signing in again, as models and state. The screens are `co
 `Compaction`; `AgentCommandInfo`; `ConfigOption`/`Choice` (`value`, `label`, `selectable`, and `description`: what the agent says the value is, read from ACP's `description` of an option value or a mode, cut like any text shown)/`OptionRole`/`roleOf`/`optionIn`/`modeOptionIn`/`PendingChoice`;
 `SessionUsage`; `UsageReport.parse(json, [limits])` (the `dev.boriken.coqui.acp/usage` extension: buckets, spend, `fractionPermille`,
 `resetsIn`; strings sanitised, lists cut at `usageBuckets`), `UsageSupport.parse`; `reasonOf(error)`, `titleFrom(text, [limits])`,
-`toolRuns(entries)` (consecutive tool calls grouped, for a transcript that folds them), `BoundedText` (appendable bounded text). Identifiers an agent chooses (tool, terminal, compaction, option and choice ids) are used as they came or not at all: empty, longer than `shortText` or holding a control character, they are dropped.
+`toolRuns(entries)` (consecutive tool calls grouped, for a transcript that folds them), `BoundedText` (appendable bounded text), `shortText(value, limits)` and `shortLine(value)` (one clean short line of what an agent called something, or null). Identifiers an agent chooses (tool, terminal, compaction, option and choice ids) are used as they came or not at all: empty, longer than `shortText` or holding a control character, they are dropped.
 
 For comparison and patch parsing, import `package:caney_core/diff.dart` directly, and pass `limits: toolDiffLimits` to `compareTexts`
 and `readDiff`: every line of a text `toolText` kept at its default is compared and read, where Caney's own limit stops at 5,000

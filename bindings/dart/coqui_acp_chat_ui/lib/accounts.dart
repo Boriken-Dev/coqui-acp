@@ -11,5 +11,4 @@ export 'src/accounts/options.dart';
 export 'src/accounts/panel.dart' show SignInPanel;
 export 'src/accounts/words.dart';
 export 'src/fields.dart' show FieldWords;
-export 'src/secret_cards.dart' show SecretCardEnvironment;
 export 'src/secret_words.dart';

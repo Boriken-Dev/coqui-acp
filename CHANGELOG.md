@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `bindings/dart`: `shortLine` is in `coqui_acp_chat` and `SecretCardEnvironment` in `package:coqui_acp/secret.dart`, so a client without Flutter has them; `coqui_acp_chat_ui` no longer exports them.
 - `CodexSession::steer` returns the written message's id and reports the app server's reply as `Event::Steered`, including when an accepted steer is followed by interrupt.
 
 - `coqui-acp-api`: `rfc3339_seconds` is at the crate's root, without the `reader` feature, and no longer in `reader`.
