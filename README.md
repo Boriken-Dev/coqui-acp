@@ -10,6 +10,7 @@
 | --- | --- |
 | `crates/coqui-acp` | the Rust library |
 | `crates/coqui-acp-api` | the Guatiao kinds: an agent driver (`acp_harness`), its accounts, usage and the spawner its programs start through |
+| `crates/coqui-acp-gemini` | Gemini API-key accounts with model listings |
 | `crates/coqui-acp-openai` | OpenAI API-key accounts with model listings and usage |
 | `crates/coqui-acp-anthropic` | Anthropic API-key accounts with model listings and usage |
 | `crates/coqui-acp-openwebui` | Open WebUI accounts (a key, or an email and password or LDAP sign-in) with model listings and token totals |

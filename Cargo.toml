@@ -9,6 +9,7 @@ members = [
     "crates/coqui-acp-harness",
     "crates/coqui-acp-api",
     "crates/coqui-acp-openai",
+    "crates/coqui-acp-gemini",
     "crates/coqui-acp-anthropic",
     "crates/coqui-acp-openwebui",
     "crates/coqui-acp-litellm",

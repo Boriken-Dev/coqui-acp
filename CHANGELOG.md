@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `coqui-acp-gemini` offers `gemini_accounts` for `gemini-api-key`: a Gemini API key as an account, with the models it can use.
 - A seat `Room` supplies pool occupancy directly. Use `with_member_ids` when pool member ids differ from account ids.
 
 - Claude and Codex sessions can take a steer during a running turn. ACP v1 and v2 report delivery or return the words to the caller, and the Rust client offers the extension.

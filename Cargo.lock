@@ -714,6 +714,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "coqui-acp-gemini"
+version = "0.0.0-alpha.0"
+dependencies = [
+ "coqui-acp-api",
+ "coqui-acp-harness",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "coqui-acp-harness"
 version = "0.0.0-alpha.0"
 dependencies = [
